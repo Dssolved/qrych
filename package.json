@@ -52,7 +52,8 @@
     "apk": "node scripts/build-apk.mjs",
     "apk:install": "node scripts/install-apk.mjs",
     "apk:dev": "node scripts/build-apk.mjs --dev --install",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "palette": "node scripts/palette/generate.mjs"
   },
   "private": true
 }

@@ -68,5 +68,10 @@ npm run lint
 
 На Windows нужен CMake 3.31+ в Android SDK (Android Studio → SDK Manager → SDK Tools → CMake), плагин `withWindowsCmake` подхватит самый новый.
 
+## Цвета
+Все цвета — из `usePalette()` (`src/lib/theme.ts`), никаких hex в экранах. Сами значения генерируются:
+`scripts/palette/oklch.mjs` (описание в OKLCH) → `npm run palette` → `src/lib/palette.generated.ts`. Генератор проверяет контраст по WCAG и падает, если пара не проходит.
+У каждой корневой категории свой цвет (`categoryColor(palette, key)`): `color` для полос и графиков, `tint` для подложки эмодзи.
+
 ## Миграции
 Меняешь `src/db/schema.ts` → `npm run db:generate`. Данные (сиды, переименования) — отдельной миграцией `npx drizzle-kit generate --custom`. Миграции применяются при старте приложения.
