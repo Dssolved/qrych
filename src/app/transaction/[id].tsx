@@ -255,20 +255,20 @@ function RenameDialog({ initial, onSave, onClose }: { initial: string; onSave: (
   );
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     content: { padding: 16, gap: 12, paddingBottom: 48 },
-    notice: { color: c.warning, fontSize: 14, textAlign: 'center' },
+    notice: { ...t.subhead, color: c.warning, textAlign: 'center' },
     storeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    store: { color: c.text, fontSize: 20, fontWeight: '700', flexShrink: 1 },
-    muted: { color: c.muted, fontSize: 13, marginTop: 4 },
-    total: { color: c.text, fontSize: 34, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] },
+    store: { ...t.title, color: c.text, flexShrink: 1 },
+    muted: { ...t.footnote, color: c.muted, marginTop: 4 },
+    total: { ...t.display, color: c.text, marginTop: 12, fontVariant: ['tabular-nums'] },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    statusTitle: { color: c.warning, fontSize: 15, fontWeight: '600' },
-    warn: { color: c.warning, fontSize: 13 },
+    statusTitle: { ...t.callout, fontWeight: '600', color: c.warning },
+    warn: { ...t.footnote, color: c.warning },
     itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-    section: { color: c.muted, fontSize: 14, fontWeight: '600' },
-    link: { color: c.accent, fontSize: 14, fontWeight: '500' },
+    section: { ...t.subhead, fontWeight: '600', color: c.muted },
+    link: { ...t.subhead, fontWeight: '600', color: c.accent },
     sortOut: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -280,17 +280,17 @@ const useStyles = makeStyles((c) =>
       borderWidth: 1,
       borderColor: c.warning,
     },
-    sortOutText: { color: c.text, fontSize: 14 },
-    sortOutAction: { color: c.warning, fontSize: 14, fontWeight: '700' },
+    sortOutText: { ...t.subhead, color: c.text },
+    sortOutAction: { ...t.subhead, fontWeight: '700', color: c.warning },
     items: { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
     item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
     itemBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    itemName: { color: c.text, fontSize: 15 },
+    itemName: { ...t.callout, color: c.text },
     metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    meta: { color: c.muted, fontSize: 12, flexShrink: 1 },
+    meta: { ...t.caption, color: c.muted, flexShrink: 1 },
     autoTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: c.surfaceAlt, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-    autoText: { color: c.muted, fontSize: 10, fontWeight: '600' },
-    itemSum: { color: c.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    autoText: { ...t.tag, color: c.muted },
+    itemSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
     dialogBackdrop: { flex: 1, backgroundColor: c.overlay, justifyContent: 'center', alignItems: 'center' },
     input: {
       backgroundColor: c.bg,
@@ -298,7 +298,7 @@ const useStyles = makeStyles((c) =>
       borderRadius: 12,
       paddingHorizontal: 12,
       paddingVertical: 10,
-      fontSize: 16,
+      ...t.body,
     },
   }),
 );

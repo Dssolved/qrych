@@ -90,16 +90,16 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   );
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: c.overlay },
     sheet: { maxHeight: '82%', backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
     handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
-    title: { color: c.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 20 },
-    subtitle: { color: c.muted, fontSize: 13, paddingHorizontal: 20, marginTop: 2 },
+    title: { ...t.headline, color: c.text, paddingHorizontal: 20 },
+    subtitle: { ...t.footnote, color: c.muted, paddingHorizontal: 20, marginTop: 2 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
     rowIcon: { fontSize: 22, width: 28, textAlign: 'center' },
-    rowText: { color: c.text, fontSize: 16, flex: 1 },
+    rowText: { ...t.body, color: c.text, flex: 1 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 60, paddingRight: 20, paddingBottom: 12 },
     chip: {
       borderWidth: 1,
@@ -109,6 +109,6 @@ const useStyles = makeStyles((c) =>
       paddingHorizontal: 12,
       paddingVertical: 8,
     },
-    chipText: { color: c.text, fontSize: 14 },
+    chipText: { ...t.subhead, color: c.text },
   }),
 );

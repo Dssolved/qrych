@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { BASES, type BaseColors, CATEGORY_COLORS } from './palette.generated';
 import { useSettings } from './settings';
+import { type FontChoice, type Typography, typography } from './typography';
 
 // Palette principles (docs/DECISIONS.md → «Палитра»):
 // - the UI is near-monochrome; color only carries meaning: money (expense/income) and categories
@@ -65,10 +66,19 @@ export function navTheme(c: Palette): Theme {
   };
 }
 
-/** `const useStyles = makeStyles((c) => StyleSheet.create({...}))` */
-export function makeStyles<T>(factory: (c: Palette) => T) {
+/** Default font of the app; the others are a dev-only comparison, like the palettes. */
+export const APP_FONT: FontChoice = 'inter';
+
+export function useTypography(): Typography {
+  const { font } = useSettings();
+  return typography(__DEV__ ? font : APP_FONT);
+}
+
+/** `const useStyles = makeStyles((c, t) => StyleSheet.create({ title: { ...t.title, color: c.text } }))` */
+export function makeStyles<T>(factory: (c: Palette, t: Typography) => T) {
   return function useStyles() {
     const c = usePalette();
-    return useMemo(() => factory(c), [c]);
+    const t = useTypography();
+    return useMemo(() => factory(c, t), [c, t]);
   };
 }

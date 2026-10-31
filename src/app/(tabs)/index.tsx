@@ -175,17 +175,17 @@ function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex,
   return { sections: [...byDay.values()], expense, income };
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
     summary: { marginHorizontal: 16, marginTop: 8, padding: 16, backgroundColor: c.surface, borderRadius: 20 },
-    summaryLabel: { color: c.muted, fontSize: 14 },
-    summaryValue: { color: c.text, fontSize: 32, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
+    summaryLabel: { ...t.subhead, color: c.muted },
+    summaryValue: { ...t.display, color: c.text, marginTop: 2, fontVariant: ['tabular-nums'] },
     summaryRow: { flexDirection: 'row', gap: 20, marginTop: 8 },
-    summaryMinor: { color: c.muted, fontSize: 14 },
+    summaryMinor: { ...t.subhead, color: c.muted },
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
-    emptyTitle: { color: c.text, fontSize: 17, fontWeight: '600' },
-    emptyHint: { color: c.muted, textAlign: 'center', fontSize: 14 },
+    emptyTitle: { ...t.headline, color: c.text },
+    emptyHint: { ...t.subhead, color: c.muted, textAlign: 'center' },
     dayHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -193,8 +193,8 @@ const useStyles = makeStyles((c) =>
       paddingTop: 20,
       paddingBottom: 6,
     },
-    dayTitle: { color: c.muted, fontSize: 13, fontWeight: '600' },
-    dayTotal: { color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
+    dayTitle: { ...t.footnote, fontWeight: '600', color: c.muted },
+    dayTotal: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
     row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
     pendingTile: {
       width: 40,
@@ -204,9 +204,9 @@ const useStyles = makeStyles((c) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    rowTitle: { color: c.text, fontSize: 16, fontWeight: '500' },
-    rowSub: { color: c.muted, fontSize: 13, marginTop: 2 },
-    rowAmount: { color: c.text, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    rowTitle: { ...t.body, fontWeight: '500', color: c.text },
+    rowSub: { ...t.footnote, color: c.muted, marginTop: 2 },
+    rowAmount: { ...t.body, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
     fabs: { position: 'absolute', right: 20, bottom: 24, alignItems: 'center', gap: 14 },
     fab: {
       backgroundColor: c.accent,

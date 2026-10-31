@@ -141,10 +141,10 @@ export function EmojiTile({ emoji, colorKey, size = 40 }: { emoji: string; color
   );
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-    monthText: { color: c.text, fontSize: 18, fontWeight: '600', minWidth: 150, textAlign: 'center' },
+    monthText: { ...t.headline, color: c.text, minWidth: 150, textAlign: 'center' },
     iconBtn: { padding: 8, borderRadius: 20 },
     btn: {
       borderRadius: 14,
@@ -155,11 +155,11 @@ const useStyles = makeStyles((c) =>
       flexDirection: 'row',
       gap: 8,
     },
-    btnText: { fontSize: 16, fontWeight: '600' },
+    btnText: { ...t.body, fontWeight: '600' },
     segment: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 3, overflow: 'hidden' },
     thumb: { position: 'absolute', top: 3, bottom: 3, left: 3, borderRadius: 10, backgroundColor: c.surface },
     segmentItem: { flex: 1, paddingVertical: 8, alignItems: 'center' },
-    segmentText: { color: c.muted, fontSize: 15, fontWeight: '600' },
+    segmentText: { ...t.callout, fontWeight: '600', color: c.muted },
     card: { backgroundColor: c.surface, borderRadius: 16, padding: 16 },
   }),
 );

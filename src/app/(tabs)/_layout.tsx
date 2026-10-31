@@ -1,10 +1,11 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
 
-import { usePalette } from '@/lib/theme';
+import { usePalette, useTypography } from '@/lib/theme';
 
 export default function TabsLayout() {
   const c = usePalette();
+  const type = useTypography();
   const { t } = useTranslation();
   return (
     <NativeTabs
@@ -13,7 +14,7 @@ export default function TabsLayout() {
       indicatorColor={c.surfaceAlt}
       // the default ripple is a bright white flash on the dark bar
       rippleColor={c.ripple}
-      labelStyle={{ color: c.muted }}>
+      labelStyle={{ color: c.muted, fontFamily: type.family, fontWeight: '500' }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t('tabs.transactions')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="list.bullet.rectangle" md="receipt_long" />

@@ -246,14 +246,14 @@ function DateChip({ label, active, onPress }: { label: string; active: boolean; 
   );
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     top: { paddingHorizontal: 16, paddingTop: 8 },
     amountBox: { alignItems: 'center', paddingVertical: 10, minHeight: 92, justifyContent: 'center' },
     amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
-    amount: { fontSize: 44, fontWeight: '700', fontVariant: ['tabular-nums'], flexShrink: 1 },
-    currency: { color: c.muted, fontSize: 28, fontWeight: '500' },
-    preview: { color: c.muted, fontSize: 18, fontVariant: ['tabular-nums'], marginTop: 2 },
+    amount: { ...t.amount, fontVariant: ['tabular-nums'], flexShrink: 1 },
+    currency: { ...t.largeTitle, fontWeight: '500', color: c.muted },
+    preview: { ...t.lead, color: c.muted, fontVariant: ['tabular-nums'], marginTop: 2 },
     middle: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
     tileWrap: { width: '25%', padding: 4 },
@@ -272,24 +272,24 @@ const useStyles = makeStyles((c) =>
     tileActive: { borderColor: c.accent, backgroundColor: c.surfaceAlt },
     tileBack: { backgroundColor: c.surfaceAlt },
     tileIcon: { fontSize: 24 },
-    tileText: { color: c.muted, fontSize: 11, textAlign: 'center', lineHeight: 13 },
+    tileText: { ...t.micro, color: c.muted, textAlign: 'center' },
     moreDot: { position: 'absolute', top: 8, right: 8, width: 5, height: 5, borderRadius: 3, backgroundColor: c.faint },
     dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surface },
     chipActive: { backgroundColor: c.text },
-    chipText: { color: c.text, fontSize: 14, fontWeight: '500' },
+    chipText: { ...t.subhead, fontWeight: '500', color: c.text },
     chipTextActive: { color: c.bg },
     dateShift: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-    dateText: { color: c.text, fontSize: 14 },
+    dateText: { ...t.subhead, color: c.text },
     note: {
       backgroundColor: c.surface,
       color: c.text,
       borderRadius: 14,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      fontSize: 15,
+      ...t.callout,
     },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    problem: { color: c.danger, textAlign: 'center', fontSize: 14, marginTop: 6 },
+    problem: { ...t.subhead, color: c.danger, textAlign: 'center', marginTop: 6 },
   }),
 );

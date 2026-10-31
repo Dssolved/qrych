@@ -2,15 +2,17 @@ import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
 import type { DesignBase } from './theme';
+import type { FontChoice } from './typography';
 
 // Small persistent key-value settings (SQLite-backed, synchronous reads).
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-type Settings = { theme: ThemePref; lang: LangPref; design: DesignBase };
+/** design and font are dev-only comparison switches; the real app ignores them */
+type Settings = { theme: ThemePref; lang: LangPref; design: DesignBase; font: FontChoice };
 
-const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink' };
+const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink', font: 'inter' };
 const listeners = new Set<() => void>();
 
 function read(): Settings {

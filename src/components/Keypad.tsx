@@ -49,13 +49,13 @@ export function Keypad({ value, onChange }: { value: string; onChange: (v: strin
   );
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     grid: { gap: 4 },
     row: { flexDirection: 'row', gap: 4 },
     key: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 14, overflow: 'hidden' },
     opKey: { flex: 0.7, backgroundColor: c.surfaceAlt },
-    keyText: { color: c.text, fontSize: 26, fontWeight: '500' },
-    opText: { color: c.accent, fontSize: 24 },
+    keyText: { ...t.key, color: c.text },
+    opText: { ...t.key, color: c.accent },
   }),
 );

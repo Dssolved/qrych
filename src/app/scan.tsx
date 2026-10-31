@@ -22,7 +22,7 @@ import { Icon } from '@/components/Icon';
 import { Button } from '@/components/ui';
 import { addReceiptFromQr } from '@/db/repo';
 import { thrownText } from '@/lib/errors';
-import { usePalette } from '@/lib/theme';
+import { usePalette, useTypography } from '@/lib/theme';
 
 const FRAME = 260;
 const CORNER = 36;
@@ -33,6 +33,7 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const c = usePalette();
+  const type = useTypography();
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>('opening');
   const [torch, setTorch] = useState(false);
@@ -154,7 +155,7 @@ export default function ScanScreen() {
         </>
       ) : (
         <View style={s.permission}>
-          <Text style={s.text}>{t('scan.permission')}</Text>
+          <Text style={[s.text, { fontFamily: type.family }]}>{t('scan.permission')}</Text>
           {permission && <Button title={t('scan.allow')} variant="primary" onPress={requestPermission} style={{ marginTop: 16 }} />}
         </View>
       )}
@@ -176,7 +177,7 @@ export default function ScanScreen() {
         <View style={s.pill}>
           {phase === 'loading' && <ActivityIndicator color="#fff" />}
           {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
-          <Text style={[s.text, phase === 'error' && { color: c.warning }]}>
+          <Text style={[s.text, { fontFamily: type.family }, phase === 'error' && { color: c.warning }]}>
             {phase === 'loading' ? t('scan.loading') : phase === 'error' ? message : scanning ? t('scan.hint') : ''}
           </Text>
         </View>

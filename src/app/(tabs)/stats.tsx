@@ -129,21 +129,21 @@ function aggregate(sums: ReturnType<typeof listMonthItemSums>, kind: Kind, cats:
   return { total, buckets };
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
-    total: { color: c.text, fontSize: 32, fontWeight: '800', textAlign: 'center', marginVertical: 8, fontVariant: ['tabular-nums'] },
+    total: { ...t.display, color: c.text, textAlign: 'center', marginVertical: 8, fontVariant: ['tabular-nums'] },
     empty: { color: c.muted, textAlign: 'center', marginTop: 40 },
     card: { backgroundColor: c.surface, borderRadius: 16, padding: 12 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    label: { color: c.text, fontSize: 15, fontWeight: '500', flex: 1 },
-    percent: { color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
-    sum: { color: c.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    label: { ...t.callout, fontWeight: '500', color: c.text, flex: 1 },
+    percent: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
+    sum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
     barTrack: { height: 6, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
     bar: { height: 6, borderRadius: 3 },
     child: { flexDirection: 'row', paddingTop: 10, paddingLeft: 48, paddingRight: 32 },
-    childLabel: { color: c.muted, fontSize: 14, flex: 1 },
-    childSum: { color: c.muted, fontSize: 14, fontVariant: ['tabular-nums'] },
+    childLabel: { ...t.subhead, color: c.muted, flex: 1 },
+    childSum: { ...t.subhead, color: c.muted, fontVariant: ['tabular-nums'] },
   }),
 );

@@ -9,6 +9,7 @@ import { seedDemoData } from '@/db/demo';
 import { clearAllData, exportBackup, retryPendingReceipts } from '@/db/repo';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles } from '@/lib/theme';
+import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -80,6 +81,12 @@ export default function SettingsScreen() {
               onChange={(design) => updateSettings({ design })}
               options={DESIGN_BASES.map((b) => ({ value: b, label: b }))}
             />
+            <Text style={s.h}>Font · dev</Text>
+            <Segmented<FontChoice>
+              value={settings.font}
+              onChange={(font) => updateSettings({ font })}
+              options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
+            />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
           </View>
         )}
@@ -110,11 +117,11 @@ export default function SettingsScreen() {
   );
 }
 
-const useStyles = makeStyles((c) =>
+const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
-    title: { color: c.text, fontSize: 28, fontWeight: '800', marginBottom: 4 },
-    h: { color: c.text, fontSize: 16, fontWeight: '700' },
-    muted: { color: c.muted, fontSize: 14 },
+    title: { ...t.largeTitle, color: c.text, marginBottom: 4 },
+    h: { ...t.headline, color: c.text },
+    muted: { ...t.subhead, color: c.muted },
   }),
 );
