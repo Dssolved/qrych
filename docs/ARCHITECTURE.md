@@ -6,19 +6,45 @@ SQLite на телефоне через `expo-sqlite` + Drizzle ORM. i18next д�
 
 ## Код
 ```
-src/app/            экраны (Expo Router: файл = экран)
-  (tabs)/           Операции, Статистика, Настройки
-  scan.tsx          сканер QR
-  add.tsx           ручной ввод
-  transaction/[id]  чек или операция
-src/components/     общие компоненты (Icon, Keypad, CategoryPicker, ui)
-src/db/             схема, запросы (repo.ts), реактивный хук useDbQuery
-src/lib/            ofd.ts (чеки), autocat.ts (словарь), theme, settings, dates, money
-src/i18n/           переводы
-drizzle/            миграции (генерируются из schema.ts + ручные SQL с данными)
-plugins/            config-плагины: сертификат ОФД, CMake на Windows
-scripts/            сборка и установка APK
+src/app/                 экраны (Expo Router: файл = экран)
+  _layout.tsx            миграции БД, загрузка шрифтов, тема, Stack
+  (tabs)/                нативные вкладки: index (Операции), stats, settings
+  scan.tsx               сканер QR с анимациями и вибрацией
+  add.tsx                ручной ввод: калькулятор, сетка категорий с раскрытием подкатегорий
+  transaction/[id].tsx   чек или операция: позиции, «Разобрать», переименование магазина
+src/components/
+  Tap.tsx                нажатие с пружинкой и подсветкой (вместо Pressable везде)
+  ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Card, EmojiTile, MonthSwitcher
+  Keypad.tsx             клавиатура с калькулятором (логика в lib/calc.ts)
+  CategoryPicker.tsx     нижнее меню выбора категории (в чеке)
+  Icon.tsx               Material Symbols / SF Symbols по имени
+src/db/
+  schema.ts, client.ts   Drizzle-схема и подключение
+  repo.ts                все запросы и изменения: чеки, ручные операции, правила, бэкап
+  useDbQuery.ts          реактивный запрос: перечитывает при изменении указанных таблиц
+  demo.ts                демо-данные для QRych Dev
+src/lib/
+  ofd.ts                 разбор QR, запрос к ОФД, парсинг чека, коды ошибок
+  autocat.ts             словарь ключевых слов → ключ категории
+  calc.ts                калькулятор суммы
+  theme.ts               палитра, makeStyles, useTypography; palette.generated.ts — сгенерированные цвета
+  typography.ts          шрифты и шкала текста
+  settings.ts            настройки (язык, тема, dev-переключатели) в expo-sqlite/kv-store
+  dates.ts, money.ts, errors.ts
+src/hooks/useCategories.ts  дерево категорий, переводимые имена, цветовой ключ
+src/i18n/                ru.ts, en.ts, инициализация
+drizzle/                 миграции (сгенерированные + ручные SQL с данными)
+plugins/                 config-плагины: сертификат ОФД, CMake на Windows
+scripts/                 сборка/установка APK, dev-сервер, генераторы палитры и иконок
 ```
+
+## Соглашения
+- Реактивность данных: `useDbQuery(() => query(), ['tables'], param)` — Drizzle `useLiveQuery` следит только за основной таблицей и пропускает join.
+- Ключи переводов категорий: в БД `food.meat`, в ресурсах i18n `food/meat` (точка в i18next означает вложенность).
+- Ошибки ОФД хранятся кодом `code|detail` и переводятся при показе (`lib/errors.ts`).
+- Анимации — Reanimated 4: layout-анимации `FadeIn/FadeOut/LinearTransition`, shared values только через `.get()/.set()` (требование линтера React Compiler).
+- Линтер с правилами React Compiler: не читать ref и не вызывать `Date.now()` во время рендера, массивы зависимостей — литералы.
+- Ручная операция — операция с одной позицией; чек — операция с позициями. Аналитика суммирует позиции.
 
 ## Данные
 - `transactions` — операция: чек или ручная. Деньги в тиынах (integer), дата — локальная строка `YYYY-MM-DDTHH:mm:ss`.

@@ -1,0 +1,61 @@
+# Разработка: окружение и решение проблем
+
+Практический справочник: как устроено рабочее место, как запускать, что делать, когда что-то зависло.
+
+## Рабочее место
+- Windows 11, проект в `F:\dev\qrych` (короткий путь обязателен — см. DECISIONS «Проект в F:\dev\qrych»).
+- Node 24, JDK 21, Android SDK в `%LOCALAPPDATA%\Android\Sdk` (Android Studio установлен), CMake 3.31.6 в SDK.
+- `adb` **не в PATH**: полный путь `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` (в bash: `"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"`). Скрипты в `scripts/` находят его сами.
+- Телефон: Nothing Phone (1), модель A063, arm64-v8a, экран 1080×2400, подключён по USB с отладкой. Системный язык телефона — английский, поэтому в режиме «как в системе» приложение на английском.
+- Python не установлен — вспомогательные скрипты писать на Node.
+- Git: `core.autocrlf` даёт CRLF в рабочей копии; `.gitattributes` нормализует в LF. Скрипты, которые ищут текст в файлах, должны сначала делать `.replace(/\r\n/g, '\n')`.
+- В окружении включён `NoDefaultCurrentDirectoryInExePath`: cmd не ищет программы в текущей папке, поэтому `gradlew.bat` и подобное вызывать по полному пути (так и сделано в `scripts/android.mjs`).
+
+## Две версии приложения
+- **QRych** (`kz.qrych.app`) — настоящие данные пользователя. Ставится только пачкой и только когда пользователь скажет: `npm run apk` → `npm run apk:install`. Обновление ставится поверх, данные сохраняются.
+- **QRych Dev** (`kz.qrych.app.dev`) — для разработки и тестов, своя база (там сейчас демо-данные). Ставится `npm run apk:dev`; нужно только после нового нативного модуля или изменений `app.json` / `app.config.ts` / `plugins/` / иконок.
+- В QRych Dev в настройках есть dev-раздел: переключатели **Palette · dev** и **Font · dev** (сравнение вариантов) и **Fill with demo data** (`src/db/demo.ts`). В настоящем QRych этого раздела нет (`__DEV__`), палитра там всегда ink, шрифт — Onest.
+
+## Ежедневный цикл
+```bash
+npm run dev     # adb reverse tcp:8081 + Metro; держит проброс порта живым при переподключении USB
+```
+Открыть QRych Dev сразу на dev-сервере (если он показывает экран ошибки подключения):
+```bash
+adb shell am start -a android.intent.action.VIEW -d "qrych-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081" kz.qrych.app.dev
+```
+Правки JS/TS прилетают на телефон за секунды (Fast Refresh). Изменения в модулях вне компонентов (например `theme.ts`) иногда требуют полного перезапуска приложения — `am force-stop kz.qrych.app.dev` и команда выше.
+
+Проверки перед коммитом: `npm run typecheck`, `npm run lint`, `npm test`.
+
+## Скриншоты и управление телефоном
+```bash
+adb exec-out screencap -p > shot.png          # скриншот
+adb shell input tap X Y                       # тап в пикселях экрана 1080×2400
+adb shell input text "abc" ; adb shell input keyevent 4   # ввод текста; «назад»
+```
+Превью скриншота показывается уменьшенным до 900×2000 — координаты из превью умножать на 1.2.
+Нижние вкладки: Операции (180, 2200), Статистика (540, 2200), Настройки (900, 2200). Кнопки на главном: «+» (944, 1794), скан (944, 1975).
+
+## Когда что-то зависло
+| Симптом | Что делать |
+| --- | --- |
+| QRych Dev: «Failed to connect to localhost:8081» | Metro не запущен или пропал проброс: `npm run dev` (сам восстанавливает `adb reverse`), затем команда открытия выше |
+| `curl http://localhost:8081/status` не отвечает, хотя порт занят | Metro завис. Найти процесс на 8081 (`Get-NetTCPConnection -LocalPort 8081`), убить, запустить `npm run dev` заново |
+| После остановки фоновой задачи `npm run dev` порт 8081 всё ещё занят | Остался «осиротевший» `node ... expo start` — убить его по PID (см. строку выше) |
+| `adb devices` висит | Висят старые `adb.exe`: `Get-Process adb \| Stop-Process -Force`, затем `adb start-server` |
+| Gradle: `stripReleaseDebugSymbols` / `llvm-strip` не запускается | Разовый сбой (файл занят) — повторить только gradle: `cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a` |
+| Gradle: `Filename longer than 260 characters` | Нет CMake 3.31+ в SDK или проект не в коротком пути |
+
+Сборки идут 5–8 минут — запускать в фоне. `scripts/build-apk.mjs` при смене варианта (release ↔ dev) делает `prebuild --clean`.
+
+## ОФД и чеки: проверка с компьютера
+- API: `https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url?f=..&i=..&s=..&t=..` (параметры из QR как есть).
+- Сервер не отдаёт промежуточный сертификат GoGetSSL: в Node запрос делать с `ca: [...tls.rootCertificates, <assets/certs/gogetssl_rsa_dv_ca.crt>]` через `node:https`, иначе `UNABLE_TO_GET_ISSUER_CERT`. В приложении это решено плагином `withOfdCertificates`.
+- Тестовый чек Small (работает): `http://consumer.oofd.kz?i=21501233&f=010101710193&s=5624.00&t=20261030T170842`. Его ответ — фикстура `src/lib/__fixtures__/oofd-small.json`.
+- Чек Magnum (не работает, `500 INTERNAL_ERROR` при любых вариантах параметров, даже через 7+ часов): `https://consumer.oofd.kz/?i=1097876&f=010100805135&s=9423.00&t=20261031T112507` — ссылка переписана вручную, возможна опечатка. Нужен скан в приложении (сохранит точную ссылку) и проверка ссылки в браузере.
+
+## Генераторы
+- `npm run palette` — цвета из `scripts/palette/oklch.mjs` → `src/lib/palette.generated.ts` (проверяет контраст).
+- `npm run icons` — все иконки и заставка из глифа в `scripts/icons.mjs` (нужен `@resvg/resvg-js`, уже в devDependencies).
+- `npm run db:generate` — миграция из `src/db/schema.ts`; данные — `npx drizzle-kit generate --custom`.
