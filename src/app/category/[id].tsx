@@ -30,7 +30,7 @@ export default function CategoryScreen() {
   );
   const kind = params.kind;
   const rootId = params.id === 'none' ? null : Number(params.id);
-  const children = useMemo(() => (rootId == null ? [] : cats.children(rootId)), [rootId, cats]);
+  const children = useMemo(() => (rootId == null ? [] : cats.allChildren(rootId)), [rootId, cats]);
   // the section itself (items put on "whole section") plus its subcategories; null = uncategorized
   const ids = useMemo(() => (rootId == null ? null : [rootId, ...children.map((ch) => ch.id)]), [rootId, children]);
 

@@ -24,11 +24,16 @@ export const categories = sqliteTable('categories', {
   parentId: integer('parent_id').references((): AnySQLiteColumn => categories.id),
   kind: text('kind').$type<Kind>().notNull(),
   // built-in categories have a key: their name is translated and the keyword dictionary targets it;
-  // a renamed or user-created category has key = null and shows `name` as is
+  // user-created ones have key = null and show `name` as is
   key: text('key').unique(),
   name: text('name').notNull(),
+  // a built-in category the user renamed: shows `name` instead of the translation, keeps its key
+  renamed: integer('renamed', { mode: 'boolean' }).notNull().default(false),
   icon: text('icon').notNull().default(''),
+  // palette color key (`food`, `income.salary`...) chosen for a top-level category; null = by its own key
+  color: text('color'),
   sortOrder: integer('sort_order').notNull().default(0),
+  // hidden from pickers and auto-categorization, still shown in history and stats
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
 });
 

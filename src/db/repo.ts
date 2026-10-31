@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, like, lt, ne, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, like, lt, max, ne, or } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
@@ -28,8 +28,86 @@ import {
 
 // ---------- categories ----------
 
+/** All categories, archived too: history and stats still show them, pickers filter them out. */
 export const listCategories = () =>
-  db.select().from(categories).where(eq(categories.archived, false)).orderBy(asc(categories.sortOrder)).all();
+  db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.id)).all();
+
+/** Ids of categories that can be picked: not archived and not under an archived section. */
+function activeCategoryIds(): Set<number> {
+  const all = db.select({ id: categories.id, parentId: categories.parentId, archived: categories.archived }).from(categories).all();
+  const archived = new Set(all.filter((c) => c.archived).map((c) => c.id));
+  return new Set(all.filter((c) => !archived.has(c.id) && !(c.parentId != null && archived.has(c.parentId))).map((c) => c.id));
+}
+
+export type CategoryInput = { name: string; icon: string; color?: string | null };
+
+/** Adds a category at the end of its section (or of the top level); a subcategory takes its parent's kind. */
+export function createCategory(input: CategoryInput & { kind: Kind; parentId: number | null }): number {
+  return db.transaction((t) => {
+    const parent = input.parentId != null ? t.select().from(categories).where(eq(categories.id, input.parentId)).get() : undefined;
+    const kind = parent?.kind ?? input.kind;
+    const siblings = and(
+      eq(categories.kind, kind),
+      input.parentId != null ? eq(categories.parentId, input.parentId) : isNull(categories.parentId),
+    );
+    const last = t.select({ v: max(categories.sortOrder) }).from(categories).where(siblings).get()?.v;
+    return t
+      .insert(categories)
+      .values({
+        kind,
+        parentId: input.parentId,
+        name: input.name.trim(),
+        icon: input.icon,
+        color: input.parentId == null ? (input.color ?? null) : null,
+        sortOrder: (last ?? -1) + 1,
+      })
+      .returning({ id: categories.id })
+      .get().id;
+  });
+}
+
+/**
+ * name: the new name, or null to go back to the built-in (translated) one.
+ * A built-in category keeps its key when renamed, so the keyword dictionary still finds it.
+ */
+export function updateCategory(id: number, patch: { name?: string | null; icon?: string; color?: string | null }) {
+  const set: Partial<typeof categories.$inferInsert> = {};
+  if (patch.name === null) set.renamed = false;
+  else if (patch.name !== undefined && patch.name.trim()) {
+    set.name = patch.name.trim();
+    set.renamed = true;
+  }
+  if (patch.icon !== undefined) set.icon = patch.icon;
+  if (patch.color !== undefined) set.color = patch.color;
+  if (Object.keys(set).length) db.update(categories).set(set).where(eq(categories.id, id)).run();
+}
+
+export const setCategoryArchived = (id: number, archived: boolean) =>
+  db.update(categories).set({ archived }).where(eq(categories.id, id)).run();
+
+/** Saves a new display order of siblings. */
+export function reorderCategories(ids: number[]) {
+  db.transaction((t) => {
+    ids.forEach((id, i) => t.update(categories).set({ sortOrder: i }).where(eq(categories.id, id)).run());
+  });
+}
+
+/** How many items sit in the category and its subcategories: only an unused category can be deleted. */
+export function categoryUsage(id: number): number {
+  const ids = [id, ...db.select({ id: categories.id }).from(categories).where(eq(categories.parentId, id)).all().map((c) => c.id)];
+  return db.select({ n: count() }).from(items).where(inArray(items.categoryId, ids)).get()?.n ?? 0;
+}
+
+/** Deletes an unused category with its subcategories and learned rules; a used one should be archived. */
+export function deleteCategory(id: number) {
+  if (categoryUsage(id) > 0) throw new Error('category is in use');
+  db.transaction((t) => {
+    const ids = [id, ...t.select({ id: categories.id }).from(categories).where(eq(categories.parentId, id)).all().map((c) => c.id)];
+    t.delete(categoryRules).where(inArray(categoryRules.categoryId, ids)).run();
+    t.delete(categories).where(eq(categories.parentId, id)).run();
+    t.delete(categories).where(eq(categories.id, id)).run();
+  });
+}
 
 // ---------- auto-categorization ----------
 
@@ -46,14 +124,17 @@ type Guess = { categoryId: number | null; categorySource: CategorySource | null 
 
 /** Learned product rule -> whole-store rule -> keyword dictionary. */
 function makeGuesser(storeBin: string | null) {
-  const rules = new Map(db.select().from(categoryRules).all().map((r) => [r.key, r.categoryId]));
+  // archived categories are never guessed: neither by a learned rule nor by the dictionary
+  const active = activeCategoryIds();
+  const rules = new Map(
+    db.select().from(categoryRules).all().filter((r) => active.has(r.categoryId)).map((r) => [r.key, r.categoryId]),
+  );
   const byKey = new Map(
     db
       .select({ id: categories.id, key: categories.key })
       .from(categories)
-      .where(eq(categories.archived, false))
       .all()
-      .filter((c) => c.key)
+      .filter((c) => c.key && active.has(c.id))
       .map((c) => [c.key!, c.id]),
   );
   const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
