@@ -11,6 +11,8 @@ export default function TabsLayout() {
       backgroundColor={c.bg}
       tintColor={c.accent}
       indicatorColor={c.surfaceAlt}
+      // the default ripple is a bright white flash on the dark bar
+      rippleColor={c.ripple}
       labelStyle={{ color: c.muted }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t('tabs.transactions')}</NativeTabs.Trigger.Label>

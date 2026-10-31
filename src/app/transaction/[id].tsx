@@ -2,9 +2,11 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { Icon } from '@/components/Icon';
+import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import {
   deleteTransaction,
@@ -100,7 +102,7 @@ export default function TransactionScreen() {
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
           {!!tx.note && <Text style={[s.muted, { color: c.text }]}>{tx.note}</Text>}
-          <Text style={[s.total, tx.kind === 'income' && { color: c.income }]}>{formatMoney(tx.total)}</Text>
+          <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
 
         {tx.status !== 'ok' && (
@@ -131,17 +133,20 @@ export default function TransactionScreen() {
               </Pressable>
             </View>
             {uncategorized.length > 0 && (
-              <Pressable
-                onPress={() => setPicking({ mode: 'item', itemId: uncategorized[0].id, sortOut: true })}
-                style={({ pressed }) => [s.sortOut, pressed && { opacity: 0.8 }]}>
-                <Text style={s.sortOutText}>{t('tx.uncategorized', { count: uncategorized.length })}</Text>
-                <Text style={s.sortOutAction}>{t('tx.sortOut')}</Text>
-              </Pressable>
+              <Animated.View exiting={FadeOut.duration(200)}>
+                <Tap
+                  onPress={() => setPicking({ mode: 'item', itemId: uncategorized[0].id, sortOut: true })}
+                  scaleTo={0.98}
+                  style={s.sortOut}>
+                  <Text style={s.sortOutText}>{t('tx.uncategorized', { count: uncategorized.length })}</Text>
+                  <Text style={s.sortOutAction}>{t('tx.sortOut')}</Text>
+                </Tap>
+              </Animated.View>
             )}
           </>
         )}
 
-        <View style={s.items}>
+        <Animated.View layout={LinearTransition.duration(220)} style={s.items}>
           {items.map((it, i) => (
             <ItemRow
               key={it.id}
@@ -155,7 +160,7 @@ export default function TransactionScreen() {
               }
             />
           ))}
-        </View>
+        </Animated.View>
       </ScrollView>
 
       <CategoryPicker
@@ -188,7 +193,7 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
   const auto = item.categorySource === 'dict' || item.categorySource === 'store';
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.item, !first && s.itemBorder, pressed && { backgroundColor: c.pressed }]}>
+    <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
       <EmojiTile emoji={cats.icon(item.categoryId)} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.itemName} numberOfLines={2}>
@@ -208,7 +213,7 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
         </View>
       </View>
       <Text style={s.itemSum}>{formatMoney(item.sum)}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 

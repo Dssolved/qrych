@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { Tap } from '@/components/Tap';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
 import { listMonthItemSums, listMonthTransactions, retryPendingReceipts } from '@/db/repo';
 import type { Transaction } from '@/db/schema';
@@ -50,7 +51,7 @@ export default function TransactionsScreen() {
       <MonthSwitcher month={month} onChange={setMonth} />
       <View style={s.summary}>
         <Text style={s.summaryLabel}>{t('summary.expenses')}</Text>
-        <Text style={s.summaryValue} numberOfLines={1} adjustsFontSizeToFit>
+        <Text style={[s.summaryValue, expense > 0 && { color: c.expense }]} numberOfLines={1} adjustsFontSizeToFit>
           {formatMoney(expense)}
         </Text>
         <View style={s.summaryRow}>
@@ -85,18 +86,12 @@ export default function TransactionsScreen() {
       />
 
       <View style={s.fabs}>
-        <Pressable
-          style={({ pressed }) => [s.fabSmall, pressed && { opacity: 0.8 }]}
-          onPress={() => router.push('/add')}
-          accessibilityLabel={t('add.new')}>
+        <Tap style={s.fabSmall} scaleTo={0.9} onPress={() => router.push('/add')} accessibilityLabel={t('add.new')}>
           <Icon name="add" size={28} color={c.text} />
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [s.fab, pressed && { opacity: 0.85 }]}
-          onPress={() => router.push('/scan')}
-          accessibilityLabel={t('scan.hint')}>
+        </Tap>
+        <Tap style={s.fab} scaleTo={0.9} onPress={() => router.push('/scan')} accessibilityLabel={t('scan.hint')}>
           <Icon name="qr" size={32} color={c.onAccent} />
-        </Pressable>
+        </Tap>
       </View>
     </View>
   );
@@ -107,9 +102,7 @@ function TransactionRow({ tx }: { tx: Row }) {
   const c = usePalette();
   const pending = tx.status !== 'ok';
   return (
-    <Pressable
-      onPress={() => router.push(`/transaction/${tx.id}`)}
-      style={({ pressed }) => [s.row, pressed && { backgroundColor: c.pressed }]}>
+    <Tap onPress={() => router.push(`/transaction/${tx.id}`)} highlight scaleTo={0.99} style={s.row}>
       {pending ? (
         <View style={[s.pendingTile]}>
           <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
@@ -127,10 +120,10 @@ function TransactionRow({ tx }: { tx: Row }) {
           </Text>
         )}
       </View>
-      <Text style={[s.rowAmount, tx.kind === 'income' && { color: c.income }, pending && { color: c.muted }]}>
+      <Text style={[s.rowAmount, { color: pending ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
         {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
-    </Pressable>
+    </Tap>
   );
 }
 

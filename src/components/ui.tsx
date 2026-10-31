@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
-import { Pressable, type PressableProps, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { type PressableProps, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon, type IconName } from './Icon';
+import { Tap } from './Tap';
 
 export function MonthSwitcher({ month, onChange }: { month: MonthKey; onChange: (m: MonthKey) => void }) {
   const s = useStyles();
@@ -34,14 +36,9 @@ export function IconButton({
   const s = useStyles();
   const c = usePalette();
   return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: c.pressed }]}>
+    <Tap onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.85} style={s.iconBtn}>
       <Icon name={icon} size={size} color={color ?? c.text} />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -52,49 +49,61 @@ type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   style?: ViewStyle;
 };
 
-export function Button({ title, variant = 'secondary', icon, style, ...rest }: ButtonProps) {
+export function Button({ title, variant = 'secondary', icon, style, disabled, ...rest }: ButtonProps) {
   const s = useStyles();
   const c = usePalette();
   const fg = variant === 'primary' ? c.onAccent : variant === 'danger' ? c.danger : c.text;
   return (
-    <Pressable
+    <Tap
       {...rest}
-      style={({ pressed }) => [
+      disabled={disabled}
+      scaleTo={0.97}
+      style={[
         s.btn,
         variant === 'primary' && { backgroundColor: c.accent },
         variant === 'secondary' && { backgroundColor: c.surfaceAlt },
         variant === 'danger' && { backgroundColor: 'transparent', borderColor: c.danger, borderWidth: 1 },
-        pressed && { opacity: 0.75 },
+        disabled && { opacity: 0.5 },
         style,
       ]}>
       {icon && <Icon name={icon} size={20} color={fg} />}
       <Text style={[s.btnText, { color: fg }]}>{title}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
+/** Segmented control with a sliding thumb. */
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; color?: string }[];
   onChange: (v: T) => void;
 }) {
   const s = useStyles();
   const c = usePalette();
+  const [width, setWidth] = useState(0);
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const segment = width / options.length;
+  const x = useSharedValue(0);
+
+  useEffect(() => {
+    x.set(withSpring(index * segment, { damping: 22, stiffness: 260 }));
+  }, [index, segment, x]);
+
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+
   return (
-    <View style={s.segment}>
+    <View style={s.segment} onLayout={(e) => setWidth(e.nativeEvent.layout.width - 6)}>
+      {width > 0 && <Animated.View style={[s.thumb, { width: segment }, thumb]} />}
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            style={[s.segmentItem, active && { backgroundColor: c.surface }]}>
-            <Text style={[s.segmentText, active && { color: c.text }]}>{o.label}</Text>
-          </Pressable>
+          <Tap key={o.value} onPress={() => onChange(o.value)} scaleTo={0.97} style={s.segmentItem}>
+            <Text style={[s.segmentText, active && { color: o.color ?? c.text }]}>{o.label}</Text>
+          </Tap>
         );
       })}
     </View>
@@ -140,7 +149,8 @@ const useStyles = makeStyles((c) =>
     },
     btnText: { fontSize: 16, fontWeight: '600' },
     segment: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 3 },
-    segmentItem: { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
+    thumb: { position: 'absolute', top: 3, bottom: 3, left: 3, borderRadius: 10, backgroundColor: c.surface },
+    segmentItem: { flex: 1, paddingVertical: 8, alignItems: 'center' },
     segmentText: { color: c.muted, fontSize: 15, fontWeight: '600' },
     card: { backgroundColor: c.surface, borderRadius: 16, padding: 16 },
   }),

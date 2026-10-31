@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Kind } from '@/db/schema';
@@ -8,6 +9,7 @@ import { useCategories } from '@/hooks/useCategories';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
+import { Tap } from './Tap';
 
 type Props = {
   visible: boolean;
@@ -51,23 +53,25 @@ function PickerSheet({ kind, title, subtitle, selectedId, initialRootId, onPick,
             const open = expanded === root.id;
             const active = selectedId != null && cats.rootOf(selectedId)?.id === root.id;
             return (
-              <View key={root.id}>
-                <Pressable
-                  style={({ pressed }) => [s.row, pressed && { backgroundColor: c.pressed }]}
+              <Animated.View key={root.id} layout={LinearTransition.duration(220)}>
+                <Tap
+                  highlight
+                  scaleTo={1}
+                  style={s.row}
                   onPress={() => (kids.length ? setExpanded(open ? undefined : root.id) : onPick(root.id))}>
                   <Text style={s.rowIcon}>{root.icon}</Text>
                   <Text style={[s.rowText, active && { color: c.accent }]}>{cats.name(root.id)}</Text>
                   {kids.length > 0 && <Icon name={open ? 'collapse' : 'expand'} size={22} color={c.muted} />}
-                </Pressable>
+                </Tap>
                 {open && (
-                  <View style={s.chips}>
+                  <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(100)} style={s.chips}>
                     {kids.map((k) => (
                       <Chip key={k.id} label={`${k.icon} ${cats.name(k.id)}`} active={selectedId === k.id} onPress={() => onPick(k.id)} />
                     ))}
                     <Chip label={t('picker.whole')} active={selectedId === root.id} onPress={() => onPick(root.id)} />
-                  </View>
+                  </Animated.View>
                 )}
-              </View>
+              </Animated.View>
             );
           })}
         </ScrollView>
@@ -80,11 +84,9 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   const s = useStyles();
   const c = usePalette();
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [s.chip, active && { borderColor: c.accent }, pressed && { backgroundColor: c.pressed }]}>
+    <Tap onPress={onPress} scaleTo={0.94} style={[s.chip, active && { borderColor: c.accent }]}>
       <Text style={s.chipText}>{label}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 

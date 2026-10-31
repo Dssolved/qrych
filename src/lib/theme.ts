@@ -17,7 +17,10 @@ export type Palette = {
   faint: string;
   accent: string;
   onAccent: string;
+  expense: string;
   income: string;
+  /** translucent tint for pressed rows and tiles */
+  ripple: string;
   warning: string;
   danger: string;
   overlay: string;
@@ -35,7 +38,9 @@ const dark: Palette = {
   faint: '#6A6C73',
   accent: '#FF6B5E',
   onAccent: '#FFFFFF',
+  expense: '#FF6464',
   income: '#4CC38A',
+  ripple: 'rgba(255,255,255,0.07)',
   warning: '#F5A524',
   danger: '#FF453A',
   overlay: 'rgba(0,0,0,0.55)',
@@ -53,7 +58,9 @@ const light: Palette = {
   faint: '#9A9CA3',
   accent: '#F0533F',
   onAccent: '#FFFFFF',
+  expense: '#E5484D',
   income: '#1F9D63',
+  ripple: 'rgba(0,0,0,0.05)',
   warning: '#B97000',
   danger: '#D92D20',
   overlay: 'rgba(0,0,0,0.35)',

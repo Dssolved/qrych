@@ -1,54 +1,61 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { type CalcKey, pressKey } from '@/lib/calc';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
+import { Tap } from './Tap';
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'] as const;
+const ROWS: CalcKey[][] = [
+  ['1', '2', '3', '+'],
+  ['4', '5', '6', '−'],
+  ['7', '8', '9', '×'],
+  [',', '0', '⌫', '÷'],
+];
 
 /**
- * In-app number pad: no system keyboard, no text cursor, no stray "-" or space keys.
- * Works on a plain string like "1250,5"; at most two digits after the comma.
+ * In-app number pad with a small calculator: no system keyboard, no text cursor.
+ * Edits an expression string (see lib/calc.ts); long press on ⌫ clears it.
  */
 export function Keypad({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const s = useStyles();
   const c = usePalette();
 
-  const press = (key: (typeof KEYS)[number]) => {
-    if (key === '⌫') return onChange(value.slice(0, -1));
-    if (key === ',') return value.includes(',') ? undefined : onChange((value || '0') + ',');
-    const [whole, frac] = value.split(',');
-    if (frac !== undefined && frac.length >= 2) return;
-    if (frac === undefined && whole.replace(/^0/, '').length >= 9) return;
-    onChange(value === '0' ? key : value + key);
-  };
-
   return (
     <View style={s.grid}>
-      {KEYS.map((key) => (
-        <Pressable
-          key={key}
-          onPress={() => press(key)}
-          onLongPress={key === '⌫' ? () => onChange('') : undefined}
-          style={({ pressed }) => [s.key, pressed && { backgroundColor: c.pressed }]}>
-          {key === '⌫' ? <Icon name="backspace" size={24} color={c.text} /> : <Text style={s.keyText}>{key}</Text>}
-        </Pressable>
+      {ROWS.map((row, r) => (
+        <View key={r} style={s.row}>
+          {row.map((key) => {
+            const op = row.indexOf(key) === 3;
+            return (
+              <Tap
+                key={key}
+                highlight
+                scaleTo={0.92}
+                onPress={() => onChange(pressKey(value, key))}
+                onLongPress={key === '⌫' ? () => onChange('') : undefined}
+                style={[s.key, op && s.opKey]}>
+                {key === '⌫' ? (
+                  <Icon name="backspace" size={24} color={c.text} />
+                ) : (
+                  <Text style={[s.keyText, op && s.opText]}>{key}</Text>
+                )}
+              </Tap>
+            );
+          })}
+        </View>
       ))}
     </View>
   );
 }
 
-/** "1250,5" -> "1 250,5" for display */
-export function formatAmountInput(v: string) {
-  const [whole, frac] = v.split(',');
-  const grouped = (whole || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return frac !== undefined ? `${grouped},${frac}` : grouped;
-}
-
 const useStyles = makeStyles((c) =>
   StyleSheet.create({
-    grid: { flexDirection: 'row', flexWrap: 'wrap' },
-    key: { width: '33.333%', height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+    grid: { gap: 4 },
+    row: { flexDirection: 'row', gap: 4 },
+    key: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 14, overflow: 'hidden' },
+    opKey: { flex: 0.7, backgroundColor: c.surfaceAlt },
     keyText: { color: c.text, fontSize: 26, fontWeight: '500' },
+    opText: { color: c.accent, fontSize: 24 },
   }),
 );

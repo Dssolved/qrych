@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { Tap } from '@/components/Tap';
 import { EmojiTile, MonthSwitcher, Segmented } from '@/components/ui';
 import { listMonthItemSums } from '@/db/repo';
 import type { Kind } from '@/db/schema';
@@ -14,6 +16,8 @@ import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 type Bucket = { id: number | null; sum: number; children: Bucket[] };
+
+const ease = LinearTransition.duration(220);
 
 const percent = (part: number, total: number) => {
   const p = (part / total) * 100;
@@ -32,7 +36,7 @@ export default function StatsScreen() {
   const sums = useDbQuery(() => listMonthItemSums(month), ['transactions', 'items'], month);
 
   const { total, buckets } = useMemo(() => aggregate(sums, kind, cats), [sums, kind, cats]);
-  const barColor = kind === 'income' ? c.income : c.accent;
+  const barColor = kind === 'income' ? c.income : c.expense;
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ paddingTop: insets.top + 4, padding: 16, gap: 10 }}>
@@ -45,7 +49,7 @@ export default function StatsScreen() {
           { value: 'income', label: t('summary.income') },
         ]}
       />
-      <Text style={[s.total, kind === 'income' && { color: c.income }]}>{formatMoney(total)}</Text>
+      <Text style={[s.total, total > 0 && { color: kind === 'income' ? c.income : c.expense }]}>{formatMoney(total)}</Text>
 
       {buckets.length === 0 && <Text style={s.empty}>{t('stats.empty')}</Text>}
 
@@ -53,11 +57,12 @@ export default function StatsScreen() {
         const expanded = open === b.id;
         const hasDetails = b.children.length > 1 || (b.children[0] && b.children[0].id !== b.id);
         return (
-          <View key={String(b.id)} style={s.card}>
-            <Pressable
+          <Animated.View key={String(b.id)} layout={ease} style={s.card}>
+            <Tap
               disabled={!hasDetails}
               onPress={() => setOpen(expanded ? undefined : b.id)}
-              style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
+              scaleTo={0.98}
+              style={s.row}>
               <EmojiTile emoji={cats.icon(b.id)} size={36} />
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={s.rowTop}>
@@ -75,17 +80,20 @@ export default function StatsScreen() {
               <View style={{ width: 20 }}>
                 {hasDetails && <Icon name={expanded ? 'collapse' : 'expand'} size={20} color={c.faint} />}
               </View>
-            </Pressable>
-            {expanded &&
-              b.children.map((ch) => (
-                <View key={String(ch.id)} style={s.child}>
-                  <Text style={s.childLabel}>
-                    {cats.icon(ch.id)} {ch.id === b.id ? cats.fullName(ch.id) : cats.name(ch.id)}
-                  </Text>
-                  <Text style={s.childSum}>{formatMoney(ch.sum)}</Text>
-                </View>
-              ))}
-          </View>
+            </Tap>
+            {expanded && (
+              <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
+                {b.children.map((ch) => (
+                  <View key={String(ch.id)} style={s.child}>
+                    <Text style={s.childLabel}>
+                      {cats.icon(ch.id)} {ch.id === b.id ? cats.fullName(ch.id) : cats.name(ch.id)}
+                    </Text>
+                    <Text style={s.childSum}>{formatMoney(ch.sum)}</Text>
+                  </View>
+                ))}
+              </Animated.View>
+            )}
+          </Animated.View>
         );
       })}
     </ScrollView>
