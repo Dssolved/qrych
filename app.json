@@ -38,7 +38,8 @@
         }
       ],
       "./plugins/withOfdCertificates",
-      "expo-font"
+      "expo-font",
+      "./plugins/withWindowsCmake"
     ],
     "experiments": {
       "typedRoutes": true
