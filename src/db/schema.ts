@@ -1,0 +1,104 @@
+import { sql } from 'drizzle-orm';
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
+
+// Money is stored as integer tiyn (1 ₸ = 100 tiyn) to avoid float rounding.
+// Dates are local wall-clock ISO strings ("2026-10-30T17:08:42"), the same as on the receipt,
+// so month filters are plain string prefixes and there is no timezone shifting.
+
+export type Kind = 'expense' | 'income';
+export type TxSource = 'manual' | 'qr';
+export type TxStatus = 'ok' | 'pending' | 'error';
+
+export const categories = sqliteTable('categories', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  parentId: integer('parent_id').references((): AnySQLiteColumn => categories.id),
+  kind: text('kind').$type<Kind>().notNull(),
+  name: text('name').notNull(),
+  icon: text('icon').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(0),
+  archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+});
+
+// One transaction = one purchase (a receipt or a manual entry).
+// The amount is split into items, each with its own category; analytics always sums items.
+export const transactions = sqliteTable(
+  'transactions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    kind: text('kind').$type<Kind>().notNull(),
+    source: text('source').$type<TxSource>().notNull(),
+    status: text('status').$type<TxStatus>().notNull().default('ok'),
+    occurredAt: text('occurred_at').notNull(),
+    total: integer('total').notNull(),
+    note: text('note'),
+    storeName: text('store_name'),
+    storeBin: text('store_bin'),
+    storeAddress: text('store_address'),
+    // receipt-only fields
+    qrUrl: text('qr_url'),
+    kkmId: text('kkm_id'),
+    fiscalId: text('fiscal_id'),
+    rawJson: text('raw_json'),
+    lastError: text('last_error'),
+    attempts: integer('attempts').notNull().default(0),
+    lastAttemptAt: text('last_attempt_at'),
+    createdAt: text('created_at').notNull().default(sql`(datetime('now', 'localtime'))`),
+  },
+  (t) => [
+    index('transactions_occurred_at_idx').on(t.occurredAt),
+    uniqueIndex('transactions_receipt_uq').on(t.kkmId, t.fiscalId),
+  ],
+);
+
+export const items = sqliteTable(
+  'items',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    transactionId: integer('transaction_id')
+      .notNull()
+      .references(() => transactions.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    name: text('name').notNull(),
+    nameRaw: text('name_raw'),
+    brand: text('brand'),
+    ntin: text('ntin'),
+    quantity: real('quantity').notNull().default(1),
+    unit: text('unit'),
+    price: integer('price').notNull(),
+    sum: integer('sum').notNull(),
+    categoryId: integer('category_id').references(() => categories.id),
+  },
+  (t) => [
+    index('items_transaction_idx').on(t.transactionId),
+    index('items_category_idx').on(t.categoryId),
+  ],
+);
+
+// Learned "product -> category" mapping. key is `ntin:<code>` or `name:<normalized name>`.
+export const categoryRules = sqliteTable('category_rules', {
+  key: text('key').primaryKey(),
+  categoryId: integer('category_id')
+    .notNull()
+    .references(() => categories.id, { onDelete: 'cascade' }),
+  updatedAt: text('updated_at').notNull().default(sql`(datetime('now', 'localtime'))`),
+});
+
+// User-facing store names by BIN: receipts carry legal names like `ТОО "СКИФ ТРЕЙД"` for Small.
+export const merchants = sqliteTable('merchants', {
+  bin: text('bin').primaryKey(),
+  name: text('name').notNull(),
+});
+
+export type Category = typeof categories.$inferSelect;
+export type Transaction = typeof transactions.$inferSelect;
+export type NewTransaction = typeof transactions.$inferInsert;
+export type Item = typeof items.$inferSelect;
+export type NewItem = typeof items.$inferInsert;

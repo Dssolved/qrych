@@ -1,0 +1,212 @@
+// Fiscal receipt QR -> OFD (fiscal data operator) API -> parsed receipt.
+//
+// QR on a Kazakh receipt is a link to the OFD consumer page:
+//   https://consumer.oofd.kz/?i=<fiscal id>&f=<kkm reg. number>&s=<total>&t=<YYYYMMDDTHHMMSS>
+// The page itself is backed by an open JSON endpoint that takes the same parameters.
+
+import { toTiyn } from './money';
+
+export class OfdError extends Error {
+  /** retryable: the receipt may appear later (OFD lag, network), so keep it as pending */
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+    this.name = 'OfdError';
+  }
+}
+
+export type QrReceipt = {
+  url: string;
+  host: string;
+  /** kkm registration number (РНМ) */
+  kkmId: string;
+  fiscalId: string;
+  /** raw amount string from QR, sent back to OFD untouched */
+  s: string;
+  t: string;
+  total: number;
+  occurredAt: string;
+};
+
+type Provider = { apiUrl: (q: QrReceipt) => string };
+
+const PROVIDERS: Record<string, Provider> = {
+  'consumer.oofd.kz': {
+    apiUrl: (q) =>
+      'https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url' +
+      `?f=${encodeURIComponent(q.kkmId)}&i=${encodeURIComponent(q.fiscalId)}` +
+      `&s=${encodeURIComponent(q.s)}&t=${encodeURIComponent(q.t)}`,
+  },
+};
+
+export const isSupportedHost = (host: string) => host in PROVIDERS;
+
+// React Native's URL implementation is incomplete, so parse by hand.
+export function parseQrUrl(raw: string): QrReceipt {
+  const url = raw.trim();
+  const m = /^https?:\/\/([^/?#:]+)(?::\d+)?[^?#]*\?([^#]*)/i.exec(url);
+  if (!m) throw new OfdError('Это не похоже на QR-код чека', false);
+  const host = m[1].toLowerCase();
+  if (!isSupportedHost(host)) {
+    throw new OfdError(`ОФД ${host} пока не поддерживается`, false);
+  }
+
+  const q: Record<string, string> = {};
+  for (const part of m[2].split('&')) {
+    const [k, v = ''] = part.split('=');
+    if (k) q[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+  }
+  const { f, i, s, t } = q;
+  const dt = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/.exec(t ?? '');
+  if (!f || !i || !s || !dt) throw new OfdError('В QR-коде не хватает данных чека', false);
+
+  return {
+    url,
+    host,
+    kkmId: f,
+    fiscalId: i,
+    s,
+    t,
+    total: toTiyn(s),
+    occurredAt: `${dt[1]}-${dt[2]}-${dt[3]}T${dt[4]}:${dt[5]}:${dt[6]}`,
+  };
+}
+
+export async function fetchReceiptJson(q: QrReceipt, timeoutMs = 15000): Promise<unknown> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(PROVIDERS[q.host].apiUrl(q), {
+      headers: { Accept: 'application/json' },
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw new OfdError(`Нет связи с ОФД: ${e instanceof Error ? e.message : String(e)}`, true);
+  } finally {
+    clearTimeout(timer);
+  }
+  const body = await res.text();
+  // OFD answers 500 {"code":"INTERNAL_ERROR"} both for "not uploaded yet" and for real failures
+  if (!res.ok) throw new OfdError(`ОФД ответил ${res.status}: ${body.slice(0, 120)}`, true);
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new OfdError('ОФД вернул не JSON', true);
+  }
+}
+
+export type ParsedItem = {
+  name: string;
+  nameRaw: string;
+  brand: string | null;
+  ntin: string | null;
+  quantity: number;
+  unit: string | null;
+  price: number;
+  sum: number;
+};
+
+export type ParsedReceipt = {
+  kkmId: string;
+  fiscalId: string;
+  occurredAt: string;
+  storeName: string;
+  storeBin: string | null;
+  storeAddress: string | null;
+  total: number;
+  items: ParsedItem[];
+  /** sum of items differs from the receipt total (discounts we do not model yet) */
+  mismatch: boolean;
+};
+
+/** "Kazakh name - Short russian name - BRAND" */
+export function splitItemName(raw: string): { name: string; brand: string | null } {
+  const parts = raw.split(' - ');
+  if (parts.length >= 3) {
+    const brand = parts.pop()!.trim();
+    const name = parts.pop()!.trim();
+    return { name: name || raw.trim(), brand: brand || null };
+  }
+  return { name: raw.trim(), brand: null };
+}
+
+const LEGAL_FORMS: [RegExp, string][] = [
+  [/ТОВАРИЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ/i, 'ТОО'],
+  [/ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ/i, 'ИП'],
+  [/АКЦИОНЕРНОЕ ОБЩЕСТВО/i, 'АО'],
+];
+
+export function shortOrgName(title: string): string {
+  let s = title.trim();
+  for (const [re, short] of LEGAL_FORMS) s = s.replace(re, short);
+  return s.replace(/\s+/g, ' ');
+}
+
+// Field names follow the consumer.oofd.kz response; see __fixtures__/oofd-small.json.
+type OofdResponse = {
+  orgTitle?: string;
+  orgId?: string;
+  retailPlaceAddress?: string;
+  kkmFnsId?: string;
+  measureUnits?: Record<string, string>;
+  ticket?: {
+    fiscalId?: string;
+    transactionDate?: string;
+    operationType?: number;
+    totalSum?: number;
+    items?: {
+      commodity?: {
+        name?: string;
+        ntin?: string | null;
+        quantity?: number;
+        price?: number;
+        sum?: number;
+        measureUnitCode?: string;
+      };
+    }[];
+  };
+};
+
+const OPERATION_SELL = 2;
+
+export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscalId'>): ParsedReceipt {
+  const d = json as OofdResponse;
+  const t = d?.ticket;
+  if (!t || !Array.isArray(t.items)) throw new OfdError('Неожиданный формат ответа ОФД', false);
+  if (t.operationType !== undefined && t.operationType !== OPERATION_SELL) {
+    throw new OfdError(`Тип операции ${t.operationType} (возврат?) пока не поддерживается`, false);
+  }
+
+  const items: ParsedItem[] = t.items
+    .map((it) => it.commodity)
+    .filter((c): c is NonNullable<typeof c> => !!c?.name)
+    .map((c) => {
+      const { name, brand } = splitItemName(c.name!);
+      return {
+        name,
+        nameRaw: c.name!,
+        brand,
+        ntin: c.ntin || null,
+        quantity: c.quantity ?? 1,
+        unit: d.measureUnits?.[c.measureUnitCode ?? '']?.trim() || null,
+        price: toTiyn(c.price ?? 0),
+        sum: toTiyn(c.sum ?? 0),
+      };
+    });
+
+  const total = toTiyn(t.totalSum ?? 0);
+  return {
+    kkmId: d.kkmFnsId || q.kkmId,
+    fiscalId: t.fiscalId || q.fiscalId,
+    occurredAt: (t.transactionDate ?? '').slice(0, 19),
+    storeName: shortOrgName(d.orgTitle ?? 'Магазин'),
+    storeBin: d.orgId || null,
+    storeAddress: d.retailPlaceAddress?.replace(/\s+/g, ' ').trim() || null,
+    total,
+    items,
+    mismatch: items.reduce((a, i) => a + i.sum, 0) !== total,
+  };
+}

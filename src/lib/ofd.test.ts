@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+
+import small from './__fixtures__/oofd-small.json';
+import { formatMoney, toTiyn } from './money';
+import { OfdError, parseQrUrl, parseReceipt, shortOrgName, splitItemName } from './ofd';
+
+describe('parseQrUrl', () => {
+  it('parses Small receipt QR (http, no slash before ?)', () => {
+    const q = parseQrUrl('http://consumer.oofd.kz?i=21501233&f=010101710193&s=5624.00&t=20261030T170842');
+    expect(q).toMatchObject({
+      host: 'consumer.oofd.kz',
+      kkmId: '010101710193',
+      fiscalId: '21501233',
+      s: '5624.00',
+      total: 562400,
+      occurredAt: '2026-10-30T17:08:42',
+    });
+  });
+
+  it('parses Magnum receipt QR (https, trailing slash)', () => {
+    const q = parseQrUrl(' https://consumer.oofd.kz/?i=1097876&f=010100805135&s=9423.00&t=20261031T112507\n');
+    expect(q.fiscalId).toBe('1097876');
+    expect(q.total).toBe(942300);
+  });
+
+  it('rejects unknown hosts and non-receipts', () => {
+    expect(() => parseQrUrl('https://evil.example/?i=1&f=2&s=3&t=20261030T170842')).toThrow(OfdError);
+    expect(() => parseQrUrl('hello')).toThrow(OfdError);
+    expect(() => parseQrUrl('https://consumer.oofd.kz/?i=1&f=2')).toThrow(/не хватает/);
+  });
+});
+
+describe('parseReceipt', () => {
+  const r = parseReceipt(small, { kkmId: '010101710193', fiscalId: '21501233' });
+
+  it('reads header', () => {
+    expect(r).toMatchObject({
+      kkmId: '010101710193',
+      fiscalId: '21501233',
+      occurredAt: '2026-10-30T17:08:42',
+      storeName: 'ТОО "СКИФ ТРЕЙД"',
+      storeBin: '020340002288',
+      total: 562400,
+      mismatch: false,
+    });
+  });
+
+  it('reads items', () => {
+    expect(r.items).toHaveLength(7);
+    expect(r.items[3]).toMatchObject({
+      name: 'Бат.snickers 50,5',
+      brand: 'MARS',
+      ntin: '0200092089208',
+      quantity: 1,
+      unit: 'шт',
+      price: 36500,
+      sum: 36500,
+    });
+  });
+});
+
+describe('helpers', () => {
+  it('splitItemName keeps hyphens inside names', () => {
+    expect(splitItemName('A - B-C - D - BRAND')).toEqual({ name: 'D', brand: 'BRAND' });
+    expect(splitItemName('Просто товар')).toEqual({ name: 'Просто товар', brand: null });
+  });
+
+  it('shortOrgName', () => {
+    expect(shortOrgName('ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ  Иванов')).toBe('ИП Иванов');
+  });
+
+  it('money', () => {
+    expect(toTiyn('29.66')).toBe(2966);
+    expect(toTiyn(0.1 + 0.2)).toBe(30);
+    expect(formatMoney(562400)).toBe('5 624 ₸');
+    expect(formatMoney(2966)).toBe('29,66 ₸');
+  });
+});

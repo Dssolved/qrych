@@ -1,0 +1,350 @@
+{
+  "ticket": {
+    "type": "TICKET",
+    "kkmId": null,
+    "transactionId": "898300_676392",
+    "transactionDate": "2026-10-30T17:08:42.000",
+    "insertedAt": null,
+    "fiscalId": "21501233",
+    "offlineFiscalId": null,
+    "cancelDate": null,
+    "shiftNumber": 1605,
+    "acceptedAt": null,
+    "protocolVersion": 203,
+    "linkedTransactionId": null,
+    "options": {
+      "children": [
+        {
+          "children": [],
+          "value": "669105",
+          "name": "printedDocumentNumber"
+        },
+        {
+          "children": [],
+          "value": "",
+          "name": "printedTicket"
+        }
+      ],
+      "value": "",
+      "name": "options"
+    },
+    "kkmRequestId": 0,
+    "linkedKkmRequestId": null,
+    "linkedKkmRequestTime": null,
+    "modifiers": [],
+    "domain": {
+      "domainType": 1,
+      "accountNumber": "0"
+    },
+    "totalSum": 5624,
+    "operationType": 2,
+    "items": [
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 215,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200091960126",
+          "name": "Dirol xxl 19гр жалбыз дәмімен қантсыз - Dirol xxl мятный 19 - DIROL",
+          "sum": 215,
+          "code": 402890,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 29.66,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      },
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 219,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200091958567",
+          "name": "Eclipse wrigley 13,6гр орман жидегі - Eclipse лес.яго.13,6 - WRIGLEY",
+          "sum": 219,
+          "code": 251841,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 30.21,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      },
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 315,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200136573106",
+          "name": "Dirol xxl 19гр қарбыз дәмімен қантсыз - Dirol xxl арбузная19 - DIROL",
+          "sum": 315,
+          "code": 402891,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 43.45,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      },
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 365,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200092089208",
+          "name": "Mars шоколадты батончигі 50,5гр snickers - Бат.snickers 50,5 - MARS",
+          "sum": 365,
+          "code": 254736,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 50.34,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      },
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 1190,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200405744138",
+          "name": "\"нәзіктік\" тауық котлеті мен картоп езбесі 300г - Котл.нежн/пюре/300г - SMALL",
+          "sum": 1190,
+          "code": 500917,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 164.14,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      },
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 3295,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200014439210",
+          "name": "Знаменский 500гр Италия рецепті бойынша ветчинасы - Ветчина итал.500г - ЗНАМЕНСКИЙ",
+          "sum": 3295,
+          "code": 335586,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 454.48,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      },
+      {
+        "commodity": {
+          "barcode": null,
+          "sectionCode": "1",
+          "quantity": 1,
+          "price": 25,
+          "exciseStamp": "",
+          "physicalLabel": "",
+          "productId": "",
+          "measureUnitCode": "796",
+          "listExciseStamp": [],
+          "ntin": "0200337339587",
+          "name": "Пакет small food - Пакет small food - SMALL",
+          "sum": 25,
+          "code": 503135,
+          "taxes": [
+            {
+              "inTotalSum": true,
+              "sum": 3.45,
+              "layout": {
+                "rate": 0.16,
+                "taxCode": 100,
+                "taxName": ""
+              }
+            }
+          ]
+        },
+        "itemType": 1,
+        "discount": null,
+        "markup": null,
+        "modifiers": [],
+        "options": {
+          "children": [],
+          "value": "",
+          "name": "empty"
+        }
+      }
+    ],
+    "takenSum": 0,
+    "changeSum": 0,
+    "discount": null,
+    "markup": null,
+    "operator": {
+      "name": "",
+      "code": 17277
+    },
+    "payments": [
+      {
+        "paymentType": "CARD",
+        "sum": 5624
+      }
+    ],
+    "taxes": [],
+    "ticketAdInfo": [],
+    "shiftDocumentNumber": null,
+    "customerIinOrBin": null,
+    "customerEmail": null,
+    "customerPhone": null,
+    "extensionAuxiliaries": null,
+    "geoPosition": {
+      "latitude": 0,
+      "longitude": 0,
+      "source": "Manual"
+    },
+    "parentTicket": null,
+    "responsePayload": null
+  },
+  "ticketDescription": "transaction.ticket.sell, transaction.ticket.payment.type.card",
+  "orgTitle": "ТОВАРИЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ \"СКИФ ТРЕЙД\"",
+  "orgId": "020340002288",
+  "retailPlaceAddress": "г. Алматы, р-н Алмалинский,  г. Алматы, ул. Ауэзова д. 65",
+  "kkmSerialNumber": "502220020",
+  "kkmFnsId": "010101710193",
+  "foundDate": "2026-10-31T16:41:54.789",
+  "taxes": [
+    {
+      "rate": 0.16,
+      "name": "",
+      "sum": 775.73
+    }
+  ],
+  "totalDiscount": 0,
+  "totalMarkup": 0,
+  "measureUnits": {
+    "796": "шт "
+  }
+}

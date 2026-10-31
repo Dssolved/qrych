@@ -1,0 +1,54 @@
+// consumer.oofd.kz serves only its leaf certificate without the GoGetSSL intermediate.
+// Browsers and iOS fetch the missing intermediate on their own (AIA), Android does not,
+// so we ship the intermediate as an extra trust anchor for OFD domains only.
+const fs = require('fs');
+const path = require('path');
+const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
+
+const CERTS = ['gogetssl_rsa_dv_ca'];
+const OFD_DOMAINS = ['oofd.kz'];
+
+const networkSecurityConfig = `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <!-- cleartext stays allowed as before: the dev client talks to Metro over http -->
+  <base-config cleartextTrafficPermitted="true">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+  <domain-config>
+${OFD_DOMAINS.map((d) => `    <domain includeSubdomains="true">${d}</domain>`).join('\n')}
+    <trust-anchors>
+      <certificates src="system" />
+${CERTS.map((c) => `      <certificates src="@raw/${c}" />`).join('\n')}
+    </trust-anchors>
+  </domain-config>
+</network-security-config>
+`;
+
+const withOfdCertificates = (config) => {
+  config = withDangerousMod(config, [
+    'android',
+    async (cfg) => {
+      const res = path.join(cfg.modRequest.platformProjectRoot, 'app/src/main/res');
+      fs.mkdirSync(path.join(res, 'xml'), { recursive: true });
+      fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
+      fs.writeFileSync(path.join(res, 'xml/network_security_config.xml'), networkSecurityConfig);
+      for (const cert of CERTS) {
+        fs.copyFileSync(
+          path.join(cfg.modRequest.projectRoot, 'assets/certs', `${cert}.crt`),
+          path.join(res, 'raw', `${cert}.crt`),
+        );
+      }
+      return cfg;
+    },
+  ]);
+
+  return withAndroidManifest(config, (cfg) => {
+    const app = cfg.modResults.manifest.application?.[0];
+    if (app) app.$['android:networkSecurityConfig'] = '@xml/network_security_config';
+    return cfg;
+  });
+};
+
+module.exports = withOfdCertificates;
