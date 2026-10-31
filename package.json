@@ -50,7 +50,9 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "apk": "node scripts/build-apk.mjs",
-    "apk:install": "node scripts/install-apk.mjs"
+    "apk:install": "node scripts/install-apk.mjs",
+    "apk:dev": "node scripts/build-apk.mjs --dev --install",
+    "dev": "node scripts/dev.mjs"
   },
   "private": true
 }

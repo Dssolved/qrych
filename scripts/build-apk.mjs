@@ -1,19 +1,25 @@
-// Release APK for the phone: prebuild native project, then Gradle. Works from cmd, PowerShell and bash.
-// Usage: npm run apk [-- --all-abis]
-import { spawnSync } from 'node:child_process';
+// Builds an APK for the phone: prebuild the native project, then Gradle.
+// Usage: node scripts/build-apk.mjs [--dev] [--install] [--all-abis]
+//   --dev      QRych Dev (debug build with the dev client, loads JS from Metro)
+//   --install  install on the connected phone afterwards
+//   --all-abis build for every CPU type, not just arm64 (slower; not needed for modern phones)
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-const run = (cmd, args, cwd) => {
-  const res = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
-  if (res.status !== 0) process.exit(res.status ?? 1);
-};
+import { adb, androidDir, gradlew, root, run, variants } from './android.mjs';
 
-const root = path.resolve(import.meta.dirname, '..');
-// arm64 covers every modern phone and builds ~4x faster than all ABIs
+const name = process.argv.includes('--dev') ? 'dev' : 'release';
+const variant = variants[name];
 const abis = process.argv.includes('--all-abis') ? [] : ['-PreactNativeArchitectures=arm64-v8a'];
 
-const android = path.join(root, 'android');
-run('npx', ['expo', 'prebuild', '-p', 'android', '--no-install'], root);
-// absolute path: cmd may be configured not to look in the current directory
-run(path.join(android, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew'), ['assembleRelease', ...abis], android);
-console.log('\nAPK: android/app/build/outputs/apk/release/app-release.apk');
+// android/ is generated for one package id at a time; switching variants needs a clean prebuild
+const marker = path.join(androidDir, '.qrych-variant');
+const previous = existsSync(marker) ? readFileSync(marker, 'utf8').trim() : null;
+const clean = previous !== name ? ['--clean'] : [];
+
+run('npx', ['expo', 'prebuild', '-p', 'android', '--no-install', ...clean], { env: variant.env });
+writeFileSync(marker, name);
+run(gradlew, [variant.task, ...abis], { cwd: androidDir, env: variant.env });
+console.log(`\nAPK: ${variant.apk}`);
+
+if (process.argv.includes('--install')) run(adb(), ['install', '-r', path.join(root, variant.apk)]);

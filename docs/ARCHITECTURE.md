@@ -38,15 +38,33 @@ scripts/            сборка и установка APK
 
 Ошибки хранятся кодом (`http|500`) и переводятся при показе.
 
-## Сборка
+## Две версии на телефоне
+| | QRych | QRych Dev |
+| --- | --- | --- |
+| Пакет | `kz.qrych.app` | `kz.qrych.app.dev` |
+| Данные | настоящие | свои, тестовые (отдельная база) |
+| Код | вшит в APK | грузится с компьютера (Metro), правки прилетают сразу |
+| Сборка | `npm run apk` + `npm run apk:install` | `npm run apk:dev` (собрать и поставить) |
+
+Варианты задаёт `app.config.ts` по переменной `APP_VARIANT=development`.
+
+## Ежедневная разработка
 ```bash
-npm run apk          # prebuild + gradle, arm64, release APK
-npm run apk:install  # поставить на подключённый телефон
-npm test             # парсер чеков, словарь, переводы
+npm run dev          # adb reverse по USB + Metro; открыть QRych Dev на телефоне
+```
+Пересобирать QRych Dev нужно только после добавления нативного модуля или изменения `app.json` / `plugins/`.
+QRych (настоящий) пересобирается пачкой, когда изменения проверены в Dev (см. «Следующая сборка» в ROADMAP).
+
+## Сборка и проверки
+```bash
+npm run apk          # release APK (prebuild + gradle, arm64)
+npm run apk:install  # поставить release на телефон
+npm run apk:dev      # собрать и поставить QRych Dev
+npm test             # парсер чеков, словарь, калькулятор, переводы
 npm run typecheck
 npm run lint
 ```
-Папка `android/` генерируется (`expo prebuild`) и не хранится в git; нативные настройки — только через `app.json` и `plugins/`.
+Папка `android/` генерируется (`expo prebuild`) и не хранится в git; нативные настройки — только через `app.json`, `app.config.ts` и `plugins/`. При смене варианта скрипт делает чистый prebuild (метка `android/.qrych-variant`).
 
 На Windows нужен CMake 3.31+ в Android SDK (Android Studio → SDK Manager → SDK Tools → CMake), плагин `withWindowsCmake` подхватит самый новый.
 
