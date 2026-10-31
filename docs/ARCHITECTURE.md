@@ -7,7 +7,7 @@ SQLite на телефоне через `expo-sqlite` + Drizzle ORM. i18next д�
 ## Код
 ```
 src/app/                 экраны (Expo Router: файл = экран)
-  _layout.tsx            миграции БД, загрузка шрифтов, тема, Stack
+  _layout.tsx            миграции БД, dev-шрифты для сравнения, тема, Stack
   (tabs)/                нативные вкладки: index (Операции), stats, settings
   scan.tsx               сканер QR с анимациями и вибрацией
   add.tsx                ручной ввод: калькулятор, сетка категорий с раскрытием подкатегорий
@@ -118,7 +118,7 @@ npm run lint
 У каждой корневой категории свой цвет (`categoryColor(palette, key)`): `color` для полос и графиков, `tint` для подложки эмодзи.
 
 ## Текст
-Размеры и насыщенность — только из шкалы `src/lib/typography.ts` (роли `display`, `title`, `headline`, `body`, `footnote`...). В стилях: `makeStyles((c, t) => ({ title: { ...t.title, color: c.text } }))`. Шрифт приложения — Onest, загружается при старте (`useFonts` в корневом layout).
+Размеры и насыщенность — только из шкалы `src/lib/typography.ts` (роли `display`, `title`, `headline`, `body`, `footnote`...). В стилях: `makeStyles((c, t) => ({ title: { ...t.title, color: c.text } }))`. Шрифт приложения — Onest, встроен в APK нативно (`expo-font` в `app.json`).
 
 ## Иконки и логотип
 Логотип — глиф в `scripts/icons.mjs`. `npm run icons` генерирует иконку, адаптивную и монохромную иконки Android, заставку (светлую и тёмную), favicon и инвертированные иконки QRych Dev (`assets/dev/`). После изменения иконок нужна пересборка (`npm run apk:dev`, `npm run apk`).
