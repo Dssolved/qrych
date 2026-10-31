@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { type PressableProps, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -88,10 +88,18 @@ export function Segmented<T extends string>({
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   const segment = width / options.length;
   const x = useSharedValue(0);
+  const placed = useSharedValue(false);
 
   useEffect(() => {
-    x.set(withSpring(index * segment, { damping: 22, stiffness: 260 }));
-  }, [index, segment, x]);
+    if (!segment) return;
+    // first layout: just put the thumb in place; later: ease without overshoot so it never leaves the track
+    if (!placed.get()) {
+      x.set(index * segment);
+      placed.set(true);
+    } else {
+      x.set(withTiming(index * segment, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    }
+  }, [index, segment, x, placed]);
 
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 
@@ -148,7 +156,7 @@ const useStyles = makeStyles((c) =>
       gap: 8,
     },
     btnText: { fontSize: 16, fontWeight: '600' },
-    segment: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 3 },
+    segment: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 3, overflow: 'hidden' },
     thumb: { position: 'absolute', top: 3, bottom: 3, left: 3, borderRadius: 10, backgroundColor: c.surface },
     segmentItem: { flex: 1, paddingVertical: 8, alignItems: 'center' },
     segmentText: { color: c.muted, fontSize: 15, fontWeight: '600' },
