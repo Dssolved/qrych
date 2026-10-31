@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // period.ts formats labels through i18n; the locale is all it needs
 vi.mock('@/i18n', () => ({ locale: () => 'ru-RU' }));
 
-const { customPeriod, elapsedDays, lengthInDays, monthsEndingAt, periodAt, shiftPeriod } = await import('./period');
+const { customPeriod, elapsedDays, lengthInDays, monthsEndingAt, periodAt, shiftPeriod, trendWindow } = await import('./period');
 
 const d = (s: string) => {
   const [y, m, day] = s.split('-').map(Number);
@@ -35,6 +35,20 @@ describe('periods', () => {
     expect(elapsedDays(oct, d('2026-10-31'))).toBe(31);
     expect(elapsedDays(oct, d('2026-10-10'))).toBe(10);
     expect(elapsedDays(periodAt('month', d('2026-12-01')), d('2026-10-10'))).toBe(1);
+  });
+
+  it('trend window stays put when a recent month is picked', () => {
+    const today = d('2026-10-31');
+    const may = periodAt('month', d('2026-05-01'));
+    expect(trendWindow(may, today)).toEqual({
+      months: ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'],
+      active: '2026-05',
+    });
+    // older than the window: the window follows the selection
+    expect(trendWindow(periodAt('month', d('2026-01-01')), today).months.at(-1)).toBe('2026-01');
+    expect(trendWindow(periodAt('year', d('2025-03-01')), today)).toEqual({
+      months: ['2025-01', '2025-02', '2025-03', '2025-04', '2025-05', '2025-06', '2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12'],
+    });
   });
 
   it('months for the trend chart', () => {

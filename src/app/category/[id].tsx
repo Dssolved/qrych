@@ -12,7 +12,7 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
-import { monthsEndingAt, type Period, type PeriodKind, periodLabel } from '@/lib/period';
+import { type Period, type PeriodKind, periodLabel, trendWindow } from '@/lib/period';
 import { percent, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
@@ -39,7 +39,7 @@ export default function CategoryScreen() {
   const purchases = useDbQuery(() => categoryPurchases(period, ids, kind), [...tables], key);
   const allTotal = useDbQuery(() => periodTotal(period, kind), [...tables], key);
   const sums = useDbQuery(() => categorySums(period, kind), [...tables], key);
-  const months = useMemo(() => monthsEndingAt(period, period.kind === 'year' ? 12 : 6), [period]);
+  const { months, active: activeMonth } = useMemo(() => trendWindow(period), [period]);
   const trend = useDbQuery(() => monthlyTotals(months, kind, ids), [...tables], `${key}|${months.join()}`);
 
   const total = purchases.reduce((a, p) => a + p.sum, 0);
@@ -91,7 +91,7 @@ export default function CategoryScreen() {
             bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
             color={color}
             formatValue={(v) => formatMoney(v)}
-            activeKey={period.kind === 'year' ? undefined : months.at(-1)}
+            activeKey={activeMonth}
           />
         </Card>
 

@@ -14,7 +14,7 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { formatMoney } from '@/lib/money';
-import { elapsedDays, monthsEndingAt, parseDay, type Period, periodAt, shiftPeriod } from '@/lib/period';
+import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
@@ -34,7 +34,7 @@ export default function StatsScreen() {
   const tables = ['transactions', 'items'] as const;
   const sums = useDbQuery(() => categorySums(period, kind), [...tables], key);
   const prevTotal = useDbQuery(() => periodTotal(shiftPeriod(period, -1), kind), [...tables], key);
-  const months = useMemo(() => monthsEndingAt(period, period.kind === 'year' ? 12 : 6), [period]);
+  const { months, active: activeMonth } = useMemo(() => trendWindow(period), [period]);
   const trend = useDbQuery(() => monthlyTotals(months, kind), [...tables], `${months.join()}|${kind}`);
   const stores = useDbQuery(() => (kind === 'expense' ? merchantSums(period) : []), [...tables], key);
   const products = useDbQuery(() => (kind === 'expense' ? topProducts(period) : []), [...tables], key);
@@ -48,7 +48,6 @@ export default function StatsScreen() {
   // more spending is bad, more income is good
   const changeColor = change == null || change === 0 ? c.muted : (change > 0) === (kind === 'expense') ? c.expense : c.income;
   const moneyColor = kind === 'income' ? c.income : c.expense;
-  const activeMonth = months.at(-1);
 
   const openCategory = (id: number | null) =>
     router.push({
@@ -105,6 +104,22 @@ export default function StatsScreen() {
         </View>
       </Card>
 
+      <Animated.View layout={ease}>
+        <Card style={{ gap: 12 }}>
+          <Text style={s.cardTitle}>{t('stats.byMonth')}</Text>
+          <BarChart
+            bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
+            color={moneyColor}
+            formatValue={(v) => formatMoney(v)}
+            activeKey={activeMonth}
+            onPress={(m) => {
+              setPeriod(periodAt('month', parseDay(`${m}-01`)));
+              setSelected(null);
+            }}
+          />
+        </Card>
+      </Animated.View>
+
       {buckets.length === 0 ? (
         <Text style={s.empty}>{t('stats.empty')}</Text>
       ) : (
@@ -140,21 +155,6 @@ export default function StatsScreen() {
         </Animated.View>
       )}
 
-      <Animated.View layout={ease}>
-        <Card style={{ gap: 12 }}>
-          <Text style={s.cardTitle}>{t('stats.byMonth')}</Text>
-          <BarChart
-            bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
-            color={moneyColor}
-            formatValue={(v) => formatMoney(v)}
-            activeKey={period.kind === 'month' || period.kind === 'week' ? activeMonth : undefined}
-            onPress={(m) => {
-              setPeriod(periodAt('month', parseDay(`${m}-01`)));
-              setSelected(null);
-            }}
-          />
-        </Card>
-      </Animated.View>
 
       {stores.length > 0 && (
         <Animated.View entering={FadeIn} layout={ease}>

@@ -80,6 +80,18 @@ export function periodLabel(p: Period, now = new Date()): string {
   return `${fmt(start, short)} – ${fmt(last, short)}`;
 }
 
+/**
+ * Months for the trend chart and the one to highlight. The window stays anchored on the current
+ * month, so tapping a bar only moves the highlight; it moves only when the selected month falls
+ * out of it. A year shows its own twelve months, nothing highlighted.
+ */
+export function trendWindow(p: Period, today = new Date()): { months: string[]; active?: string } {
+  if (p.kind === 'year') return { months: monthsEndingAt(p, 12) };
+  const [selected] = monthsEndingAt(p, 1);
+  const recent = monthsEndingAt(periodAt('month', today), 6);
+  return { months: recent.includes(selected) ? recent : monthsEndingAt(p, 6), active: selected };
+}
+
 /** Month keys "YYYY-MM" for the `count` months ending with the month containing `end - 1 day`. */
 export function monthsEndingAt(p: Period, count: number): string[] {
   const last = addDays(parseDay(p.end), -1);
