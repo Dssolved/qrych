@@ -1,3 +1,5 @@
+<img src="assets/brand/logo.svg" width="72" alt="QRych logo" />
+
 # QRych
 
 Планы, идеи, решения и устройство приложения — в [docs/](docs/README.md).

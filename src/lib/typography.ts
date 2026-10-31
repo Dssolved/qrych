@@ -17,7 +17,7 @@ import type { TextStyle } from 'react-native';
 // in place (fontWeight works because every family registers its weights under one name).
 
 export type FontChoice = 'system' | 'inter' | 'onest' | 'manrope';
-export const FONT_CHOICES: FontChoice[] = ['inter', 'onest', 'manrope', 'system'];
+export const FONT_CHOICES: FontChoice[] = ['onest', 'inter', 'manrope', 'system'];
 
 /** useFonts() input: one family name per typeface, faces registered by weight */
 export const FONT_FAMILIES = [

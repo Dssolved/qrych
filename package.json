@@ -19,6 +19,7 @@
     "expo-localization": "~58.0.5",
     "expo-router": "~58.0.29",
     "expo-sharing": "~58.0.21",
+    "expo-splash-screen": "~58.0.12",
     "expo-sqlite": "~58.0.15",
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
@@ -35,6 +36,7 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^24.19.2",
     "@types/react": "~19.3.0",
     "babel-plugin-inline-import": "^3.0.0",
@@ -56,7 +58,8 @@
     "apk:install": "node scripts/install-apk.mjs",
     "apk:dev": "node scripts/build-apk.mjs --dev --install",
     "dev": "node scripts/dev.mjs",
-    "palette": "node scripts/palette/generate.mjs"
+    "palette": "node scripts/palette/generate.mjs",
+    "icons": "node scripts/icons.mjs"
   },
   "private": true
 }

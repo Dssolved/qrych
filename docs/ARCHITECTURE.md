@@ -73,5 +73,11 @@ npm run lint
 `scripts/palette/oklch.mjs` (описание в OKLCH) → `npm run palette` → `src/lib/palette.generated.ts`. Генератор проверяет контраст по WCAG и падает, если пара не проходит.
 У каждой корневой категории свой цвет (`categoryColor(palette, key)`): `color` для полос и графиков, `tint` для подложки эмодзи.
 
+## Текст
+Размеры и насыщенность — только из шкалы `src/lib/typography.ts` (роли `display`, `title`, `headline`, `body`, `footnote`...). В стилях: `makeStyles((c, t) => ({ title: { ...t.title, color: c.text } }))`. Шрифт приложения — Onest, загружается при старте (`useFonts` в корневом layout).
+
+## Иконки и логотип
+Логотип — глиф в `scripts/icons.mjs`. `npm run icons` генерирует иконку, адаптивную и монохромную иконки Android, заставку (светлую и тёмную), favicon и инвертированные иконки QRych Dev (`assets/dev/`). После изменения иконок нужна пересборка (`npm run apk:dev`, `npm run apk`).
+
 ## Миграции
 Меняешь `src/db/schema.ts` → `npm run db:generate`. Данные (сиды, переименования) — отдельной миграцией `npx drizzle-kit generate --custom`. Миграции применяются при старте приложения.

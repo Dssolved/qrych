@@ -67,7 +67,7 @@ export function navTheme(c: Palette): Theme {
 }
 
 /** Default font of the app; the others are a dev-only comparison, like the palettes. */
-export const APP_FONT: FontChoice = 'inter';
+export const APP_FONT: FontChoice = 'onest';
 
 export function useTypography(): Typography {
   const { font } = useSettings();

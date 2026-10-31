@@ -12,7 +12,7 @@ export type LangPref = 'system' | 'ru' | 'en';
 /** design and font are dev-only comparison switches; the real app ignores them */
 type Settings = { theme: ThemePref; lang: LangPref; design: DesignBase; font: FontChoice };
 
-const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink', font: 'inter' };
+const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink', font: 'onest' };
 const listeners = new Set<() => void>();
 
 function read(): Settings {

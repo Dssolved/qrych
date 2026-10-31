@@ -11,6 +11,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: IS_DEV ? 'QRych Dev' : 'QRych',
   slug: config.slug ?? 'qrych',
   scheme: IS_DEV ? 'qrych-dev' : 'qrych',
+  // Dev gets the inverted icon (ink receipt on paper) so the two apps are never confused
+  icon: IS_DEV ? './assets/dev/icon.png' : config.icon,
   ios: { ...config.ios, bundleIdentifier: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app' },
-  android: { ...config.android, package: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app' },
+  android: {
+    ...config.android,
+    package: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app',
+    adaptiveIcon: IS_DEV
+      ? {
+          ...config.android?.adaptiveIcon,
+          backgroundColor: '#F9F6F3',
+          foregroundImage: './assets/dev/android-icon-foreground.png',
+          backgroundImage: './assets/dev/android-icon-background.png',
+        }
+      : config.android?.adaptiveIcon,
+  },
 });
