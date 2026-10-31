@@ -43,11 +43,14 @@ adb shell input text "abc" ; adb shell input keyevent 4   # ввод текст�
 | QRych Dev: «Failed to connect to localhost:8081» | Metro не запущен или пропал проброс: `npm run dev` (сам восстанавливает `adb reverse`), затем команда открытия выше |
 | `curl http://localhost:8081/status` не отвечает, хотя порт занят | Metro завис. Найти процесс на 8081 (`Get-NetTCPConnection -LocalPort 8081`), убить, запустить `npm run dev` заново |
 | После остановки фоновой задачи `npm run dev` порт 8081 всё ещё занят | Остался «осиротевший» `node ... expo start` — убить его по PID (см. строку выше) |
+| `/status` отвечает, но бандл не собирается (приложение висит на загрузке) | Metro застрял на кэше — обычно после `npm install`/`expo install`. Остановить и запустить `npm run dev -- --clear` |
+| В bash `curl localhost:8081` молчит, а Metro жив | Проверять через `127.0.0.1` — `localhost` может уйти в IPv6 |
 | `adb devices` висит | Висят старые `adb.exe`: `Get-Process adb \| Stop-Process -Force`, затем `adb start-server` |
 | Gradle: `stripReleaseDebugSymbols` / `llvm-strip` не запускается | Разовый сбой (файл занят) — повторить только gradle: `cd android && gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a` |
 | Gradle: `Filename longer than 260 characters` | Нет CMake 3.31+ в SDK или проект не в коротком пути |
 
 Сборки идут 5–8 минут — запускать в фоне. `scripts/build-apk.mjs` при смене варианта (release ↔ dev) делает `prebuild --clean`.
+**Перед нативной сборкой останавливать Metro** (и запускать после): пересоздание `android/` и Gradle генерируют тысячи файловых событий, Metro от этого зависает. Остановить: процессы `node` с `scripts/dev.mjs` и `expo/bin/cli start` в командной строке (`Get-CimInstance Win32_Process -Filter "Name='node.exe'"`).
 
 ## ОФД и чеки: проверка с компьютера
 - API: `https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url?f=..&i=..&s=..&t=..` (параметры из QR как есть).

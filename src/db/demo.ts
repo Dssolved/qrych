@@ -38,30 +38,43 @@ export function seedDemoData() {
   );
   const now = new Date();
 
-  for (const [kind, key, tenge, daysAgo, note] of MANUAL) {
-    const categoryId = byKey.get(key);
-    if (!categoryId) continue;
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12 + (daysAgo % 8), 15);
-    saveManual({ kind, amount: tenge * 100, categoryId, note: note ?? null, occurredAt: toLocalIso(d) });
+  // half a year of history so trends have something to show; older months vary a bit
+  for (let monthsAgo = 0; monthsAgo < 6; monthsAgo++) {
+    const scale = monthsAgo === 0 ? 1 : 0.7 + ((monthsAgo * 37) % 60) / 100;
+    for (const [kind, key, tenge, daysAgo, note] of MANUAL) {
+      const categoryId = byKey.get(key);
+      if (!categoryId) continue;
+      // skip some entries in older months so they don't all look the same
+      if (monthsAgo > 0 && (daysAgo + monthsAgo) % 3 === 0) continue;
+      const d = new Date(now.getFullYear(), now.getMonth() - monthsAgo, now.getDate() - daysAgo, 12 + (daysAgo % 8), 15);
+      const amount = kind === 'income' ? tenge * 100 : Math.round(tenge * scale) * 100;
+      saveManual({ kind, amount, categoryId, note: note ?? null, occurredAt: toLocalIso(d) });
+    }
   }
 
-  // the Small receipt, dated today so it shows up in the current month
-  const json = JSON.parse(JSON.stringify(small));
-  const parsed = parseReceipt(json, { kkmId: 'demo', fiscalId: String(Date.now()) });
-  parsed.occurredAt = toLocalIso(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 30));
-  const tx = db
-    .insert(transactions)
-    .values({
-      kind: 'expense',
-      source: 'qr',
-      status: 'pending',
-      occurredAt: parsed.occurredAt,
-      total: parsed.total,
-      kkmId: 'demo',
-      fiscalId: parsed.fiscalId + '-' + Date.now(),
-    })
-    .returning()
-    .get();
-  saveParsedReceipt(tx, parsed, json);
-  return db.select().from(transactions).where(eq(transactions.id, tx.id)).get();
+  // the Small receipt a few times: this month twice, and once in each of the last three months
+  const receiptDays: [monthsAgo: number, daysAgo: number][] = [[0, 0], [0, 6], [1, 3], [2, 10], [3, 5]];
+  let last;
+  for (const [monthsAgo, daysAgo] of receiptDays) {
+    const json = JSON.parse(JSON.stringify(small));
+    const fiscalId = `demo-${Date.now()}-${monthsAgo}-${daysAgo}`;
+    const parsed = parseReceipt(json, { kkmId: 'demo', fiscalId });
+    parsed.occurredAt = toLocalIso(new Date(now.getFullYear(), now.getMonth() - monthsAgo, now.getDate() - daysAgo, 9, 30));
+    const tx = db
+      .insert(transactions)
+      .values({
+        kind: 'expense',
+        source: 'qr',
+        status: 'pending',
+        occurredAt: parsed.occurredAt,
+        total: parsed.total,
+        kkmId: 'demo',
+        fiscalId,
+      })
+      .returning()
+      .get();
+    saveParsedReceipt(tx, parsed, json);
+    last = tx;
+  }
+  return last && db.select().from(transactions).where(eq(transactions.id, last.id)).get();
 }

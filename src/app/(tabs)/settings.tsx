@@ -44,7 +44,8 @@ export default function SettingsScreen() {
     ]);
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ paddingTop: insets.top + 16, padding: 16, gap: 12 }}>
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12 }}>
       <Text style={s.title}>{t('settings.title')}</Text>
 
       <Card style={{ gap: 14 }}>
@@ -114,6 +115,7 @@ export default function SettingsScreen() {
         QRych · {t('settings.version', { version: Constants.expoConfig?.version })}
       </Text>
     </ScrollView>
+    </View>
   );
 }
 

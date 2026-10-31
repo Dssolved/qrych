@@ -12,21 +12,27 @@ src/app/                 экраны (Expo Router: файл = экран)
   scan.tsx               сканер QR с анимациями и вибрацией
   add.tsx                ручной ввод: калькулятор, сетка категорий с раскрытием подкатегорий
   transaction/[id].tsx   чек или операция: позиции, «Разобрать», переименование магазина
+  category/[id].tsx      разбор категории за период: подкатегории, тренд, все покупки (id = 'none' — без категории)
 src/components/
   Tap.tsx                нажатие с пружинкой и подсветкой (вместо Pressable везде)
   ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Card, EmojiTile, MonthSwitcher
   Keypad.tsx             клавиатура с калькулятором (логика в lib/calc.ts)
   CategoryPicker.tsx     нижнее меню выбора категории (в чеке)
+  charts.tsx             DonutChart и BarChart на react-native-svg с анимацией Reanimated
+  PeriodBar.tsx          неделя / месяц / год / свой период (системный выбор даты Material 3)
   Icon.tsx               Material Symbols / SF Symbols по имени
 src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
   repo.ts                все запросы и изменения: чеки, ручные операции, правила, бэкап
+  analytics.ts           агрегаты для статистики: по категориям, месяцам, магазинам, топ товаров
   useDbQuery.ts          реактивный запрос: перечитывает при изменении указанных таблиц
   demo.ts                демо-данные для QRych Dev
 src/lib/
   ofd.ts                 разбор QR, запрос к ОФД, парсинг чека, коды ошибок
   autocat.ts             словарь ключевых слов → ключ категории
   calc.ts                калькулятор суммы
+  period.ts              периоды аналитики: полуоткрытые диапазоны дней [start, end) строками "YYYY-MM-DD"
+  stats.ts               свёртка сумм до корневых категорий, проценты, подписи месяцев
   theme.ts               палитра, makeStyles, useTypography; palette.generated.ts — сгенерированные цвета
   typography.ts          шрифты и шкала текста
   settings.ts            настройки (язык, тема, dev-переключатели) в expo-sqlite/kv-store
@@ -34,7 +40,7 @@ src/lib/
 src/hooks/useCategories.ts  дерево категорий, переводимые имена, цветовой ключ
 src/i18n/                ru.ts, en.ts, инициализация
 drizzle/                 миграции (сгенерированные + ручные SQL с данными)
-plugins/                 config-плагины: сертификат ОФД, CMake на Windows
+plugins/                 config-плагины: сертификат ОФД, CMake на Windows, тема Material 3
 scripts/                 сборка/установка APK, dev-сервер, генераторы палитры и иконок
 ```
 

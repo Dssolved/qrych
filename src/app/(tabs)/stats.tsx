@@ -1,28 +1,24 @@
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/components/Icon';
+import { BarChart, DonutChart } from '@/components/charts';
+import { PeriodBar } from '@/components/PeriodBar';
 import { Tap } from '@/components/Tap';
-import { EmojiTile, MonthSwitcher, Segmented } from '@/components/ui';
-import { listMonthItemSums } from '@/db/repo';
+import { Card, EmojiTile, Segmented } from '@/components/ui';
+import { categorySums, merchantSums, monthlyTotals, periodTotal, topProducts } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
-import { type CategoryIndex, useCategories } from '@/hooks/useCategories';
-import { monthKey } from '@/lib/dates';
+import { useCategories } from '@/hooks/useCategories';
 import { formatMoney } from '@/lib/money';
+import { elapsedDays, monthsEndingAt, parseDay, type Period, periodAt, shiftPeriod } from '@/lib/period';
+import { percent, rollUp, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
-type Bucket = { id: number | null; sum: number; children: Bucket[] };
-
 const ease = LinearTransition.duration(220);
-
-const percent = (part: number, total: number) => {
-  const p = (part / total) * 100;
-  return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`;
-};
 
 export default function StatsScreen() {
   const insets = useSafeAreaInsets();
@@ -30,120 +26,200 @@ export default function StatsScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const [month, setMonth] = useState(() => monthKey(new Date()));
+  const [period, setPeriod] = useState<Period>(() => periodAt('month', new Date()));
   const [kind, setKind] = useState<Kind>('expense');
-  const [open, setOpen] = useState<number | null | undefined>(undefined);
-  const sums = useDbQuery(() => listMonthItemSums(month), ['transactions', 'items'], month);
+  const [selected, setSelected] = useState<string | null>(null);
 
-  const { total, buckets } = useMemo(() => aggregate(sums, kind, cats), [sums, kind, cats]);
+  const key = `${period.start}|${period.end}|${kind}`;
+  const tables = ['transactions', 'items'] as const;
+  const sums = useDbQuery(() => categorySums(period, kind), [...tables], key);
+  const prevTotal = useDbQuery(() => periodTotal(shiftPeriod(period, -1), kind), [...tables], key);
+  const months = useMemo(() => monthsEndingAt(period, period.kind === 'year' ? 12 : 6), [period]);
+  const trend = useDbQuery(() => monthlyTotals(months, kind), [...tables], `${months.join()}|${kind}`);
+  const stores = useDbQuery(() => (kind === 'expense' ? merchantSums(period) : []), [...tables], key);
+  const products = useDbQuery(() => (kind === 'expense' ? topProducts(period) : []), [...tables], key);
+
+  const buckets = useMemo(() => rollUp(sums, cats), [sums, cats]);
+  const total = buckets.reduce((a, b) => a + b.sum, 0);
+  const colorOf = (id: number | null) => (id == null ? c.faint : categoryColor(c, cats.colorKey(id)).color);
+  const selectedBucket = buckets.find((b) => String(b.id) === selected);
+
+  const change = prevTotal > 0 ? (total - prevTotal) / prevTotal : null;
+  // more spending is bad, more income is good
+  const changeColor = change == null || change === 0 ? c.muted : (change > 0) === (kind === 'expense') ? c.expense : c.income;
+  const moneyColor = kind === 'income' ? c.income : c.expense;
+  const activeMonth = months.at(-1);
+
+  const openCategory = (id: number | null) =>
+    router.push({
+      pathname: '/category/[id]',
+      params: { id: id == null ? 'none' : String(id), start: period.start, end: period.end, pk: period.kind, kind },
+    });
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ paddingTop: insets.top + 4, padding: 16, gap: 10 }}>
-      <MonthSwitcher month={month} onChange={setMonth} />
-      <Segmented
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+    <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
+      <PeriodBar
+        period={period}
+        onChange={(p) => {
+          setPeriod(p);
+          setSelected(null);
+        }}
+      />
+      <Segmented<Kind>
         value={kind}
-        onChange={setKind}
+        onChange={(k) => {
+          setKind(k);
+          setSelected(null);
+        }}
         options={[
           { value: 'expense', label: t('summary.expenses') },
           { value: 'income', label: t('summary.income') },
         ]}
       />
-      <Text style={[s.total, total > 0 && { color: kind === 'income' ? c.income : c.expense }]}>{formatMoney(total)}</Text>
 
-      {buckets.length === 0 && <Text style={s.empty}>{t('stats.empty')}</Text>}
+      <Card style={s.hero}>
+        <DonutChart
+          size={148}
+          segments={buckets.map((b) => ({ key: String(b.id), value: b.sum, color: colorOf(b.id) }))}
+          selectedKey={selected}
+          onSelect={setSelected}>
+          <Text style={[s.centerValue, { color: selectedBucket ? c.text : moneyColor }]} numberOfLines={1} adjustsFontSizeToFit>
+            {formatMoney(selectedBucket?.sum ?? total, { currency: false })}
+          </Text>
+          <Text style={s.centerLabel} numberOfLines={1}>
+            {selectedBucket ? cats.name(selectedBucket.id) : kind === 'income' ? t('summary.income') : t('summary.expenses')}
+          </Text>
+        </DonutChart>
+        <View style={s.heroSide}>
+          <View>
+            <Text style={[s.heroNumber, { color: changeColor }]}>
+              {change == null ? '—' : `${change > 0 ? '+' : ''}${Math.round(change * 100)}%`}
+            </Text>
+            <Text style={s.heroCaption}>{change == null ? t('stats.noPrev') : t('stats.vsPrev')}</Text>
+          </View>
+          <View>
+            <Text style={s.heroNumber}>{formatMoney(Math.round(total / elapsedDays(period) / 100) * 100)}</Text>
+            <Text style={s.heroCaption}>{t('stats.perDay')}</Text>
+          </View>
+        </View>
+      </Card>
 
-      {buckets.map((b) => {
-        const expanded = open === b.id;
-        const hasDetails = b.children.length > 1 || (b.children[0] && b.children[0].id !== b.id);
-        return (
-          <Animated.View key={String(b.id)} layout={ease} style={s.card}>
-            <Tap
-              disabled={!hasDetails}
-              onPress={() => setOpen(expanded ? undefined : b.id)}
-              scaleTo={0.98}
-              style={s.row}>
-              <EmojiTile emoji={cats.icon(b.id)} colorKey={cats.colorKey(b.id)} size={36} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <View style={s.rowTop}>
-                  <Text style={s.label} numberOfLines={1}>
-                    {cats.name(b.id)}
-                  </Text>
-                  <Text style={s.percent}>{percent(b.sum, total)}</Text>
-                  <Text style={s.sum}>{formatMoney(b.sum)}</Text>
-                </View>
-                <View style={s.barTrack}>
-                  <View
-                    style={[
-                      s.bar,
-                      {
-                        width: `${(b.sum / buckets[0].sum) * 100}%`,
-                        backgroundColor: b.id == null ? c.faint : categoryColor(c, cats.colorKey(b.id)).color,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-              {/* keep the slot so bars line up whether or not a row expands */}
-              <View style={{ width: 20 }}>
-                {hasDetails && <Icon name={expanded ? 'collapse' : 'expand'} size={20} color={c.faint} />}
-              </View>
-            </Tap>
-            {expanded && (
-              <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
-                {b.children.map((ch) => (
-                  <View key={String(ch.id)} style={s.child}>
-                    <Text style={s.childLabel}>
-                      {cats.icon(ch.id)} {ch.id === b.id ? cats.fullName(ch.id) : cats.name(ch.id)}
-                    </Text>
-                    <Text style={s.childSum}>{formatMoney(ch.sum)}</Text>
+      {buckets.length === 0 ? (
+        <Text style={s.empty}>{t('stats.empty')}</Text>
+      ) : (
+        <Animated.View layout={ease}>
+          <Card style={s.listCard}>
+            {buckets.map((b, i) => {
+              const active = selected === String(b.id);
+              return (
+                <Tap
+                  key={String(b.id)}
+                  highlight
+                  scaleTo={1}
+                  onPress={() => openCategory(b.id)}
+                  onLongPress={() => setSelected(active ? null : String(b.id))}
+                  style={[s.row, i > 0 && s.rowBorder, selected != null && !active && { opacity: 0.45 }]}>
+                  <EmojiTile emoji={cats.icon(b.id)} colorKey={cats.colorKey(b.id)} size={36} />
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <View style={s.rowTop}>
+                      <Text style={s.rowName} numberOfLines={1}>
+                        {cats.name(b.id)}
+                      </Text>
+                      <Text style={s.rowPercent}>{percent(b.sum, total)}</Text>
+                      <Text style={s.rowSum}>{formatMoney(b.sum)}</Text>
+                    </View>
+                    <View style={s.track}>
+                      <View style={[s.fill, { width: `${(b.sum / buckets[0].sum) * 100}%`, backgroundColor: colorOf(b.id) }]} />
+                    </View>
                   </View>
-                ))}
-              </Animated.View>
-            )}
-          </Animated.View>
-        );
-      })}
-    </ScrollView>
-  );
-}
+                </Tap>
+              );
+            })}
+          </Card>
+        </Animated.View>
+      )}
 
-function aggregate(sums: ReturnType<typeof listMonthItemSums>, kind: Kind, cats: CategoryIndex) {
-  const roots = new Map<number | null, Bucket>();
-  let total = 0;
-  for (const it of sums) {
-    if (it.kind !== kind) continue;
-    total += it.sum;
-    const rootId = it.categoryId != null ? (cats.rootOf(it.categoryId)?.id ?? null) : null;
-    const bucket = roots.get(rootId) ?? { id: rootId, sum: 0, children: [] };
-    bucket.sum += it.sum;
-    roots.set(rootId, bucket);
-    let child = bucket.children.find((ch) => ch.id === it.categoryId);
-    if (!child) {
-      child = { id: it.categoryId, sum: 0, children: [] };
-      bucket.children.push(child);
-    }
-    child.sum += it.sum;
-  }
-  const buckets = [...roots.values()].sort((a, b) => b.sum - a.sum);
-  buckets.forEach((b) => b.children.sort((a, ch) => ch.sum - a.sum));
-  return { total, buckets };
+      <Animated.View layout={ease}>
+        <Card style={{ gap: 12 }}>
+          <Text style={s.cardTitle}>{t('stats.byMonth')}</Text>
+          <BarChart
+            bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
+            color={moneyColor}
+            formatValue={(v) => formatMoney(v)}
+            activeKey={period.kind === 'month' || period.kind === 'week' ? activeMonth : undefined}
+            onPress={(m) => {
+              setPeriod(periodAt('month', parseDay(`${m}-01`)));
+              setSelected(null);
+            }}
+          />
+        </Card>
+      </Animated.View>
+
+      {stores.length > 0 && (
+        <Animated.View entering={FadeIn} layout={ease}>
+          <Card style={s.listCard}>
+            <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.stores')}</Text>
+            {stores.map((m, i) => (
+              <View key={`${m.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.rowName} numberOfLines={1}>
+                    {m.name ?? '…'}
+                  </Text>
+                  <Text style={s.rowCaption}>{t('stats.receipts', { count: m.receipts })}</Text>
+                </View>
+                <Text style={s.rowSum}>{formatMoney(m.sum)}</Text>
+              </View>
+            ))}
+          </Card>
+        </Animated.View>
+      )}
+
+      {products.length > 0 && (
+        <Animated.View entering={FadeIn} layout={ease}>
+          <Card style={s.listCard}>
+            <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.topProducts')}</Text>
+            {products.map((p, i) => (
+              <View key={`${p.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+                <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
+                <Text style={[s.rowName, { flex: 1 }]} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
+                <Text style={s.rowSum}>{formatMoney(p.sum)}</Text>
+              </View>
+            ))}
+          </Card>
+        </Animated.View>
+      )}
+    </ScrollView>
+    </View>
+  );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
-    total: { ...t.display, color: c.text, textAlign: 'center', marginVertical: 8, fontVariant: ['tabular-nums'] },
-    empty: { color: c.muted, textAlign: 'center', marginTop: 40 },
-    card: { backgroundColor: c.surface, borderRadius: 16, padding: 12 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    content: { padding: 16, gap: 12, paddingBottom: 40 },
+    hero: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+    heroSide: { flex: 1, gap: 16 },
+    heroNumber: { ...t.title, color: c.text, fontVariant: ['tabular-nums'] },
+    heroCaption: { ...t.footnote, color: c.muted },
+    centerValue: { ...t.headline, fontWeight: '700', fontVariant: ['tabular-nums'], maxWidth: 104 },
+    centerLabel: { ...t.caption, color: c.muted, maxWidth: 100, textAlign: 'center' },
+    empty: { ...t.subhead, color: c.muted, textAlign: 'center', marginVertical: 24 },
+    listCard: { padding: 0, overflow: 'hidden' },
+    cardTitle: { ...t.headline, color: c.text },
+    cardTitleInList: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
+    rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    label: { ...t.callout, fontWeight: '500', color: c.text, flex: 1 },
-    percent: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
-    sum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
-    barTrack: { height: 6, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
-    bar: { height: 6, borderRadius: 3 },
-    child: { flexDirection: 'row', paddingTop: 10, paddingLeft: 48, paddingRight: 32 },
-    childLabel: { ...t.subhead, color: c.muted, flex: 1 },
-    childSum: { ...t.subhead, color: c.muted, fontVariant: ['tabular-nums'] },
+    rowName: { ...t.callout, fontWeight: '500', color: c.text, flexShrink: 1 },
+    rowCaption: { ...t.caption, color: c.muted, marginTop: 2 },
+    rowPercent: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'], marginLeft: 'auto' },
+    rowSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
+    track: { height: 5, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
+    fill: { height: 5, borderRadius: 3 },
+    simpleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   }),
 );
