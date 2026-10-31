@@ -17,6 +17,8 @@ export type CategoryIndex = {
   /** like name, but "Groceries · Other" for generic subcategories that mean nothing alone */
   fullName: (id: number | null | undefined) => string;
   icon: (id: number | null | undefined) => string;
+  /** built-in key that decides the color: own key, else the root's (custom subcategories inherit) */
+  colorKey: (id: number | null | undefined) => string | null;
 };
 
 export function useCategories(): CategoryIndex {
@@ -55,6 +57,13 @@ export function useCategories(): CategoryIndex {
         return generic ? `${nameOf(parent)} · ${nameOf(c)}` : nameOf(c);
       },
       icon: (id) => (id != null ? byId.get(id)?.icon : undefined) ?? '❔',
+      colorKey: (id) => {
+        if (id == null) return null;
+        const c = byId.get(id);
+        if (!c) return null;
+        if (c.kind === 'income') return c.key ?? rootOf(id)?.key ?? null;
+        return rootOf(id)?.key ?? null;
+      },
     };
     // i18n.language makes names re-translate when the language changes
     // eslint-disable-next-line react-hooks/exhaustive-deps

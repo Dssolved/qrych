@@ -194,7 +194,7 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
     <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
-      <EmojiTile emoji={cats.icon(item.categoryId)} size={36} />
+      <EmojiTile emoji={cats.icon(item.categoryId)} colorKey={cats.colorKey(item.categoryId)} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.itemName} numberOfLines={2}>
           {item.name}

@@ -15,7 +15,7 @@ import { formatDay, monthKey } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
-type Row = Transaction & { icon: string; title: string; subtitle: string };
+type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
 
 export default function TransactionsScreen() {
   const insets = useSafeAreaInsets();
@@ -108,7 +108,7 @@ function TransactionRow({ tx }: { tx: Row }) {
           <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
         </View>
       ) : (
-        <EmojiTile emoji={tx.icon} />
+        <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
       )}
       <View style={{ flex: 1 }}>
         <Text style={s.rowTitle} numberOfLines={1}>
@@ -169,7 +169,7 @@ function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex,
         section.dayExpense += tx.total;
       }
     }
-    section.data.push({ ...tx, icon: cats.icon(top), title, subtitle });
+    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle });
   }
 
   return { sections: [...byDay.values()], expense, income };

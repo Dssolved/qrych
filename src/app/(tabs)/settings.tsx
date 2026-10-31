@@ -5,9 +5,10 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Card, Segmented } from '@/components/ui';
+import { seedDemoData } from '@/db/demo';
 import { clearAllData, exportBackup, retryPendingReceipts } from '@/db/repo';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
-import { makeStyles } from '@/lib/theme';
+import { DESIGN_BASES, type DesignBase, makeStyles } from '@/lib/theme';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -70,6 +71,18 @@ export default function SettingsScreen() {
             ]}
           />
         </View>
+        {/* dev-only tool for comparing palettes on the phone; not translated on purpose */}
+        {__DEV__ && (
+          <View style={{ gap: 8 }}>
+            <Text style={s.h}>Palette · dev</Text>
+            <Segmented<DesignBase>
+              value={settings.design}
+              onChange={(design) => updateSettings({ design })}
+              options={DESIGN_BASES.map((b) => ({ value: b, label: b }))}
+            />
+            <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
+          </View>
+        )}
       </Card>
 
       <Card style={{ gap: 10 }}>

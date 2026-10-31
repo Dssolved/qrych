@@ -4,7 +4,14 @@ import * as Sharing from 'expo-sharing';
 
 import { guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
-import { fetchReceiptJson, OfdError, parseQrUrl, parseReceipt, type ParsedItem } from '@/lib/ofd';
+import {
+  fetchReceiptJson,
+  OfdError,
+  parseQrUrl,
+  parseReceipt,
+  type ParsedItem,
+  type ParsedReceipt,
+} from '@/lib/ofd';
 
 import { db } from './client';
 import {
@@ -126,6 +133,13 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
     return { ok: false, error };
   }
 
+  saveParsedReceipt(tx, parsed, json);
+  return { ok: true };
+}
+
+/** Fills a receipt transaction with parsed OFD data and guessed categories. */
+export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: any) {
+  const id = tx.id;
   // base64 protobuf duplicates of the same data, ~2x the size
   delete json?.ticket?.payload;
   delete json?.ticket?.requestPayload;
@@ -156,7 +170,6 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
       .where(eq(transactions.id, id))
       .run();
   });
-  return { ok: true };
 }
 
 /** Re-checks receipts OFD did not have yet. Called on app start / list focus. */

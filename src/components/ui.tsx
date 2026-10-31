@@ -3,7 +3,7 @@ import { type PressableProps, StyleSheet, Text, View, type ViewStyle } from 'rea
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon, type IconName } from './Icon';
 import { Tap } from './Tap';
@@ -123,8 +123,8 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   return <View style={[s.card, style]}>{children}</View>;
 }
 
-/** Emoji on a soft square tile: category icons in lists. */
-export function EmojiTile({ emoji, size = 40 }: { emoji: string; size?: number }) {
+/** Emoji on a soft square tile tinted with the category color (neutral when no category). */
+export function EmojiTile({ emoji, colorKey, size = 40 }: { emoji: string; colorKey?: string | null; size?: number }) {
   const c = usePalette();
   return (
     <View
@@ -132,7 +132,7 @@ export function EmojiTile({ emoji, size = 40 }: { emoji: string; size?: number }
         width: size,
         height: size,
         borderRadius: size * 0.3,
-        backgroundColor: c.surfaceAlt,
+        backgroundColor: colorKey ? categoryColor(c, colorKey).tint : c.surfaceAlt,
         alignItems: 'center',
         justifyContent: 'center',
       }}>

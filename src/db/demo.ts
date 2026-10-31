@@ -1,0 +1,67 @@
+// Demo data for QRych Dev: one real receipt (the Small fixture) and a spread of manual entries,
+// so screens and palettes can be judged on something that looks like a real month.
+import { eq } from 'drizzle-orm';
+
+import small from '@/lib/__fixtures__/oofd-small.json';
+import { toLocalIso } from '@/lib/dates';
+import { parseReceipt } from '@/lib/ofd';
+
+import { db } from './client';
+import { saveManual, saveParsedReceipt } from './repo';
+import { categories, type Kind, transactions } from './schema';
+
+const MANUAL: [kind: Kind, key: string, tenge: number, daysAgo: number, note?: string][] = [
+  ['expense', 'cafe.fastfood', 2490, 0, 'Шаурма'],
+  ['expense', 'transport.taxi', 1850, 1, 'Яндекс Go'],
+  ['expense', 'subs.youtube', 1990, 2],
+  ['expense', 'utilities', 14800, 3, 'Свет и вода'],
+  ['expense', 'health.medicine', 4200, 4, 'Аптека'],
+  ['expense', 'clothes', 24900, 6, 'Кроссовки'],
+  ['expense', 'food.fruit', 3100, 7],
+  ['expense', 'fun.steam', 6500, 9],
+  ['expense', 'haircut', 5000, 11],
+  ['expense', 'transport.public', 1200, 12],
+  ['expense', 'books', 7900, 15, 'Атомные привычки'],
+  ['expense', 'gifts', 12000, 18, 'Подарок маме'],
+  ['income', 'income.salary', 350000, 5],
+  ['income', 'income.scholarship', 42000, 10],
+  ['income', 'income.deposit', 8700, 20],
+];
+
+export function seedDemoData() {
+  const byKey = new Map(
+    db
+      .select({ id: categories.id, key: categories.key })
+      .from(categories)
+      .all()
+      .map((c) => [c.key, c.id]),
+  );
+  const now = new Date();
+
+  for (const [kind, key, tenge, daysAgo, note] of MANUAL) {
+    const categoryId = byKey.get(key);
+    if (!categoryId) continue;
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12 + (daysAgo % 8), 15);
+    saveManual({ kind, amount: tenge * 100, categoryId, note: note ?? null, occurredAt: toLocalIso(d) });
+  }
+
+  // the Small receipt, dated today so it shows up in the current month
+  const json = JSON.parse(JSON.stringify(small));
+  const parsed = parseReceipt(json, { kkmId: 'demo', fiscalId: String(Date.now()) });
+  parsed.occurredAt = toLocalIso(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 30));
+  const tx = db
+    .insert(transactions)
+    .values({
+      kind: 'expense',
+      source: 'qr',
+      status: 'pending',
+      occurredAt: parsed.occurredAt,
+      total: parsed.total,
+      kkmId: 'demo',
+      fiscalId: parsed.fiscalId + '-' + Date.now(),
+    })
+    .returning()
+    .get();
+  saveParsedReceipt(tx, parsed, json);
+  return db.select().from(transactions).where(eq(transactions.id, tx.id)).get();
+}

@@ -13,7 +13,7 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { type CategoryIndex, useCategories } from '@/hooks/useCategories';
 import { monthKey } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 type Bucket = { id: number | null; sum: number; children: Bucket[] };
 
@@ -36,7 +36,6 @@ export default function StatsScreen() {
   const sums = useDbQuery(() => listMonthItemSums(month), ['transactions', 'items'], month);
 
   const { total, buckets } = useMemo(() => aggregate(sums, kind, cats), [sums, kind, cats]);
-  const barColor = kind === 'income' ? c.income : c.expense;
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ paddingTop: insets.top + 4, padding: 16, gap: 10 }}>
@@ -63,7 +62,7 @@ export default function StatsScreen() {
               onPress={() => setOpen(expanded ? undefined : b.id)}
               scaleTo={0.98}
               style={s.row}>
-              <EmojiTile emoji={cats.icon(b.id)} size={36} />
+              <EmojiTile emoji={cats.icon(b.id)} colorKey={cats.colorKey(b.id)} size={36} />
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={s.rowTop}>
                   <Text style={s.label} numberOfLines={1}>
@@ -73,7 +72,15 @@ export default function StatsScreen() {
                   <Text style={s.sum}>{formatMoney(b.sum)}</Text>
                 </View>
                 <View style={s.barTrack}>
-                  <View style={[s.bar, { width: `${(b.sum / buckets[0].sum) * 100}%`, backgroundColor: barColor }]} />
+                  <View
+                    style={[
+                      s.bar,
+                      {
+                        width: `${(b.sum / buckets[0].sum) * 100}%`,
+                        backgroundColor: b.id == null ? c.faint : categoryColor(c, cats.colorKey(b.id)).color,
+                      },
+                    ]}
+                  />
                 </View>
               </View>
               {/* keep the slot so bars line up whether or not a row expands */}
