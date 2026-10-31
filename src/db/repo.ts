@@ -247,6 +247,16 @@ export function renameMerchant(bin: string, name: string) {
 
 export const deleteTransaction = (id: number) => db.delete(transactions).where(eq(transactions.id, id)).run();
 
+/** Wipes everything except categories: transactions, items, learned rules, store names. */
+export function clearAllData() {
+  db.transaction((t) => {
+    t.delete(items).run();
+    t.delete(transactions).run();
+    t.delete(categoryRules).run();
+    t.delete(merchants).run();
+  });
+}
+
 // ---------- reads ----------
 
 export const getTransaction = (id: number) =>
