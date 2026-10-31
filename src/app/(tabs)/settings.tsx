@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LazyTab } from '@/components/LazyTab';
 import { Button, Card, Segmented } from '@/components/ui';
 import { seedDemoData } from '@/db/demo';
 import { clearAllData, exportBackup, retryPendingReceipts } from '@/db/repo';
@@ -11,7 +12,15 @@ import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/li
 import { DESIGN_BASES, type DesignBase, makeStyles } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
 
-export default function SettingsScreen() {
+export default function SettingsTab() {
+  return (
+    <LazyTab>
+      <SettingsScreen />
+    </LazyTab>
+  );
+}
+
+function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const s = useStyles();

@@ -24,6 +24,7 @@ import { formatDateTime } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
+import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };
@@ -31,6 +32,7 @@ type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all
 export default function TransactionScreen() {
   const { id: idParam, notice } = useLocalSearchParams<{ id: string; notice?: string }>();
   const id = Number(idParam);
+  usePerfMount('transaction screen', 'tx');
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();

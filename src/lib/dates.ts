@@ -3,6 +3,21 @@ import { locale } from '@/i18n';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Locale-aware date text with a cached Intl formatter (creating one is costly on Hermes). */
+export function formatDate(d: Date, options: Intl.DateTimeFormatOptions): string {
+  const loc = locale();
+  const key = loc + JSON.stringify(options);
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(loc, options);
+    formatters.set(key, f);
+  }
+  // ru-RU appends " г." to years
+  return f.format(d).replace(/\s*г\.$/, '');
+}
+
 export function toLocalIso(d: Date): string {
   return (
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
@@ -35,7 +50,7 @@ export function formatMonth(key: MonthKey): string {
   const d = new Date(y, m - 1, 1);
   const opts: Intl.DateTimeFormatOptions =
     y === new Date().getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' };
-  return capitalize(d.toLocaleDateString(locale(), opts).replace(/\s*г\.$/, ''));
+  return capitalize(formatDate(d, opts));
 }
 
 export const isSameDay = (a: Date, b: Date) =>
@@ -44,14 +59,14 @@ export const isSameDay = (a: Date, b: Date) =>
 /** "30 октября, чт" */
 export function formatDay(iso: string): string {
   const d = fromLocalIso(iso);
-  const day = d.toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
-  const weekday = d.toLocaleDateString(locale(), { weekday: 'short' });
+  const day = formatDate(d, { day: 'numeric', month: 'long' });
+  const weekday = formatDate(d, { weekday: 'short' });
   return `${day}, ${weekday}`;
 }
 
 /** "30 октября 2026, 17:08" */
 export function formatDateTime(iso: string): string {
   const d = fromLocalIso(iso);
-  const date = d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
+  const date = formatDate(d, { day: 'numeric', month: 'long', year: 'numeric' });
   return `${date}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

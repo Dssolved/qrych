@@ -13,11 +13,13 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { type CategoryIndex, useCategories } from '@/hooks/useCategories';
 import { formatDay, monthKey } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
+import { perfMark, usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
 
 export default function TransactionsScreen() {
+  usePerfMount('app start → list', 'app');
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const cats = useCategories();
@@ -86,7 +88,14 @@ export default function TransactionsScreen() {
       />
 
       <View style={s.fabs}>
-        <Tap style={s.fabSmall} scaleTo={0.9} onPress={() => router.push('/add')} accessibilityLabel={t('add.new')}>
+        <Tap
+          style={s.fabSmall}
+          scaleTo={0.9}
+          onPress={() => {
+            perfMark('add');
+            router.push('/add');
+          }}
+          accessibilityLabel={t('add.new')}>
           <Icon name="add" size={28} color={c.text} />
         </Tap>
         <Tap style={s.fab} scaleTo={0.9} onPress={() => router.push('/scan')} accessibilityLabel={t('scan.hint')}>
@@ -102,7 +111,14 @@ function TransactionRow({ tx }: { tx: Row }) {
   const c = usePalette();
   const pending = tx.status !== 'ok';
   return (
-    <Tap onPress={() => router.push(`/transaction/${tx.id}`)} highlight scaleTo={0.99} style={s.row}>
+    <Tap
+      onPress={() => {
+        perfMark('tx');
+        router.push(`/transaction/${tx.id}`);
+      }}
+      highlight
+      scaleTo={0.99}
+      style={s.row}>
       {pending ? (
         <View style={[s.pendingTile]}>
           <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />

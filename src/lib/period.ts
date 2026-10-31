@@ -1,6 +1,6 @@
 // Analytics periods. A period is a half-open range of local wall-clock days [start, end),
 // stored as "YYYY-MM-DD" strings so SQL can compare them with occurred_at directly.
-import { locale } from '@/i18n';
+import { formatDate } from './dates';
 
 export type PeriodKind = 'week' | 'month' | 'year' | 'custom';
 
@@ -64,7 +64,7 @@ export function elapsedDays(p: Period, today = new Date()): number {
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString(locale(), opts).replace(/\s*г\.$/, '');
+const fmt = formatDate;
 
 /** "Октябрь", "Октябрь 2025", "27 окт – 2 нояб", "2026", "1 – 15 окт" */
 export function periodLabel(p: Period, now = new Date()): string {

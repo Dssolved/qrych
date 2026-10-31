@@ -37,7 +37,6 @@
         }
       ],
       "./plugins/withOfdCertificates",
-      "expo-font",
       "./plugins/withWindowsCmake",
       "expo-localization",
       [
@@ -53,10 +52,49 @@
           }
         }
       ],
-      "./plugins/withMaterial3Theme"
+      "./plugins/withMaterial3Theme",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Onest",
+                "fontDefinitions": [
+                  {
+                    "path": "node_modules/@expo-google-fonts/onest/400Regular/Onest_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/onest/500Medium/Onest_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/onest/600SemiBold/Onest_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/onest/700Bold/Onest_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "node_modules/@expo-google-fonts/onest/400Regular/Onest_400Regular.ttf",
+              "node_modules/@expo-google-fonts/onest/500Medium/Onest_500Medium.ttf",
+              "node_modules/@expo-google-fonts/onest/600SemiBold/Onest_600SemiBold.ttf",
+              "node_modules/@expo-google-fonts/onest/700Bold/Onest_700Bold.ttf"
+            ]
+          }
+        }
+      ]
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "reactCompiler": true
     }
   }
 }

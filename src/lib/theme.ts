@@ -34,7 +34,7 @@ function palette(base: DesignBase, scheme: 'light' | 'dark'): Palette {
     p = {
       ...BASES[base][scheme],
       scheme,
-      ripple: scheme === 'dark' ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)',
+      ripple: scheme === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.07)',
       overlay: scheme === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.35)',
       categories: CATEGORY_COLORS[scheme],
     };

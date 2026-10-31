@@ -10,7 +10,6 @@ import {
   Manrope_600SemiBold,
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
-import { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold } from '@expo-google-fonts/onest';
 import type { TextStyle } from 'react-native';
 
 // Type scale: roles set size and line height; weight is the role's default and can be overridden
@@ -19,8 +18,12 @@ import type { TextStyle } from 'react-native';
 export type FontChoice = 'system' | 'inter' | 'onest' | 'manrope';
 export const FONT_CHOICES: FontChoice[] = ['onest', 'inter', 'manrope', 'system'];
 
-/** useFonts() input: one family name per typeface, faces registered by weight */
-export const FONT_FAMILIES = [
+// Onest, the app font, is embedded natively by the expo-font config plugin (app.json): it is there
+// from the first frame, nothing to load. Inter and Manrope are only for the dev-only comparison
+// switch and are loaded at runtime in QRych Dev without blocking the UI.
+
+/** useFonts() input for the dev comparison fonts: one family name per typeface, faces by weight */
+export const DEV_FONT_FAMILIES = [
   {
     fontFamily: 'Inter',
     fontDefinitions: [
@@ -28,15 +31,6 @@ export const FONT_FAMILIES = [
       { path: Inter_500Medium, weight: 500 },
       { path: Inter_600SemiBold, weight: 600 },
       { path: Inter_700Bold, weight: 700 },
-    ],
-  },
-  {
-    fontFamily: 'Onest',
-    fontDefinitions: [
-      { path: Onest_400Regular, weight: 400 },
-      { path: Onest_500Medium, weight: 500 },
-      { path: Onest_600SemiBold, weight: 600 },
-      { path: Onest_700Bold, weight: 700 },
     ],
   },
   {

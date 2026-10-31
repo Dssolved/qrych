@@ -14,7 +14,8 @@ src/app/                 экраны (Expo Router: файл = экран)
   transaction/[id].tsx   чек или операция: позиции, «Разобрать», переименование магазина
   category/[id].tsx      разбор категории за период: подкатегории, тренд, все покупки (id = 'none' — без категории)
 src/components/
-  Tap.tsx                нажатие с пружинкой и подсветкой (вместо Pressable везде)
+  Tap.tsx                нажатие: пружинка (кнопки) или нативный ripple (highlight: строки, клавиши, плитки)
+  LazyTab.tsx            вкладка рендерится только после первого открытия
   ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Card, EmojiTile, MonthSwitcher
   Keypad.tsx             клавиатура с калькулятором (логика в lib/calc.ts)
   CategoryPicker.tsx     нижнее меню выбора категории (в чеке)
@@ -37,7 +38,9 @@ src/lib/
   typography.ts          шрифты и шкала текста
   settings.ts            настройки (язык, тема, dev-переключатели) в expo-sqlite/kv-store
   dates.ts, money.ts, errors.ts
-src/hooks/useCategories.ts  дерево категорий, переводимые имена, цветовой ключ
+src/hooks/useCategories.tsx CategoriesProvider + useCategories: одно дерево категорий на приложение, имена, цвета
+src/hooks/useAfterFirstFrame.ts  отложить тяжёлую часть экрана на кадр
+src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация
 drizzle/                 миграции (сгенерированные + ручные SQL с данными)
 plugins/                 config-плагины: сертификат ОФД, CMake на Windows, тема Material 3
@@ -51,6 +54,15 @@ scripts/                 сборка/установка APK, dev-сервер, 
 - Анимации — Reanimated 4: layout-анимации `FadeIn/FadeOut/LinearTransition`, shared values только через `.get()/.set()` (требование линтера React Compiler).
 - Линтер с правилами React Compiler: не читать ref и не вызывать `Date.now()` во время рендера, массивы зависимостей — литералы.
 - Ручная операция — операция с одной позицией; чек — операция с позициями. Аналитика суммирует позиции.
+
+## Производительность — правила
+- Категории читать только через `useCategories()` (общий `CategoriesProvider` в корне), не делать своих запросов категорий.
+- Плотные нажимаемые элементы (строки, клавиши, плитки) — `Tap highlight` (нативный ripple); пружинистый `Tap` без `highlight` — только для штучных кнопок.
+- Тяжёлые вкладки оборачивать в `LazyTab`; блоки ниже первого экрана можно рисовать кадром позже (`useAfterFirstFrame`).
+- Даты форматировать через `formatDate` (кэш `Intl.DateTimeFormat`), не `toLocaleDateString`.
+- Шрифт приложения встроен нативно (`expo-font` в `app.json`), не грузить его через `useFonts`.
+- React Compiler включён (`experiments.reactCompiler`) — код должен проходить его правила линтера.
+- Перед и после оптимизаций — замеры (DEVELOPMENT → «Производительность»).
 
 ## Данные
 - `transactions` — операция: чек или ручная. Деньги в тиынах (integer), дата — локальная строка `YYYY-MM-DDTHH:mm:ss`.

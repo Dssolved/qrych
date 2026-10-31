@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { createContext, type ReactNode, use, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { listCategories } from '@/db/repo';
@@ -21,7 +21,8 @@ export type CategoryIndex = {
   colorKey: (id: number | null | undefined) => string | null;
 };
 
-export function useCategories(): CategoryIndex {
+/** Builds the index once; screens read it through useCategories() from the provider. */
+function useCategoryIndex(): CategoryIndex {
   const { t, i18n } = useTranslation();
   const list = useDbQuery(listCategories, ['categories']);
 
@@ -31,6 +32,10 @@ export function useCategories(): CategoryIndex {
     for (const c of list) {
       if (c.parentId != null) kids.set(c.parentId, [...(kids.get(c.parentId) ?? []), c]);
     }
+    const rootsByKind: Record<Kind, Category[]> = {
+      expense: list.filter((c) => c.parentId == null && c.kind === 'expense'),
+      income: list.filter((c) => c.parentId == null && c.kind === 'income'),
+    };
     const rootOf = (id: number) => {
       let c = byId.get(id);
       while (c?.parentId != null) c = byId.get(c.parentId);
@@ -45,7 +50,7 @@ export function useCategories(): CategoryIndex {
     };
     return {
       byId,
-      roots: (kind) => list.filter((c) => c.parentId == null && c.kind === kind),
+      roots: (kind) => rootsByKind[kind],
       children: (parentId) => kids.get(parentId) ?? [],
       rootOf,
       name,
@@ -68,4 +73,18 @@ export function useCategories(): CategoryIndex {
     // i18n.language makes names re-translate when the language changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, t, i18n.language]);
+}
+
+const CategoriesContext = createContext<CategoryIndex | null>(null);
+
+/** One categories query and one index for the whole app (mounted once the DB is migrated). */
+export function CategoriesProvider({ children }: { children: ReactNode }) {
+  const index = useCategoryIndex();
+  return <CategoriesContext value={index}>{children}</CategoriesContext>;
+}
+
+export function useCategories(): CategoryIndex {
+  const index = use(CategoriesContext);
+  if (!index) throw new Error('useCategories() outside <CategoriesProvider>');
+  return index;
 }

@@ -1,4 +1,4 @@
-import { Pressable, type PressableProps, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { usePalette } from '@/lib/theme';
@@ -7,22 +7,37 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type Props = Omit<PressableProps, 'style'> & {
   style?: StyleProp<ViewStyle>;
-  /** how much the element shrinks while pressed; 1 = not at all (rows) */
+  /** how much the element shrinks while pressed; 1 = not at all */
   scaleTo?: number;
-  /** fade in a soft tint while pressed (rows, tiles) */
+  /**
+   * Rows, tiles, keys: a soft native ripple instead of the scale. Rendered by the system, so
+   * screens with dozens of them (keypad, category grid, lists) stay cheap to mount.
+   */
   highlight?: boolean;
 };
 
-/** Pressable with a soft spring scale and tint instead of the hard Android ripple. */
-export function Tap({ style, scaleTo = 0.96, highlight = false, children, onPressIn, onPressOut, ...rest }: Props) {
-  const c = usePalette();
-  const pressed = useSharedValue(0);
+/** Pressable with soft feedback: native ripple for dense elements, spring scale for buttons. */
+export function Tap({ highlight = false, ...props }: Props) {
+  return highlight ? <RippleTap {...props} /> : <ScaleTap {...props} />;
+}
 
+function RippleTap({ style, scaleTo: _scaleTo, ...rest }: Omit<Props, 'highlight'>) {
+  const c = usePalette();
+  return (
+    <Pressable
+      {...rest}
+      // the ripple is clipped by the nearest parent with overflow: hidden and rounded corners
+      android_ripple={{ color: c.ripple, foreground: true }}
+      style={({ pressed }) => [style, Platform.OS !== 'android' && pressed && { opacity: 0.7 }]}
+    />
+  );
+}
+
+function ScaleTap({ style, scaleTo = 0.96, onPressIn, onPressOut, ...rest }: Omit<Props, 'highlight'>) {
+  const pressed = useSharedValue(0);
   const scaleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - (1 - scaleTo) * pressed.get() }],
   }));
-  const tintStyle = useAnimatedStyle(() => ({ opacity: pressed.get() }));
-
   return (
     <AnimatedPressable
       {...rest}
@@ -34,15 +49,7 @@ export function Tap({ style, scaleTo = 0.96, highlight = false, children, onPres
         pressed.set(withSpring(0, { damping: 18, stiffness: 260 }));
         onPressOut?.(e);
       }}
-      style={[style, scaleStyle]}>
-      {(state) => (
-        <>
-          {highlight && (
-            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.ripple }, tintStyle]} />
-          )}
-          {typeof children === 'function' ? children(state) : children}
-        </>
-      )}
-    </AnimatedPressable>
+      style={[style, scaleStyle]}
+    />
   );
 }

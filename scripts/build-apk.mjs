@@ -19,7 +19,12 @@ const clean = previous !== name ? ['--clean'] : [];
 
 run('npx', ['expo', 'prebuild', '-p', 'android', '--no-install', ...clean], { env: variant.env });
 writeFileSync(marker, name);
-run(gradlew, [variant.task, ...abis], { cwd: androidDir, env: variant.env });
+// On Windows Gradle sometimes fails to start NDK's llvm-strip (file briefly locked); a retry passes
+const gradle = () => run(gradlew, [variant.task, ...abis], { cwd: androidDir, env: variant.env, exitOnError: false });
+if (!gradle()) {
+  console.warn('\nGradle failed, retrying once (transient llvm-strip / file lock failures are common on Windows)\n');
+  if (!gradle()) process.exit(1);
+}
 console.log(`\nAPK: ${variant.apk}`);
 
 if (process.argv.includes('--install')) run(adb(), ['install', '-r', path.join(root, variant.apk)]);

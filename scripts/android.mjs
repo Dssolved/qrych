@@ -36,8 +36,8 @@ export function adb() {
   return local && existsSync(local) ? local : 'adb';
 }
 
-/** Runs a command, streams its output, exits the script on failure. */
-export function run(cmd, args, { cwd = root, env = {} } = {}) {
+/** Runs a command, streams its output; exits the script on failure unless exitOnError is false. */
+export function run(cmd, args, { cwd = root, env = {}, exitOnError = true } = {}) {
   const res = spawnSync(cmd, args, {
     cwd,
     stdio: 'inherit',
@@ -45,7 +45,8 @@ export function run(cmd, args, { cwd = root, env = {} } = {}) {
     // .cmd/.bat (npx, gradlew.bat) need a shell on Windows
     shell: win && !cmd.endsWith('.exe'),
   });
-  if (res.status !== 0) process.exit(res.status ?? 1);
+  if (res.status !== 0 && exitOnError) process.exit(res.status ?? 1);
+  return res.status === 0;
 }
 
 /** Absolute path: cmd may be configured not to search the current directory. */

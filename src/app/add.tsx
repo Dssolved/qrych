@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Keypad } from '@/components/Keypad';
@@ -14,6 +14,7 @@ import { useCategories } from '@/hooks/useCategories';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { formatDay, fromLocalIso, isSameDay, toLocalIso } from '@/lib/dates';
 import { formatMoney, toTiyn } from '@/lib/money';
+import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 function loadInitial(id?: number) {
@@ -43,6 +44,7 @@ type Tile = {
 export default function AddScreen() {
   const { id: idParam } = useLocalSearchParams<{ id?: string }>();
   const id = idParam ? Number(idParam) : undefined;
+  usePerfMount('add screen', 'add');
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const cats = useCategories();
@@ -192,6 +194,8 @@ export default function AddScreen() {
           style={s.note}
         />
 
+        {/* tiles fade in when drilling into a section, not all at once when the screen opens */}
+        <LayoutAnimationConfig skipEntering>
         <Animated.View layout={ease} style={s.grid}>
           {tiles.map((tile) => (
             <Animated.View
@@ -215,6 +219,7 @@ export default function AddScreen() {
             </Animated.View>
           ))}
         </Animated.View>
+        </LayoutAnimationConfig>
       </ScrollView>
 
       <View style={[s.bottom, { paddingBottom: insets.bottom + 8 }]}>

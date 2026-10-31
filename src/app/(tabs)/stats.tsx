@@ -6,21 +6,33 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BarChart, DonutChart } from '@/components/charts';
+import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
 import { Tap } from '@/components/Tap';
 import { Card, EmojiTile, Segmented } from '@/components/ui';
 import { categorySums, merchantSums, monthlyTotals, periodTotal, topProducts } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
+import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
 import { formatMoney } from '@/lib/money';
 import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
+import { usePerfMount } from '@/lib/perf';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 const ease = LinearTransition.duration(220);
 
-export default function StatsScreen() {
+export default function StatsTab() {
+  return (
+    <LazyTab>
+      <StatsScreen />
+    </LazyTab>
+  );
+}
+
+function StatsScreen() {
+  usePerfMount('stats tab', 'tab');
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const cats = useCategories();
@@ -29,6 +41,8 @@ export default function StatsScreen() {
   const [period, setPeriod] = useState<Period>(() => periodAt('month', new Date()));
   const [kind, setKind] = useState<Kind>('expense');
   const [selected, setSelected] = useState<string | null>(null);
+  // the category list, stores and products are below the fold: render them a frame later
+  const restReady = useAfterFirstFrame();
 
   const key = `${period.start}|${period.end}|${kind}`;
   const tables = ['transactions', 'items'] as const;
@@ -120,10 +134,10 @@ export default function StatsScreen() {
         </Card>
       </Animated.View>
 
-      {buckets.length === 0 ? (
+      {!restReady ? null : buckets.length === 0 ? (
         <Text style={s.empty}>{t('stats.empty')}</Text>
       ) : (
-        <Animated.View layout={ease}>
+        <Animated.View entering={FadeIn.duration(150)} layout={ease}>
           <Card style={s.listCard}>
             {buckets.map((b, i) => {
               const active = selected === String(b.id);
@@ -156,7 +170,7 @@ export default function StatsScreen() {
       )}
 
 
-      {stores.length > 0 && (
+      {restReady && stores.length > 0 && (
         <Animated.View entering={FadeIn} layout={ease}>
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.stores')}</Text>
@@ -175,7 +189,7 @@ export default function StatsScreen() {
         </Animated.View>
       )}
 
-      {products.length > 0 && (
+      {restReady && products.length > 0 && (
         <Animated.View entering={FadeIn} layout={ease}>
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.topProducts')}</Text>

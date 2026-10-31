@@ -1,6 +1,6 @@
 import type { CategoryIndex } from '@/hooks/useCategories';
-import { locale } from '@/i18n';
 
+import { formatDate } from './dates';
 import { parseDay } from './period';
 
 export type Bucket = { id: number | null; sum: number };
@@ -21,7 +21,4 @@ export const percent = (part: number, total: number) => {
 };
 
 /** "2026-10" -> "окт" */
-export const shortMonth = (key: string) =>
-  parseDay(`${key}-01`)
-    .toLocaleDateString(locale(), { month: 'short' })
-    .replace('.', '');
+export const shortMonth = (key: string) => formatDate(parseDay(`${key}-01`), { month: 'short' }).replace('.', '');

@@ -9,16 +9,20 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { retryPendingReceipts } from '@/db/repo';
+import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
-import { FONT_FAMILIES } from '@/lib/typography';
+import { perfMark, perfReport } from '@/lib/perf';
+import { DEV_FONT_FAMILIES } from '@/lib/typography';
 
 import migrations from '../../drizzle/migrations';
 
+perfMark('app');
+
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
-  // fonts are bundled assets: loading is near-instant, a failure just falls back to the system font
-  const [fontsLoaded, fontError] = useFonts(FONT_FAMILIES);
+  // Onest is embedded natively; only the dev comparison fonts load here, without blocking anything
+  useFonts(__DEV__ ? DEV_FONT_FAMILIES : []);
   const c = usePalette();
   const type = useTypography();
   const { t } = useTranslation();
@@ -32,6 +36,10 @@ export default function RootLayout() {
     if (success) retryPendingReceipts().catch(() => {});
   }, [success]);
 
+  useEffect(() => {
+    if (success) perfReport('migrations done', 'app');
+  }, [success]);
+
   if (error) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24 }}>
@@ -39,7 +47,7 @@ export default function RootLayout() {
       </View>
     );
   }
-  if (!success || (!fontsLoaded && !fontError)) {
+  if (!success) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}>
         <ActivityIndicator color={c.accent} />
@@ -49,6 +57,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={navTheme(c)}>
+      <CategoriesProvider>
       <StatusBar style={c.scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
@@ -62,6 +71,7 @@ export default function RootLayout() {
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
       </Stack>
+      </CategoriesProvider>
     </ThemeProvider>
   );
 }
