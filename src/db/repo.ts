@@ -1,13 +1,15 @@
-import { and, asc, desc, eq, inArray, isNull, like, lt, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, like, lt, ne, or } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+import { guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
 import { fetchReceiptJson, OfdError, parseQrUrl, parseReceipt, type ParsedItem } from '@/lib/ofd';
 
 import { db } from './client';
 import {
   categories,
+  type CategorySource,
   categoryRules,
   type Item,
   items,
@@ -33,16 +35,32 @@ function ruleKeys(item: Pick<Item, 'ntin' | 'nameRaw'>): string[] {
   return keys;
 }
 
-function guessCategory(item: ParsedItem, rules: Map<string, number>): number | null {
-  for (const key of ruleKeys(item)) {
-    const id = rules.get(key);
-    if (id) return id;
-  }
-  return null;
-}
+type Guess = { categoryId: number | null; categorySource: CategorySource | null };
 
-function loadRules() {
-  return new Map(db.select().from(categoryRules).all().map((r) => [r.key, r.categoryId]));
+/** Learned product rule -> whole-store rule -> keyword dictionary. */
+function makeGuesser(storeBin: string | null) {
+  const rules = new Map(db.select().from(categoryRules).all().map((r) => [r.key, r.categoryId]));
+  const byKey = new Map(
+    db
+      .select({ id: categories.id, key: categories.key })
+      .from(categories)
+      .where(eq(categories.archived, false))
+      .all()
+      .filter((c) => c.key)
+      .map((c) => [c.key!, c.id]),
+  );
+  const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
+
+  return (item: ParsedItem): Guess => {
+    for (const key of ruleKeys(item)) {
+      const id = rules.get(key);
+      if (id) return { categoryId: id, categorySource: 'rule' };
+    }
+    if (storeCategory) return { categoryId: storeCategory, categorySource: 'store' };
+    const dictKey = guessCategoryKey(item.nameRaw);
+    const id = dictKey ? byKey.get(dictKey) : undefined;
+    return id ? { categoryId: id, categorySource: 'dict' } : { categoryId: null, categorySource: null };
+  };
 }
 
 // ---------- receipts from QR ----------
@@ -94,7 +112,7 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
     json = await fetchReceiptJson(q);
     parsed = parseReceipt(json, q);
   } catch (e) {
-    const error = e instanceof Error ? e.message : String(e);
+    const error = e instanceof OfdError ? e.stored : `network|${e instanceof Error ? e.message : String(e)}`;
     const retryable = !(e instanceof OfdError) || e.retryable;
     db.update(transactions)
       .set({
@@ -112,7 +130,7 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   delete json?.ticket?.payload;
   delete json?.ticket?.requestPayload;
 
-  const rules = loadRules();
+  const guess = makeGuesser(parsed.storeBin);
   const alias = parsed.storeBin
     ? db.select().from(merchants).where(eq(merchants.bin, parsed.storeBin)).get()
     : undefined;
@@ -120,7 +138,7 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   db.transaction((t) => {
     t.delete(items).where(eq(items.transactionId, id)).run();
     parsed.items.forEach((it, position) =>
-      t.insert(items).values({ ...it, transactionId: id, position, categoryId: guessCategory(it, rules) }).run(),
+      t.insert(items).values({ ...it, transactionId: id, position, ...guess(it) }).run(),
     );
     t.update(transactions)
       .set({
@@ -131,7 +149,7 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
         storeBin: parsed.storeBin,
         storeAddress: parsed.storeAddress,
         rawJson: JSON.stringify(json),
-        lastError: parsed.mismatch ? 'Сумма позиций не совпадает с итогом чека' : null,
+        lastError: parsed.mismatch ? 'mismatch' : null,
         attempts: tx.attempts + 1,
         lastAttemptAt: toLocalIso(new Date()),
       })
@@ -189,6 +207,7 @@ export function saveManual(input: ManualInput, id?: number): number {
         price: input.amount,
         sum: input.amount,
         categoryId: input.categoryId,
+        categorySource: 'user',
       })
       .run();
     return txId;
@@ -202,18 +221,31 @@ export function setItemCategory(itemId: number, categoryId: number) {
   const item = db.select().from(items).where(eq(items.id, itemId)).get();
   if (!item) return;
   db.transaction((t) => {
-    t.update(items).set({ categoryId }).where(eq(items.id, itemId)).run();
+    t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.id, itemId)).run();
     learn(t, item, categoryId);
   });
 }
 
-/** Puts every item of a receipt into one category (pharmacy, cafe...). */
+/**
+ * Puts every item of a receipt into one category (pharmacy, cafe...) and remembers it for the store,
+ * so future receipts from there land in the same category unless a product rule says otherwise.
+ */
 export function setTransactionCategory(txId: number, categoryId: number) {
+  const tx = getTransaction(txId);
   const list = db.select().from(items).where(eq(items.transactionId, txId)).all();
   db.transaction((t) => {
-    t.update(items).set({ categoryId }).where(eq(items.transactionId, txId)).run();
+    t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.transactionId, txId)).run();
     list.forEach((it) => learn(t, it, categoryId));
+    if (tx?.storeBin) upsertRule(t, `bin:${tx.storeBin}`, categoryId);
   });
+}
+
+function upsertRule(t: Tx, key: string, categoryId: number) {
+  const now = toLocalIso(new Date());
+  t.insert(categoryRules)
+    .values({ key, categoryId, updatedAt: now })
+    .onConflictDoUpdate({ target: categoryRules.key, set: { categoryId, updatedAt: now } })
+    .run();
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -221,16 +253,14 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 function learn(t: Tx, item: Item, categoryId: number) {
   const keys = ruleKeys(item);
   if (!keys.length) return; // manual entries have no product identity
-  const now = toLocalIso(new Date());
-  for (const key of keys) {
-    t.insert(categoryRules)
-      .values({ key, categoryId, updatedAt: now })
-      .onConflictDoUpdate({ target: categoryRules.key, set: { categoryId, updatedAt: now } })
-      .run();
-  }
-  // same product already sitting uncategorized in other receipts
+  for (const key of keys) upsertRule(t, key, categoryId);
+  // the same product in other receipts, unless someone already picked its category by hand
   const sameProduct = item.ntin ? eq(items.ntin, item.ntin) : eq(items.nameRaw, item.nameRaw!);
-  t.update(items).set({ categoryId }).where(and(isNull(items.categoryId), sameProduct)).run();
+  const notPicked = or(isNull(items.categorySource), inArray(items.categorySource, ['rule', 'store', 'dict']));
+  t.update(items)
+    .set({ categoryId, categorySource: 'rule' })
+    .where(and(sameProduct, notPicked, ne(items.id, item.id)))
+    .run();
 }
 
 export function renameMerchant(bin: string, name: string) {
@@ -286,9 +316,6 @@ export const listMonthItemSums = (month: string) =>
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(like(transactions.occurredAt, `${month}%`), eq(transactions.status, 'ok')))
     .all();
-
-export const getItemsByIds = (ids: number[]) =>
-  ids.length ? db.select().from(items).where(inArray(items.id, ids)).all() : [];
 
 // ---------- backup ----------
 

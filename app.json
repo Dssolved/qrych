@@ -1,20 +1,19 @@
 {
   "expo": {
-    "name": "Кьюарыч",
+    "name": "QRych",
     "slug": "qrych",
     "scheme": "qrych",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#1c1d22",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "kz.qrych.app"
     },
     "android": {
       "package": "kz.qrych.app",
-      "userInterfaceStyle": "dark",
+      "userInterfaceStyle": "automatic",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -39,7 +38,8 @@
       ],
       "./plugins/withOfdCertificates",
       "expo-font",
-      "./plugins/withWindowsCmake"
+      "./plugins/withWindowsCmake",
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true

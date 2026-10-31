@@ -1,25 +1,28 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { useTranslation } from 'react-i18next';
 
-import { colors } from '@/lib/theme';
+import { usePalette } from '@/lib/theme';
 
 export default function TabsLayout() {
+  const c = usePalette();
+  const { t } = useTranslation();
   return (
     <NativeTabs
-      backgroundColor={colors.bg}
-      tintColor={colors.accent}
-      indicatorColor={colors.cardPressed}
-      labelStyle={{ color: colors.muted }}>
+      backgroundColor={c.bg}
+      tintColor={c.accent}
+      indicatorColor={c.surfaceAlt}
+      labelStyle={{ color: c.muted }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Операции</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('tabs.transactions')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="list.bullet.rectangle" md="receipt_long" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="stats">
-        <NativeTabs.Trigger.Label>Статистика</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('tabs.stats')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="chart.pie" md="pie_chart" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="more">
-        <NativeTabs.Trigger.Label>Ещё</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="ellipsis.circle" md="more_horiz" />
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Label>{t('tabs.settings')}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="gearshape" md="settings" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

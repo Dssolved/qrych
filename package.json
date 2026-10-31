@@ -12,20 +12,24 @@
     "expo-file-system": "~58.0.13",
     "expo-font": "~58.0.11",
     "expo-linking": "~58.0.15",
+    "expo-localization": "~58.0.5",
     "expo-router": "~58.0.29",
     "expo-sharing": "~58.0.21",
     "expo-sqlite": "~58.0.15",
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.7",
+    "i18next": "^26.5.12",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-i18next": "^17.1.9",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.1",
     "react-native-web": "^0.21.4"
   },
   "devDependencies": {
+    "@types/node": "^24.19.2",
     "@types/react": "~19.3.0",
     "babel-plugin-inline-import": "^3.0.0",
     "babel-preset-expo": "~58.0.0",
@@ -42,8 +46,8 @@
     "lint": "expo lint",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "apk": "expo prebuild -p android --no-install && cd android && gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a",
-    "apk:install": "adb install -r android/app/build/outputs/apk/release/app-release.apk"
+    "apk": "node scripts/build-apk.mjs",
+    "apk:install": "node scripts/install-apk.mjs"
   },
   "private": true
 }

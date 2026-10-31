@@ -1,0 +1,40 @@
+import { type AndroidSymbol, SymbolView, type SymbolViewProps } from 'expo-symbols';
+import type { ColorValue } from 'react-native';
+
+type SFSymbol = Extract<SymbolViewProps['name'], string>;
+
+// Material Symbols on Android, SF Symbols on iOS.
+const ICONS = {
+  qr: { md: 'qr_code_scanner', sf: 'qrcode.viewfinder' },
+  add: { md: 'add', sf: 'plus' },
+  trash: { md: 'delete', sf: 'trash' },
+  edit: { md: 'edit', sf: 'pencil' },
+  chevronLeft: { md: 'chevron_left', sf: 'chevron.left' },
+  chevronRight: { md: 'chevron_right', sf: 'chevron.right' },
+  expand: { md: 'expand_more', sf: 'chevron.down' },
+  collapse: { md: 'expand_less', sf: 'chevron.up' },
+  close: { md: 'close', sf: 'xmark' },
+  flashOn: { md: 'flashlight_on', sf: 'flashlight.on.fill' },
+  flashOff: { md: 'flashlight_off', sf: 'flashlight.off.fill' },
+  backspace: { md: 'backspace', sf: 'delete.left' },
+  auto: { md: 'auto_awesome', sf: 'sparkles' },
+  pending: { md: 'schedule', sf: 'clock' },
+  warning: { md: 'warning', sf: 'exclamationmark.triangle' },
+  refresh: { md: 'refresh', sf: 'arrow.clockwise' },
+  share: { md: 'ios_share', sf: 'square.and.arrow.up' },
+  check: { md: 'check', sf: 'checkmark' },
+} satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: ColorValue }) {
+  const { md, sf } = ICONS[name];
+  return (
+    <SymbolView
+      name={{ android: md, ios: sf }}
+      size={size}
+      tintColor={color}
+      style={{ width: size, height: size }}
+    />
+  );
+}

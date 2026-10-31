@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import small from './__fixtures__/oofd-small.json';
 import { formatMoney, toTiyn } from './money';
-import { OfdError, parseQrUrl, parseReceipt, shortOrgName, splitItemName } from './ofd';
+import { cleanAddress, OfdError, parseQrUrl, parseReceipt, shortOrgName, splitItemName } from './ofd';
 
 describe('parseQrUrl', () => {
   it('parses Small receipt QR (http, no slash before ?)', () => {
@@ -26,7 +26,7 @@ describe('parseQrUrl', () => {
   it('rejects unknown hosts and non-receipts', () => {
     expect(() => parseQrUrl('https://evil.example/?i=1&f=2&s=3&t=20261030T170842')).toThrow(OfdError);
     expect(() => parseQrUrl('hello')).toThrow(OfdError);
-    expect(() => parseQrUrl('https://consumer.oofd.kz/?i=1&f=2')).toThrow(/не хватает/);
+    expect(() => parseQrUrl('https://consumer.oofd.kz/?i=1&f=2')).toThrow(/missingData/);
   });
 });
 
@@ -63,6 +63,12 @@ describe('helpers', () => {
   it('splitItemName keeps hyphens inside names', () => {
     expect(splitItemName('A - B-C - D - BRAND')).toEqual({ name: 'D', brand: 'BRAND' });
     expect(splitItemName('Просто товар')).toEqual({ name: 'Просто товар', brand: null });
+  });
+
+  it('cleanAddress drops repeated parts', () => {
+    expect(cleanAddress('г. Алматы, р-н Алмалинский,  г. Алматы, ул. Ауэзова д. 65')).toBe(
+      'г. Алматы, р-н Алмалинский, ул. Ауэзова д. 65',
+    );
   });
 
   it('shortOrgName', () => {

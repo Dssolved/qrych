@@ -1,22 +1,27 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MonthSwitcher } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { EmojiTile, MonthSwitcher } from '@/components/ui';
 import { listMonthItemSums, listMonthTransactions, retryPendingReceipts } from '@/db/repo';
 import type { Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { type CategoryIndex, useCategories } from '@/hooks/useCategories';
 import { formatDay, monthKey } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
-import { colors } from '@/lib/theme';
+import { makeStyles, usePalette } from '@/lib/theme';
 
-type Row = Transaction & { icon: string; subtitle: string };
+type Row = Transaction & { icon: string; title: string; subtitle: string };
 
 export default function TransactionsScreen() {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const cats = useCategories();
+  const c = usePalette();
+  const s = useStyles();
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [refreshing, setRefreshing] = useState(false);
 
@@ -36,27 +41,39 @@ export default function TransactionsScreen() {
   };
 
   const { sections, expense, income } = useMemo(
-    () => buildSections(txs ?? [], sums ?? [], cats),
-    [txs, sums, cats],
+    () => buildSections(txs, sums, cats, t('list.waiting')),
+    [txs, sums, cats, t],
   );
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 8 }]}>
+    <View style={[s.screen, { paddingTop: insets.top + 4 }]}>
       <MonthSwitcher month={month} onChange={setMonth} />
       <View style={s.summary}>
-        <Summary label="Расходы" value={formatMoney(expense)} color={colors.expense} />
-        <Summary label="Доходы" value={formatMoney(income)} color={colors.income} />
-        <Summary label="Итого" value={formatMoney(income - expense, { sign: true })} color={colors.text} />
+        <Text style={s.summaryLabel}>{t('summary.expenses')}</Text>
+        <Text style={s.summaryValue} numberOfLines={1} adjustsFontSizeToFit>
+          {formatMoney(expense)}
+        </Text>
+        <View style={s.summaryRow}>
+          <Text style={s.summaryMinor}>
+            {t('summary.income')} <Text style={{ color: c.income }}>{formatMoney(income)}</Text>
+          </Text>
+          <Text style={s.summaryMinor}>
+            {t('summary.balance')} <Text style={{ color: c.text }}>{formatMoney(income - expense, { sign: true })}</Text>
+          </Text>
+        </View>
       </View>
 
       <SectionList
         sections={sections}
-        keyExtractor={(t) => String(t.id)}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        keyExtractor={(tx) => String(tx.id)}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} />}
+        contentContainerStyle={{ paddingBottom: 160 }}
         stickySectionHeadersEnabled={false}
         ListEmptyComponent={
-          <Text style={s.empty}>Пока пусто. Отсканируй чек или добавь операцию вручную.</Text>
+          <View style={s.empty}>
+            <Text style={s.emptyTitle}>{t('list.empty')}</Text>
+            <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
+          </View>
         }
         renderSectionHeader={({ section }) => (
           <View style={s.dayHeader}>
@@ -67,46 +84,51 @@ export default function TransactionsScreen() {
         renderItem={({ item }) => <TransactionRow tx={item} />}
       />
 
-      <View style={[s.fabs, { bottom: 24 }]}>
-        <Pressable style={[s.fab, s.fabSmall]} onPress={() => router.push('/add')}>
-          <Text style={s.fabSmallText}>＋</Text>
+      <View style={s.fabs}>
+        <Pressable
+          style={({ pressed }) => [s.fabSmall, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push('/add')}
+          accessibilityLabel={t('add.new')}>
+          <Icon name="add" size={28} color={c.text} />
         </Pressable>
-        <Pressable style={s.fab} onPress={() => router.push('/scan')}>
-          <Text style={s.fabText}>Скан</Text>
+        <Pressable
+          style={({ pressed }) => [s.fab, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push('/scan')}
+          accessibilityLabel={t('scan.hint')}>
+          <Icon name="qr" size={32} color={c.onAccent} />
         </Pressable>
       </View>
-    </View>
-  );
-}
-
-function Summary({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={s.summaryLabel}>{label}</Text>
-      <Text style={[s.summaryValue, { color }]} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
     </View>
   );
 }
 
 function TransactionRow({ tx }: { tx: Row }) {
-  const amountColor = tx.status !== 'ok' ? colors.warning : tx.kind === 'income' ? colors.income : colors.text;
+  const s = useStyles();
+  const c = usePalette();
+  const pending = tx.status !== 'ok';
   return (
     <Pressable
       onPress={() => router.push(`/transaction/${tx.id}`)}
-      style={({ pressed }) => [s.row, pressed && { backgroundColor: colors.card }]}>
-      <Text style={s.rowIcon}>{tx.icon}</Text>
+      style={({ pressed }) => [s.row, pressed && { backgroundColor: c.pressed }]}>
+      {pending ? (
+        <View style={[s.pendingTile]}>
+          <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
+        </View>
+      ) : (
+        <EmojiTile emoji={tx.icon} />
+      )}
       <View style={{ flex: 1 }}>
         <Text style={s.rowTitle} numberOfLines={1}>
-          {tx.storeName ?? tx.note ?? 'Операция'}
+          {tx.title}
         </Text>
-        <Text style={[s.rowSub, tx.status !== 'ok' && { color: colors.warning }]} numberOfLines={1}>
-          {tx.subtitle}
-        </Text>
+        {!!tx.subtitle && (
+          <Text style={[s.rowSub, pending && { color: c.warning }]} numberOfLines={1}>
+            {tx.subtitle}
+          </Text>
+        )}
       </View>
-      <Text style={[s.rowAmount, { color: amountColor }]}>
-        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total)}
+      <Text style={[s.rowAmount, tx.kind === 'income' && { color: c.income }, pending && { color: c.muted }]}>
+        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
     </Pressable>
   );
@@ -114,10 +136,10 @@ function TransactionRow({ tx }: { tx: Row }) {
 
 type ItemSum = ReturnType<typeof listMonthItemSums>[number];
 
-function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex) {
+function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex, waiting: string) {
   const perTx = new Map<number, Map<number | null, number>>();
   for (const it of sums) {
-    const m = perTx.get(it.transactionId) ?? new Map();
+    const m = perTx.get(it.transactionId) ?? new Map<number | null, number>();
     m.set(it.categoryId, (m.get(it.categoryId) ?? 0) + it.sum);
     perTx.set(it.transactionId, m);
   }
@@ -131,72 +153,85 @@ function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex)
     const section = byDay.get(day) ?? { title: formatDay(tx.occurredAt), dayExpense: 0, data: [] };
     byDay.set(day, section);
 
-    let icon = '🧾';
+    const ranked = [...(perTx.get(tx.id) ?? new Map<number | null, number>()).entries()].sort((a, b) => b[1] - a[1]);
+    const top = ranked[0]?.[0];
+    const names = ranked.map(([id]) => cats.fullName(id));
+    const categoriesLine = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+
+    let title: string;
     let subtitle: string;
-    if (tx.status === 'pending') subtitle = '⏳ Ждём данные от ОФД';
-    else if (tx.status === 'error') subtitle = `⚠️ ${tx.lastError ?? 'Ошибка'}`;
-    else {
-      const ranked = [...(perTx.get(tx.id) ?? new Map()).entries()].sort((a, b) => b[1] - a[1]);
-      const top = ranked[0]?.[0];
-      const topCat = top != null ? cats.byId.get(top) : undefined;
-      if (topCat) icon = topCat.icon;
-      subtitle = ranked.length
-        ? ranked
-            .slice(0, 3)
-            .map(([id]) => (id != null ? (cats.byId.get(id)?.name ?? '?') : 'Без категории'))
-            .join(', ') + (ranked.length > 3 ? ` +${ranked.length - 3}` : '')
-        : '';
+    if (tx.source === 'qr') {
+      title = tx.storeName ?? '…';
+      subtitle = tx.status === 'ok' ? categoriesLine : waiting;
+    } else {
+      // manual: the category is what it is, the note is the detail
+      title = top !== undefined ? cats.fullName(top) : (tx.note ?? '');
+      subtitle = tx.note ?? '';
+    }
+
+    if (tx.status === 'ok') {
       if (tx.kind === 'income') income += tx.total;
       else {
         expense += tx.total;
         section.dayExpense += tx.total;
       }
     }
-    section.data.push({ ...tx, icon, subtitle });
+    section.data.push({ ...tx, icon: cats.icon(top), title, subtitle });
   }
 
   return { sections: [...byDay.values()], expense, income };
 }
 
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  summary: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
-    paddingVertical: 12,
-    backgroundColor: colors.card,
-    borderRadius: 14,
-  },
-  summaryLabel: { color: colors.muted, fontSize: 13 },
-  summaryValue: { fontSize: 16, fontWeight: '700', marginTop: 2, paddingHorizontal: 4 },
-  empty: { color: colors.muted, textAlign: 'center', marginTop: 60, paddingHorizontal: 40, fontSize: 15 },
-  dayHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 6,
-  },
-  dayTitle: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  dayTotal: { color: colors.muted, fontSize: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 12 },
-  rowIcon: { fontSize: 26, width: 36, textAlign: 'center' },
-  rowTitle: { color: colors.text, fontSize: 16, fontWeight: '500' },
-  rowSub: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  rowAmount: { fontSize: 16, fontWeight: '600' },
-  fabs: { position: 'absolute', right: 20, alignItems: 'center', gap: 12 },
-  fab: {
-    backgroundColor: colors.accent,
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
-  fabText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  fabSmall: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.cardPressed },
-  fabSmallText: { color: colors.text, fontSize: 24 },
-});
+const useStyles = makeStyles((c) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.bg },
+    summary: { marginHorizontal: 16, marginTop: 8, padding: 16, backgroundColor: c.surface, borderRadius: 20 },
+    summaryLabel: { color: c.muted, fontSize: 14 },
+    summaryValue: { color: c.text, fontSize: 32, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
+    summaryRow: { flexDirection: 'row', gap: 20, marginTop: 8 },
+    summaryMinor: { color: c.muted, fontSize: 14 },
+    empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
+    emptyTitle: { color: c.text, fontSize: 17, fontWeight: '600' },
+    emptyHint: { color: c.muted, textAlign: 'center', fontSize: 14 },
+    dayHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 20,
+      paddingBottom: 6,
+    },
+    dayTitle: { color: c.muted, fontSize: 13, fontWeight: '600' },
+    dayTotal: { color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
+    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
+    pendingTile: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: c.surfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    rowTitle: { color: c.text, fontSize: 16, fontWeight: '500' },
+    rowSub: { color: c.muted, fontSize: 13, marginTop: 2 },
+    rowAmount: { color: c.text, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    fabs: { position: 'absolute', right: 20, bottom: 24, alignItems: 'center', gap: 14 },
+    fab: {
+      backgroundColor: c.accent,
+      width: 64,
+      height: 64,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      elevation: 6,
+    },
+    fabSmall: {
+      backgroundColor: c.surfaceAlt,
+      width: 48,
+      height: 48,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      elevation: 3,
+    },
+  }),
+);

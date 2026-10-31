@@ -16,11 +16,16 @@ import {
 export type Kind = 'expense' | 'income';
 export type TxSource = 'manual' | 'qr';
 export type TxStatus = 'ok' | 'pending' | 'error';
+/** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
+export type CategorySource = 'user' | 'rule' | 'store' | 'dict';
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   parentId: integer('parent_id').references((): AnySQLiteColumn => categories.id),
   kind: text('kind').$type<Kind>().notNull(),
+  // built-in categories have a key: their name is translated and the keyword dictionary targets it;
+  // a renamed or user-created category has key = null and shows `name` as is
+  key: text('key').unique(),
   name: text('name').notNull(),
   icon: text('icon').notNull().default(''),
   sortOrder: integer('sort_order').notNull().default(0),
@@ -75,6 +80,7 @@ export const items = sqliteTable(
     price: integer('price').notNull(),
     sum: integer('sum').notNull(),
     categoryId: integer('category_id').references(() => categories.id),
+    categorySource: text('category_source').$type<CategorySource>(),
   },
   (t) => [
     index('items_transaction_idx').on(t.transactionId),

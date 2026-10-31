@@ -1,9 +1,11 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { CategoryPicker } from '@/components/CategoryPicker';
-import { Button, Card } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import {
   deleteTransaction,
   getItems,
@@ -17,30 +19,31 @@ import type { Item } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { formatDateTime } from '@/lib/dates';
+import { errorText } from '@/lib/errors';
 import { formatMoney } from '@/lib/money';
-import { colors } from '@/lib/theme';
+import { cleanAddress } from '@/lib/ofd';
+import { makeStyles, usePalette } from '@/lib/theme';
 
-const NOTICES: Record<string, string> = {
-  duplicate: 'Этот чек уже был добавлен раньше',
-  pending: 'ОФД пока не отдаёт этот чек. Сумма сохранена, позиции подтянутся позже',
-};
-
-type PickerTarget = { type: 'item'; item: Item } | { type: 'all' };
+type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };
 
 export default function TransactionScreen() {
   const { id: idParam, notice } = useLocalSearchParams<{ id: string; notice?: string }>();
   const id = Number(idParam);
+  const { t } = useTranslation();
   const cats = useCategories();
+  const c = usePalette();
+  const s = useStyles();
   const tx = useDbQuery(() => getTransaction(id), ['transactions'], id);
   const items = useDbQuery(() => getItems(id), ['items'], id);
-  const [picker, setPicker] = useState<PickerTarget>();
+  const [picking, setPicking] = useState<Picking>();
   const [renaming, setRenaming] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
   if (!tx) return null;
 
   const isReceipt = tx.source === 'qr';
-  const uncategorized = items?.filter((i) => i.categoryId == null).length ?? 0;
+  const uncategorized = items.filter((i) => i.categoryId == null);
+  const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
 
   const retry = async () => {
     setRetrying(true);
@@ -49,10 +52,10 @@ export default function TransactionScreen() {
   };
 
   const remove = () =>
-    Alert.alert('Удалить операцию?', undefined, [
-      { text: 'Отмена', style: 'cancel' },
+    Alert.alert(t('tx.deleteConfirm'), undefined, [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Удалить',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           router.back();
@@ -61,85 +64,109 @@ export default function TransactionScreen() {
       },
     ]);
 
+  const onPick = (categoryId: number) => {
+    if (picking?.mode === 'all') {
+      setTransactionCategory(id, categoryId);
+      return setPicking(undefined);
+    }
+    if (!pickedItem || picking?.mode !== 'item') return;
+    setItemCategory(pickedItem.id, categoryId);
+    // sort-out mode walks through the remaining uncategorized items one by one;
+    // re-read them: learning from this pick may have filled the same product elsewhere in the receipt
+    const next = picking.sortOut ? getItems(id).find((i) => i.categoryId == null) : undefined;
+    setPicking(next ? { mode: 'item', itemId: next.id, sortOut: true } : undefined);
+  };
+
+  const noticeText = notice === 'duplicate' ? t('tx.duplicate') : notice === 'pending' ? t('tx.pendingNotice') : null;
+
   return (
     <>
-      <Stack.Screen options={{ title: isReceipt ? 'Чек' : tx.kind === 'income' ? 'Доход' : 'Расход' }} />
+      <Stack.Screen
+        options={{
+          title: isReceipt ? t('tx.receipt') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
+          headerRight: () => <IconButton icon="trash" color={c.muted} onPress={remove} label={t('common.delete')} />,
+        }}
+      />
       <ScrollView contentContainerStyle={s.content}>
-        {notice && NOTICES[notice] && <Text style={s.notice}>{NOTICES[notice]}</Text>}
+        {noticeText && <Text style={s.notice}>{noticeText}</Text>}
 
         <Card>
-          <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)}>
-            <Text style={s.store}>
-              {tx.storeName ?? tx.note ?? 'Без названия'}
-              {tx.storeBin ? '  ✎' : ''}
+          <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
+            <Text style={s.store} numberOfLines={2}>
+              {tx.storeName ?? (isReceipt ? '…' : cats.fullName(items[0]?.categoryId))}
             </Text>
+            {tx.storeBin && <Icon name="edit" size={18} color={c.faint} />}
           </Pressable>
-          {tx.storeAddress && <Text style={s.muted}>{tx.storeAddress}</Text>}
+          {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
-          <Text style={[s.total, { color: tx.kind === 'income' ? colors.income : colors.text }]}>
-            {formatMoney(tx.total)}
-          </Text>
+          {!!tx.note && <Text style={[s.muted, { color: c.text }]}>{tx.note}</Text>}
+          <Text style={[s.total, tx.kind === 'income' && { color: c.income }]}>{formatMoney(tx.total)}</Text>
         </Card>
 
         {tx.status !== 'ok' && (
-          <Card style={{ borderColor: colors.warning, borderWidth: 1 }}>
-            <Text style={{ color: colors.warning, fontSize: 15 }}>
-              {tx.status === 'pending' ? '⏳ Позиции ещё не загружены' : '⚠️ Чек не удалось загрузить'}
-            </Text>
-            {tx.lastError && <Text style={[s.muted, { marginTop: 6 }]}>{tx.lastError}</Text>}
-            <Text style={[s.muted, { marginTop: 6 }]}>Попыток: {tx.attempts}</Text>
-            <Button title={retrying ? 'Проверяю…' : 'Проверить снова'} disabled={retrying} onPress={retry} style={{ marginTop: 12 }} />
+          <Card style={{ gap: 6 }}>
+            <View style={s.statusRow}>
+              <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={20} color={c.warning} />
+              <Text style={s.statusTitle}>{tx.status === 'pending' ? t('tx.pendingTitle') : t('tx.errorTitle')}</Text>
+            </View>
+            {tx.lastError && <Text style={s.muted}>{errorText(t, tx.lastError)}</Text>}
+            <Text style={s.muted}>{t('tx.attempts', { count: tx.attempts })}</Text>
+            <Button
+              title={retrying ? t('tx.retrying') : t('tx.retry')}
+              icon="refresh"
+              onPress={retry}
+              disabled={retrying}
+              style={{ marginTop: 6 }}
+            />
           </Card>
         )}
-        {tx.status === 'ok' && tx.lastError && <Text style={s.warn}>⚠️ {tx.lastError}</Text>}
+        {tx.status === 'ok' && tx.lastError && <Text style={s.warn}>{errorText(t, tx.lastError)}</Text>}
 
-        {isReceipt && !!items?.length && (
-          <View style={s.itemsHeader}>
-            <Text style={s.section}>
-              Позиции · {items.length}
-              {uncategorized ? ` · без категории ${uncategorized}` : ''}
-            </Text>
-            <Pressable onPress={() => setPicker({ type: 'all' })} hitSlop={8}>
-              <Text style={s.link}>Всё в одну категорию</Text>
-            </Pressable>
-          </View>
+        {isReceipt && items.length > 0 && (
+          <>
+            <View style={s.itemsHeader}>
+              <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>
+              <Pressable onPress={() => setPicking({ mode: 'all' })} hitSlop={8}>
+                <Text style={s.link}>{t('tx.allOne')}</Text>
+              </Pressable>
+            </View>
+            {uncategorized.length > 0 && (
+              <Pressable
+                onPress={() => setPicking({ mode: 'item', itemId: uncategorized[0].id, sortOut: true })}
+                style={({ pressed }) => [s.sortOut, pressed && { opacity: 0.8 }]}>
+                <Text style={s.sortOutText}>{t('tx.uncategorized', { count: uncategorized.length })}</Text>
+                <Text style={s.sortOutAction}>{t('tx.sortOut')}</Text>
+              </Pressable>
+            )}
+          </>
         )}
 
-        {items?.map((it) => (
-          <Pressable
-            key={it.id}
-            onPress={() => (isReceipt ? setPicker({ type: 'item', item: it }) : router.push({ pathname: '/add', params: { id } }))}
-            style={({ pressed }) => [s.item, pressed && { backgroundColor: colors.cardPressed }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.itemName}>{it.name}</Text>
-              {isReceipt && (
-                <Text style={s.muted}>
-                  {it.quantity !== 1 ? `${it.quantity} ${it.unit ?? ''} × ${formatMoney(it.price)}` : it.brand ?? ''}
-                </Text>
-              )}
-              <Text style={[s.category, it.categoryId == null && { color: colors.warning }]}>
-                {cats.label(it.categoryId)}
-              </Text>
-            </View>
-            <Text style={s.itemSum}>{formatMoney(it.sum)}</Text>
-          </Pressable>
-        ))}
-
-        <View style={{ gap: 10, marginTop: 12 }}>
-          {!isReceipt && <Button title="Редактировать" variant="secondary" onPress={() => router.push({ pathname: '/add', params: { id } })} />}
-          <Button title="Удалить" variant="danger" onPress={remove} />
+        <View style={s.items}>
+          {items.map((it, i) => (
+            <ItemRow
+              key={it.id}
+              item={it}
+              first={i === 0}
+              isReceipt={isReceipt}
+              onPress={() =>
+                isReceipt
+                  ? setPicking({ mode: 'item', itemId: it.id, sortOut: false })
+                  : router.push({ pathname: '/add', params: { id } })
+              }
+            />
+          ))}
         </View>
       </ScrollView>
 
       <CategoryPicker
-        visible={!!picker}
+        visible={!!picking}
         kind={tx.kind}
-        title={picker?.type === 'item' ? picker.item.name : 'Категория для всего чека'}
-        selectedId={picker?.type === 'item' ? picker.item.categoryId : null}
-        onClose={() => setPicker(undefined)}
-        onPick={(categoryId) =>
-          picker?.type === 'item' ? setItemCategory(picker.item.id, categoryId) : setTransactionCategory(id, categoryId)
-        }
+        title={pickedItem ? pickedItem.name : t('tx.allOneTitle')}
+        subtitle={pickedItem ? [pickedItem.brand, formatMoney(pickedItem.sum)].filter(Boolean).join(' · ') : undefined}
+        selectedId={pickedItem?.categoryId}
+        onClose={() => setPicking(undefined)}
+        onPick={onPick}
+        key={pickedItem?.id ?? 'all'}
       />
 
       {renaming && tx.storeBin && (
@@ -153,20 +180,63 @@ export default function TransactionScreen() {
   );
 }
 
+function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boolean; isReceipt: boolean; onPress: () => void }) {
+  const { t } = useTranslation();
+  const cats = useCategories();
+  const c = usePalette();
+  const s = useStyles();
+  const auto = item.categorySource === 'dict' || item.categorySource === 'store';
+  const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.item, !first && s.itemBorder, pressed && { backgroundColor: c.pressed }]}>
+      <EmojiTile emoji={cats.icon(item.categoryId)} size={36} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.itemName} numberOfLines={2}>
+          {item.name}
+        </Text>
+        <View style={s.metaRow}>
+          <Text style={[s.meta, item.categoryId == null && { color: c.warning }]} numberOfLines={1}>
+            {cats.fullName(item.categoryId)}
+            {qty ? ` · ${qty}` : ''}
+          </Text>
+          {auto && (
+            <View style={s.autoTag}>
+              <Icon name="auto" size={12} color={c.muted} />
+              <Text style={s.autoText}>{t('tx.auto')}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+      <Text style={s.itemSum}>{formatMoney(item.sum)}</Text>
+    </Pressable>
+  );
+}
+
 // Alert.prompt is iOS-only, so a tiny modal instead
 function RenameDialog({ initial, onSave, onClose }: { initial: string; onSave: (v: string) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const s = useStyles();
   const [value, setValue] = useState(initial);
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
+    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <View style={s.dialogBackdrop}>
-        <Card style={{ width: '85%', gap: 12 }}>
-          <Text style={s.store}>Название магазина</Text>
-          <Text style={s.muted}>Применится ко всем чекам этого магазина</Text>
-          <TextInput value={value} onChangeText={setValue} autoFocus style={s.input} selectTextOnFocus />
+        <Card style={{ width: '86%', gap: 12 }}>
+          <Text style={s.store}>{t('tx.renameTitle')}</Text>
+          <Text style={s.muted}>{t('tx.renameHint')}</Text>
+          <TextInput
+            value={value}
+            onChangeText={setValue}
+            autoFocus
+            selectTextOnFocus
+            style={s.input}
+            placeholderTextColor={c.faint}
+          />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Отмена" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
+            <Button title={t('common.cancel')} onPress={onClose} style={{ flex: 1 }} />
             <Button
-              title="Сохранить"
+              title={t('common.save')}
+              variant="primary"
               onPress={() => {
                 onSave(value);
                 onClose();
@@ -180,33 +250,50 @@ function RenameDialog({ initial, onSave, onClose }: { initial: string; onSave: (
   );
 }
 
-const s = StyleSheet.create({
-  content: { padding: 16, gap: 12, paddingBottom: 48 },
-  notice: { color: colors.warning, fontSize: 14, textAlign: 'center' },
-  store: { color: colors.text, fontSize: 19, fontWeight: '700' },
-  muted: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  total: { fontSize: 32, fontWeight: '800', marginTop: 10 },
-  warn: { color: colors.warning, fontSize: 13 },
-  itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  section: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  link: { color: colors.accent, fontSize: 14 },
-  item: {
-    flexDirection: 'row',
-    gap: 12,
-    padding: 12,
-    backgroundColor: colors.card,
-    borderRadius: 12,
-  },
-  itemName: { color: colors.text, fontSize: 15 },
-  category: { color: colors.text, fontSize: 13, marginTop: 6, opacity: 0.85 },
-  itemSum: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' },
-  input: {
-    backgroundColor: colors.bg,
-    color: colors.text,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-});
+const useStyles = makeStyles((c) =>
+  StyleSheet.create({
+    content: { padding: 16, gap: 12, paddingBottom: 48 },
+    notice: { color: c.warning, fontSize: 14, textAlign: 'center' },
+    storeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    store: { color: c.text, fontSize: 20, fontWeight: '700', flexShrink: 1 },
+    muted: { color: c.muted, fontSize: 13, marginTop: 4 },
+    total: { color: c.text, fontSize: 34, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    statusTitle: { color: c.warning, fontSize: 15, fontWeight: '600' },
+    warn: { color: c.warning, fontSize: 13 },
+    itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+    section: { color: c.muted, fontSize: 14, fontWeight: '600' },
+    link: { color: c.accent, fontSize: 14, fontWeight: '500' },
+    sortOut: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderWidth: 1,
+      borderColor: c.warning,
+    },
+    sortOutText: { color: c.text, fontSize: 14 },
+    sortOutAction: { color: c.warning, fontSize: 14, fontWeight: '700' },
+    items: { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
+    item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
+    itemBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+    itemName: { color: c.text, fontSize: 15 },
+    metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    meta: { color: c.muted, fontSize: 12, flexShrink: 1 },
+    autoTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: c.surfaceAlt, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+    autoText: { color: c.muted, fontSize: 10, fontWeight: '600' },
+    itemSum: { color: c.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    dialogBackdrop: { flex: 1, backgroundColor: c.overlay, justifyContent: 'center', alignItems: 'center' },
+    input: {
+      backgroundColor: c.bg,
+      color: c.text,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 16,
+    },
+  }),
+);

@@ -15,6 +15,20 @@
       "when": 1793447915434,
       "tag": "0001_seed_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793452930652,
+      "tag": "0002_category_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1793452933636,
+      "tag": "0003_category_keys_data",
+      "breakpoints": true
     }
   ]
 }

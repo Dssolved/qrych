@@ -6,14 +6,32 @@
 
 import { toTiyn } from './money';
 
+export type OfdErrorCode =
+  | 'notReceipt'
+  | 'unsupportedHost'
+  | 'missingData'
+  | 'network'
+  | 'http'
+  | 'notJson'
+  | 'badFormat'
+  | 'unsupportedOperation';
+
 export class OfdError extends Error {
-  /** retryable: the receipt may appear later (OFD lag, network), so keep it as pending */
+  /**
+   * retryable: the receipt may appear later (OFD lag, network), so keep it as pending.
+   * Stored in the DB as `code|detail` and translated in the UI.
+   */
   constructor(
-    message: string,
+    readonly code: OfdErrorCode,
     readonly retryable: boolean,
+    readonly detail = '',
   ) {
-    super(message);
+    super(detail ? `${code}: ${detail}` : code);
     this.name = 'OfdError';
+  }
+
+  get stored() {
+    return this.detail ? `${this.code}|${this.detail}` : this.code;
   }
 }
 
@@ -47,10 +65,10 @@ export const isSupportedHost = (host: string) => host in PROVIDERS;
 export function parseQrUrl(raw: string): QrReceipt {
   const url = raw.trim();
   const m = /^https?:\/\/([^/?#:]+)(?::\d+)?[^?#]*\?([^#]*)/i.exec(url);
-  if (!m) throw new OfdError('Это не похоже на QR-код чека', false);
+  if (!m) throw new OfdError('notReceipt', false);
   const host = m[1].toLowerCase();
   if (!isSupportedHost(host)) {
-    throw new OfdError(`ОФД ${host} пока не поддерживается`, false);
+    throw new OfdError('unsupportedHost', false, host);
   }
 
   const q: Record<string, string> = {};
@@ -60,7 +78,7 @@ export function parseQrUrl(raw: string): QrReceipt {
   }
   const { f, i, s, t } = q;
   const dt = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/.exec(t ?? '');
-  if (!f || !i || !s || !dt) throw new OfdError('В QR-коде не хватает данных чека', false);
+  if (!f || !i || !s || !dt) throw new OfdError('missingData', false);
 
   return {
     url,
@@ -84,17 +102,17 @@ export async function fetchReceiptJson(q: QrReceipt, timeoutMs = 15000): Promise
       signal: ctrl.signal,
     });
   } catch (e) {
-    throw new OfdError(`Нет связи с ОФД: ${e instanceof Error ? e.message : String(e)}`, true);
+    throw new OfdError('network', true, e instanceof Error ? e.message : String(e));
   } finally {
     clearTimeout(timer);
   }
   const body = await res.text();
   // OFD answers 500 {"code":"INTERNAL_ERROR"} both for "not uploaded yet" and for real failures
-  if (!res.ok) throw new OfdError(`ОФД ответил ${res.status}: ${body.slice(0, 120)}`, true);
+  if (!res.ok) throw new OfdError('http', true, String(res.status));
   try {
     return JSON.parse(body);
   } catch {
-    throw new OfdError('ОФД вернул не JSON', true);
+    throw new OfdError('notJson', true);
   }
 }
 
@@ -139,6 +157,16 @@ const LEGAL_FORMS: [RegExp, string][] = [
   [/АКЦИОНЕРНОЕ ОБЩЕСТВО/i, 'АО'],
 ];
 
+/** OFD addresses repeat parts: "г. Алматы, р-н Алмалинский,  г. Алматы, ул. Ауэзова д. 65" */
+export function cleanAddress(address: string): string {
+  const seen = new Set<string>();
+  return address
+    .split(',')
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter((p) => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()))
+    .join(', ');
+}
+
 export function shortOrgName(title: string): string {
   let s = title.trim();
   for (const [re, short] of LEGAL_FORMS) s = s.replace(re, short);
@@ -175,9 +203,9 @@ const OPERATION_SELL = 2;
 export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscalId'>): ParsedReceipt {
   const d = json as OofdResponse;
   const t = d?.ticket;
-  if (!t || !Array.isArray(t.items)) throw new OfdError('Неожиданный формат ответа ОФД', false);
+  if (!t || !Array.isArray(t.items)) throw new OfdError('badFormat', false);
   if (t.operationType !== undefined && t.operationType !== OPERATION_SELL) {
-    throw new OfdError(`Тип операции ${t.operationType} (возврат?) пока не поддерживается`, false);
+    throw new OfdError('unsupportedOperation', false, String(t.operationType));
   }
 
   const items: ParsedItem[] = t.items
@@ -204,7 +232,7 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     occurredAt: (t.transactionDate ?? '').slice(0, 19),
     storeName: shortOrgName(d.orgTitle ?? 'Магазин'),
     storeBin: d.orgId || null,
-    storeAddress: d.retailPlaceAddress?.replace(/\s+/g, ' ').trim() || null,
+    storeAddress: d.retailPlaceAddress ? cleanAddress(d.retailPlaceAddress) || null : null,
     total,
     items,
     mismatch: items.reduce((a, i) => a + i.sum, 0) !== total,
