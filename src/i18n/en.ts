@@ -61,6 +61,8 @@ export const en: Resources = {
     notePlaceholder: 'Note',
     needAmount: 'Enter an amount',
     needCategory: 'Pick a category',
+    frequent: 'Frequent',
+    allCategories: 'All categories',
   },
   picker: { title: 'Category', whole: 'Whole section' },
   category: { none: 'Uncategorized' },

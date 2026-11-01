@@ -19,6 +19,12 @@ describe('pressKey', () => {
     expect(type('1,2,3')).toBe('1,23');
   });
 
+  it('double zero', () => {
+    expect(pressKey('5', '00')).toBe('500');
+    expect(pressKey('', '00')).toBe('0'); // no leading zeros
+    expect(pressKey('1,5', '00')).toBe('1,50'); // two decimals max
+  });
+
   it('backspace', () => {
     expect(pressKey('12+', '⌫')).toBe('12');
   });

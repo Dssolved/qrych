@@ -59,6 +59,8 @@ export const ru = {
     notePlaceholder: 'Комментарий',
     needAmount: 'Введи сумму',
     needCategory: 'Выбери категорию',
+    frequent: 'Частые',
+    allCategories: 'Все категории',
   },
   picker: { title: 'Категория', whole: 'Весь раздел' },
   category: { none: 'Без категории' },

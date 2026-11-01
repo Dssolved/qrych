@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { type PressableProps, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
@@ -46,7 +46,7 @@ type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   title: string;
   variant?: 'primary' | 'secondary' | 'danger';
   icon?: IconName;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 };
 
 export function Button({ title, variant = 'secondary', icon, style, disabled, ...rest }: ButtonProps) {

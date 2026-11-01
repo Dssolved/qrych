@@ -1,21 +1,31 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
+import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeIn, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
-import { Button, IconButton, Segmented } from '@/components/ui';
-import { getItems, getTransaction, saveManual } from '@/db/repo';
+import { Button, EmojiTile, IconButton, Segmented } from '@/components/ui';
+import { frequentCategories, getItems, getTransaction, noteHistory, saveManual, taggedNotes } from '@/db/repo';
 import type { Kind } from '@/db/schema';
+import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { formatDay, fromLocalIso, isSameDay, toLocalIso } from '@/lib/dates';
 import { formatMoney, toTiyn } from '@/lib/money';
+import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
+
+/**
+ * Manual entry in three steps on one screen; the bottom half (under the thumb) changes with the step:
+ * amount (keypad) → category (grid) → details (comment, date). The top shows what's filled in so far,
+ * a tap on it goes back to that step. Save is always at the bottom, enabled once amount and category are set.
+ */
+type Step = 'amount' | 'category' | 'details';
 
 function loadInitial(id?: number) {
   const tx = id ? getTransaction(id) : undefined;
@@ -29,18 +39,6 @@ function loadInitial(id?: number) {
   };
 }
 
-const ease = LinearTransition.duration(220);
-
-type Tile = {
-  type: 'root' | 'back' | 'whole' | 'child';
-  id: number;
-  icon: string;
-  label: string;
-  active: boolean;
-  /** has subcategories */
-  more: boolean;
-};
-
 export default function AddScreen() {
   const { id: idParam } = useLocalSearchParams<{ id?: string }>();
   const id = idParam ? Number(idParam) : undefined;
@@ -50,97 +48,69 @@ export default function AddScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const noteRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [init] = useState(() => loadInitial(id));
+  // editing opens on the filled-in summary; a new entry starts with the amount
+  const firstStep: Step = id ? 'details' : 'amount';
+  const [step, setStep] = useState<Step>(firstStep);
   const [kind, setKind] = useState<Kind>(init.kind);
   const [expr, setExpr] = useState(init.expr);
   const [categoryId, setCategoryId] = useState<number | null>(init.categoryId);
   const [note, setNote] = useState(init.note);
   const [occurredAt, setOccurredAt] = useState(init.occurredAt);
   const [openRoot, setOpenRoot] = useState<number | null>(null);
+  // the comment gets the keyboard right after a category is picked, not when editing opens
+  const [focusNote, setFocusNote] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   const value = evaluate(expr);
   const tiyn = value != null ? toTiyn(value) : 0;
   const category = categoryId != null ? cats.byId.get(categoryId) : undefined;
-  const selectedRoot = categoryId != null ? cats.rootOf(categoryId)?.id : undefined;
-  const amountColor = !expr ? c.faint : kind === 'income' ? c.income : c.expense;
+  const ready = tiyn > 0 && !!category && category.kind === kind;
+  const moneyColor = kind === 'income' ? c.income : c.expense;
 
-  const [today] = useState(() => new Date());
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const date = fromLocalIso(occurredAt);
-  const setDay = (d: Date) => {
-    const next = new Date(date);
-    next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-    setOccurredAt(toLocalIso(next));
+  const go = (next: Step) => {
+    setProblem(undefined);
+    setOpenRoot(null);
+    setFocusNote(false);
+    setStep(next);
   };
-  const shiftDay = (delta: number) => setDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + delta));
 
-  // leaving the note field: drop the caret so it doesn't look like typing goes there
-  const leaveNote = () => {
-    noteRef.current?.blur();
-    Keyboard.dismiss();
+  // system back walks the steps back before closing the screen
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step === 'category' && openRoot != null) {
+        setOpenRoot(null);
+        return true;
+      }
+      if (step === firstStep) return false;
+      go(firstStep === 'details' ? 'details' : step === 'details' ? 'category' : 'amount');
+      return true;
+    });
+    return () => sub.remove();
+  }, [step, openRoot, firstStep]);
+
+  const enterAmount = () => {
+    if (tiyn <= 0) return setProblem(t('add.needAmount'));
+    go(category && category.kind === kind ? 'details' : 'category');
   };
 
   const pick = (cid: number) => {
-    leaveNote();
-    setProblem(undefined);
     setCategoryId(cid);
-    setOpenRoot(null);
-  };
-
-  const onTile = (tile: Tile) => {
-    if (tile.type === 'back') return setOpenRoot(null);
-    if (tile.type === 'root' && cats.children(tile.id).length) {
-      leaveNote();
-      return setOpenRoot(tile.id);
-    }
-    pick(tile.id);
+    go('details');
+    setFocusNote(true);
   };
 
   const save = () => {
     if (tiyn <= 0) return setProblem(t('add.needAmount'));
-    if (!category || category.kind !== kind) return setProblem(t('add.needCategory'));
-    saveManual({ kind, amount: tiyn, categoryId: category.id, note, occurredAt }, id);
+    if (!ready) return setProblem(t('add.needCategory'));
+    saveManual({ kind, amount: tiyn, categoryId: category!.id, note, occurredAt }, id);
     router.back();
   };
 
-  // the grid shows top-level categories, or one section drilled into: back, whole section, subcategories
-  const tiles: Tile[] =
-    openRoot == null
-      ? cats.roots(kind).map((root) => {
-          const active = selectedRoot === root.id;
-          const sub = active && categoryId !== root.id;
-          return {
-            type: 'root',
-            id: root.id,
-            icon: sub ? cats.icon(categoryId) : root.icon,
-            label: sub ? cats.name(categoryId) : cats.name(root.id),
-            active,
-            more: cats.children(root.id).length > 0,
-          };
-        })
-      : [
-          { type: 'back', id: openRoot, icon: '‹', label: cats.name(openRoot), active: false, more: false },
-          {
-            type: 'whole',
-            id: openRoot,
-            icon: cats.icon(openRoot),
-            label: t('picker.whole'),
-            active: categoryId === openRoot,
-            more: false,
-          },
-          ...cats.children(openRoot).map(
-            (ch): Tile => ({
-              type: 'child',
-              id: ch.id,
-              icon: ch.icon,
-              label: cats.name(ch.id),
-              active: categoryId === ch.id,
-              more: false,
-            }),
-          ),
-        ];
+  // the bottom panel rides above the system keyboard (comment step)
+  const keyboard = useAnimatedKeyboard();
+  const bottomPad = insets.bottom + 8;
+  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.get(), bottomPad) }));
 
   return (
     <View style={{ flex: 1 }}>
@@ -150,17 +120,23 @@ export default function AddScreen() {
           value={kind}
           onChange={(k) => {
             setKind(k);
+            if (category && category.kind !== k) {
+              setCategoryId(null);
+              if (step === 'details') go('category');
+            }
             setOpenRoot(null);
-            if (category && category.kind !== k) setCategoryId(null);
           }}
           options={[
             { value: 'expense', label: t('tx.expense'), color: c.expense },
             { value: 'income', label: t('tx.income'), color: c.income },
           ]}
         />
+      </View>
+
+      {step === 'amount' ? (
         <View style={s.amountBox}>
           <View style={s.amountRow}>
-            <Text style={[s.amount, { color: amountColor }]} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[s.amount, { color: expr ? moneyColor : c.faint }]} numberOfLines={1} adjustsFontSizeToFit>
               {formatExpression(expr)}
             </Text>
             <Text style={s.currency}>₸</Text>
@@ -171,73 +147,255 @@ export default function AddScreen() {
             </Animated.Text>
           )}
         </View>
-      </View>
-
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={s.middle} keyboardShouldPersistTaps="handled">
-        <View style={s.dateRow}>
-          <DateChip label={t('add.today')} active={isSameDay(date, today)} onPress={() => setDay(today)} />
-          <DateChip label={t('add.yesterday')} active={isSameDay(date, yesterday)} onPress={() => setDay(yesterday)} />
-          <View style={s.dateShift}>
-            <IconButton icon="chevronLeft" size={20} color={c.muted} onPress={() => shiftDay(-1)} />
-            <Text style={s.dateText}>{formatDay(occurredAt)}</Text>
-            <IconButton icon="chevronRight" size={20} color={c.muted} onPress={() => shiftDay(1)} />
-          </View>
+      ) : (
+        <View style={s.summary}>
+          <Tap highlight onPress={() => go('amount')} style={s.summaryRow}>
+            <Text style={[s.summaryAmount, { color: moneyColor }]}>{formatMoney(tiyn)}</Text>
+            <Icon name="edit" size={18} color={c.faint} />
+          </Tap>
+          {category && category.kind === kind && (
+            <Tap highlight onPress={() => go('category')} style={[s.summaryRow, s.summaryDivider]}>
+              <EmojiTile emoji={category.icon} colorKey={cats.colorKey(category.id)} size={32} />
+              <Text style={s.summaryCategory} numberOfLines={1}>
+                {cats.fullName(category.id)}
+              </Text>
+              <Icon name="edit" size={18} color={c.faint} />
+            </Tap>
+          )}
         </View>
+      )}
 
-        <TextInput
-          ref={noteRef}
-          value={note}
-          onChangeText={setNote}
-          placeholder={t('add.notePlaceholder')}
-          placeholderTextColor={c.faint}
-          returnKeyType="done"
-          style={s.note}
-        />
+      {step !== 'amount' && <View style={{ flex: 1 }} />}
 
-        {/* tiles fade in when drilling into a section, not all at once when the screen opens */}
-        <LayoutAnimationConfig skipEntering>
-        <Animated.View layout={ease} style={s.grid}>
-          {tiles.map((tile) => (
-            <Animated.View
-              key={`${tile.type}${tile.id}`}
-              entering={FadeIn.duration(180)}
-              exiting={FadeOut.duration(100)}
-              layout={ease}
-              style={s.tileWrap}>
-              <Tap
-                onPress={() => onTile(tile)}
-                highlight
-                style={[s.tile, tile.active && s.tileActive, tile.type === 'back' && s.tileBack]}>
-                <Text style={[s.tileIcon, tile.type === 'back' && { color: c.muted, fontSize: 30, lineHeight: 32 }]}>
-                  {tile.icon}
-                </Text>
-                <Text style={[s.tileText, tile.active && { color: c.text }]} numberOfLines={2}>
-                  {tile.label}
-                </Text>
-                {tile.more && <View style={s.moreDot} />}
-              </Tap>
-            </Animated.View>
-          ))}
-        </Animated.View>
-        </LayoutAnimationConfig>
-      </ScrollView>
-
-      <View style={[s.bottom, { paddingBottom: insets.bottom + 8 }]}>
-        <Keypad
-          value={expr}
-          onChange={(v) => {
-            leaveNote();
-            setProblem(undefined);
-            setExpr(v);
-          }}
-        />
+      <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, lift]}>
+        {step === 'amount' && (
+          <Keypad
+            value={expr}
+            onChange={(v) => {
+              setProblem(undefined);
+              setExpr(v);
+            }}
+            onEnter={enterAmount}
+          />
+        )}
+        {step === 'category' && (
+          <CategoryPanel kind={kind} categoryId={categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} />
+        )}
+        {step === 'details' && (
+          <DetailsPanel
+            note={note}
+            onNote={setNote}
+            categoryId={categoryId}
+            occurredAt={occurredAt}
+            onDate={setOccurredAt}
+            autoFocus={focusNote}
+            onSubmit={save}
+          />
+        )}
         {problem && (
           <Animated.Text entering={FadeIn} style={s.problem}>
             {problem}
           </Animated.Text>
         )}
-        <Button title={t('common.save')} variant="primary" onPress={save} style={{ marginTop: 8 }} />
+        <Button
+          title={t('common.save')}
+          variant="primary"
+          onPress={save}
+          style={[{ marginTop: 8 }, !ready && { opacity: 0.4 }]}
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+type Tile = { key: string; id: number; icon: string; label: string; active: boolean; more: boolean; onPress: () => void };
+
+/** Frequent picks on top, then sections; a section with subcategories opens in place, "back" sits at the bottom. */
+function CategoryPanel({
+  kind,
+  categoryId,
+  openRoot,
+  onOpen,
+  onPick,
+}: {
+  kind: Kind;
+  categoryId: number | null;
+  openRoot: number | null;
+  onOpen: (id: number | null) => void;
+  onPick: (id: number) => void;
+}) {
+  const { t } = useTranslation();
+  const cats = useCategories();
+  const s = useStyles();
+  const frequentIds = useDbQuery(() => frequentCategories(kind, 8), ['transactions', 'items'], kind);
+  const frequent = frequentIds.filter((cid) => cats.roots(kind).some((r) => r.id === cats.rootOf(cid)?.id && !cats.byId.get(cid)?.archived)).slice(0, 4);
+  const selectedRoot = categoryId != null ? cats.rootOf(categoryId)?.id : undefined;
+
+  const tiles: Tile[] =
+    openRoot == null
+      ? cats.roots(kind).map((root) => {
+          const more = cats.children(root.id).length > 0;
+          return {
+            key: `r${root.id}`,
+            id: root.id,
+            icon: root.icon,
+            label: cats.name(root.id),
+            active: selectedRoot === root.id,
+            more,
+            onPress: () => (more ? onOpen(root.id) : onPick(root.id)),
+          };
+        })
+      : [
+          {
+            key: `w${openRoot}`,
+            id: openRoot,
+            icon: cats.icon(openRoot),
+            label: t('picker.whole'),
+            active: categoryId === openRoot,
+            more: false,
+            onPress: () => onPick(openRoot),
+          },
+          ...cats.children(openRoot).map(
+            (ch): Tile => ({
+              key: `c${ch.id}`,
+              id: ch.id,
+              icon: ch.icon,
+              label: cats.name(ch.id),
+              active: categoryId === ch.id,
+              more: false,
+              onPress: () => onPick(ch.id),
+            }),
+          ),
+        ];
+
+  return (
+    <View style={{ flexShrink: 1 }}>
+      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 4 }}>
+        {openRoot == null && frequent.length > 0 && (
+          <>
+            <Text style={s.sectionLabel}>{t('add.frequent')}</Text>
+            <View style={s.grid}>
+              {frequent.map((cid) => (
+                <CategoryTile
+                  key={`f${cid}`}
+                  tile={{
+                    key: `f${cid}`,
+                    id: cid,
+                    icon: cats.icon(cid),
+                    label: cats.fullName(cid),
+                    active: categoryId === cid,
+                    more: false,
+                    onPress: () => onPick(cid),
+                  }}
+                />
+              ))}
+            </View>
+            <View style={s.gridDivider} />
+          </>
+        )}
+        {openRoot != null && <Text style={s.sectionLabel}>{`${cats.icon(openRoot)} ${cats.name(openRoot)}`}</Text>}
+        <Animated.View key={openRoot ?? 'roots'} entering={FadeIn.duration(160)} style={s.grid}>
+          {tiles.map((tile) => (
+            <CategoryTile key={tile.key} tile={tile} />
+          ))}
+        </Animated.View>
+      </ScrollView>
+      {openRoot != null && (
+        <Button title={`‹ ${t('add.allCategories')}`} onPress={() => onOpen(null)} style={{ marginTop: 6 }} />
+      )}
+    </View>
+  );
+}
+
+function CategoryTile({ tile }: { tile: Tile }) {
+  const s = useStyles();
+  const c = usePalette();
+  return (
+    <View style={s.tileWrap}>
+      <Tap onPress={tile.onPress} highlight style={[s.tile, tile.active && s.tileActive]}>
+        <Text style={s.tileIcon}>{tile.icon}</Text>
+        <Text style={[s.tileText, tile.active && { color: c.text }]} numberOfLines={2}>
+          {tile.label}
+        </Text>
+        {tile.more && <View style={s.moreDot} />}
+      </Tap>
+    </View>
+  );
+}
+
+/** Comment (optional) with suggestions from past comments and #tags, and the date. */
+function DetailsPanel({
+  note,
+  onNote,
+  categoryId,
+  occurredAt,
+  onDate,
+  autoFocus,
+  onSubmit,
+}: {
+  note: string;
+  onNote: (v: string) => void;
+  categoryId: number | null;
+  occurredAt: string;
+  onDate: (v: string) => void;
+  autoFocus: boolean;
+  onSubmit: () => void;
+}) {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const s = useStyles();
+  const history = useDbQuery(noteHistory, ['transactions', 'items']);
+  const tagged = useDbQuery(taggedNotes, ['transactions']);
+
+  const tagQuery = typedTag(note);
+  const chips =
+    tagQuery != null
+      ? suggestTags(tagged, tagQuery, 8).map((tag) => ({ label: `#${tag}`, apply: () => onNote(completeTag(note, tag)) }))
+      : suggestNotes(history, { query: note, categoryId, limit: 6 }).map((n) => ({ label: n, apply: () => onNote(n) }));
+
+  const [today] = useState(() => new Date());
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const date = fromLocalIso(occurredAt);
+  const setDay = (d: Date) => {
+    const next = new Date(date);
+    next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+    onDate(toLocalIso(next));
+  };
+  const shiftDay = (delta: number) => setDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + delta));
+
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={s.dateRow}>
+        <DateChip label={t('add.today')} active={isSameDay(date, today)} onPress={() => setDay(today)} />
+        <DateChip label={t('add.yesterday')} active={isSameDay(date, yesterday)} onPress={() => setDay(yesterday)} />
+        <View style={s.dateShift}>
+          <IconButton icon="chevronLeft" size={20} color={c.muted} onPress={() => shiftDay(-1)} />
+          <Text style={s.dateText}>{formatDay(occurredAt)}</Text>
+          <IconButton icon="chevronRight" size={20} color={c.muted} onPress={() => shiftDay(1)} />
+        </View>
       </View>
+      <TextInput
+        value={note}
+        onChangeText={onNote}
+        autoFocus={autoFocus}
+        placeholder={t('add.notePlaceholder')}
+        placeholderTextColor={c.faint}
+        returnKeyType="done"
+        submitBehavior="blurAndSubmit"
+        onSubmitEditing={onSubmit}
+        style={s.note}
+      />
+      {chips.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={s.chips}>
+          {chips.map((chip) => (
+            <Tap key={chip.label} onPress={chip.apply} scaleTo={0.95} style={s.suggestion}>
+              <Text style={s.suggestionText} numberOfLines={1}>
+                {chip.label}
+              </Text>
+            </Tap>
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -254,31 +412,39 @@ function DateChip({ label, active, onPress }: { label: string; active: boolean; 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     top: { paddingHorizontal: 16, paddingTop: 8 },
-    amountBox: { alignItems: 'center', paddingVertical: 10, minHeight: 92, justifyContent: 'center' },
+    amountBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
     amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
     amount: { ...t.amount, fontVariant: ['tabular-nums'], flexShrink: 1 },
     currency: { ...t.largeTitle, fontWeight: '500', color: c.muted },
     preview: { ...t.lead, color: c.muted, fontVariant: ['tabular-nums'], marginTop: 2 },
-    middle: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
-    tileWrap: { width: '25%', padding: 4 },
+    summary: { marginHorizontal: 16, marginTop: 12, backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
+    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+    summaryDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+    summaryAmount: { ...t.title, flex: 1, fontVariant: ['tabular-nums'] },
+    summaryCategory: { ...t.body, color: c.text, flex: 1 },
+    bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+    // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen
+    bottomShrink: { flexShrink: 1 },
+    sectionLabel: { ...t.footnote, color: c.muted, marginHorizontal: 4, marginBottom: 4, marginTop: 2 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    gridDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginVertical: 6, marginHorizontal: 4 },
+    tileWrap: { width: '25%', padding: 3 },
     tile: {
-      aspectRatio: 0.95,
-      borderRadius: 16,
+      height: 74,
+      borderRadius: 14,
       backgroundColor: c.surface,
       alignItems: 'center',
       justifyContent: 'center',
       padding: 4,
-      gap: 4,
+      gap: 3,
       borderWidth: 1.5,
       borderColor: 'transparent',
       overflow: 'hidden',
     },
     tileActive: { borderColor: c.accent, backgroundColor: c.surfaceAlt },
-    tileBack: { backgroundColor: c.surfaceAlt },
-    tileIcon: { fontSize: 24 },
+    tileIcon: { fontSize: 22 },
     tileText: { ...t.micro, color: c.muted, textAlign: 'center' },
-    moreDot: { position: 'absolute', top: 8, right: 8, width: 5, height: 5, borderRadius: 3, backgroundColor: c.faint },
+    moreDot: { position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: 3, backgroundColor: c.faint },
     dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surface },
     chipActive: { backgroundColor: c.text },
@@ -291,10 +457,12 @@ const useStyles = makeStyles((c, t) =>
       color: c.text,
       borderRadius: 14,
       paddingHorizontal: 14,
-      paddingVertical: 10,
-      ...t.callout,
+      paddingVertical: 12,
+      ...t.body,
     },
-    bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+    chips: { gap: 6 },
+    suggestion: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surfaceAlt, maxWidth: 240 },
+    suggestionText: { ...t.subhead, color: c.text },
     problem: { ...t.subhead, color: c.danger, textAlign: 'center', marginTop: 6 },
   }),
 );

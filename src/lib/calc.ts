@@ -3,7 +3,7 @@
 
 export const OPERATORS = ['+', '−', '×', '÷'] as const;
 export type Operator = (typeof OPERATORS)[number];
-export type CalcKey = Operator | ',' | '⌫' | `${number}`;
+export type CalcKey = Operator | ',' | '⌫' | '00' | `${number}`;
 
 const isOp = (ch: string | undefined): ch is Operator => !!ch && (OPERATORS as readonly string[]).includes(ch);
 const MAX_DIGITS = 9;
@@ -14,6 +14,7 @@ export function pressKey(expr: string, key: CalcKey): string {
   const current = expr.split(/[+−×÷]/).at(-1) ?? '';
 
   if (key === '⌫') return expr.slice(0, -1);
+  if (key === '00') return pressKey(pressKey(expr, '0'), '0'); // round amounts: 5 → 500 → 50 000
   if (isOp(key)) {
     if (!expr) return expr; // no leading operator: amounts are positive
     if (isOp(last)) return expr.slice(0, -1) + key; // pressing another operator replaces it

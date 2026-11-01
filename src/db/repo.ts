@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq, inArray, isNull, like, lt, max, ne, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lt, max, ne, or } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
+import type { NoteUse } from '@/lib/notes';
 import {
   fetchReceiptJson,
   OfdError,
@@ -307,6 +308,51 @@ export function saveManual(input: ManualInput, id?: number): number {
     return txId;
   });
 }
+
+// ---------- add screen suggestions ----------
+
+/** Categories picked most often for manual entries of a kind in the last 90 days, most used first. */
+export function frequentCategories(kind: Kind, limit: number): number[] {
+  const since = new Date();
+  since.setDate(since.getDate() - 90);
+  return db
+    .select({ categoryId: items.categoryId })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(
+      and(
+        eq(transactions.source, 'manual'),
+        eq(transactions.kind, kind),
+        isNotNull(items.categoryId),
+        gte(transactions.occurredAt, toLocalIso(since).slice(0, 10)),
+      ),
+    )
+    .groupBy(items.categoryId)
+    .orderBy(desc(count()), desc(max(transactions.occurredAt)))
+    .limit(limit)
+    .all()
+    .map((r) => r.categoryId!);
+}
+
+/** Comments of manual entries with their category, how often and when last used: for suggestions. */
+export const noteHistory = (): NoteUse[] =>
+  db
+    .select({ note: transactions.note, categoryId: items.categoryId, count: count(), last: max(transactions.occurredAt) })
+    .from(transactions)
+    .innerJoin(items, eq(items.transactionId, transactions.id))
+    .where(and(eq(transactions.source, 'manual'), isNotNull(transactions.note), ne(transactions.note, '')))
+    .groupBy(transactions.note, items.categoryId)
+    .all()
+    .map((r) => ({ note: r.note!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
+
+/** Every comment that has a #tag, receipts included: the tag list is built from them. */
+export const taggedNotes = () =>
+  db
+    .select({ note: transactions.note, last: transactions.occurredAt })
+    .from(transactions)
+    .where(like(transactions.note, '%#%'))
+    .all()
+    .map((r) => ({ note: r.note!, last: r.last }));
 
 // ---------- editing ----------
 
