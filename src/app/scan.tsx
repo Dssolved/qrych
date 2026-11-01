@@ -1,6 +1,5 @@
-import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,26 +40,16 @@ export default function ScanScreen() {
   const [message, setMessage] = useState<string>();
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
-  const camera = useRef<CameraView>(null);
-  // the loading pill says what's going on: fetching the receipt or looking at a photo
-  const [searching, setSearching] = useState(false);
 
   const cover = useSharedValue(1); // black cover over the camera until it delivers frames
   const frameIn = useSharedValue(0); // 0 -> 1: corners fly in
   const pulse = useSharedValue(1); // frame scale while loading / on success
   const shake = useSharedValue(0);
-  const line = useSharedValue(0); // scan line position 0..1
-  const lineOpacity = useSharedValue(0);
 
   useEffect(() => {
     if (phase === 'scanning') {
-      lineOpacity.set(withTiming(1, { duration: 250 }));
-      line.set(0);
-      line.set(withRepeat(withTiming(1, { duration: 1700, easing: Easing.inOut(Easing.sin) }), -1, true));
       pulse.set(withSpring(1));
     } else if (phase === 'loading') {
-      lineOpacity.set(withTiming(0, { duration: 150 }));
-      cancelAnimation(line);
       pulse.set(withRepeat(withTiming(0.96, { duration: 500, easing: Easing.inOut(Easing.quad) }), -1, true));
     } else if (phase === 'success') {
       cancelAnimation(pulse);
@@ -78,7 +67,7 @@ export default function ScanScreen() {
         ),
       );
     }
-  }, [phase, line, lineOpacity, pulse, shake]);
+  }, [phase, pulse, shake]);
 
   const onCameraReady = () => {
     cover.set(withTiming(0, { duration: 350 }));
@@ -98,60 +87,21 @@ export default function ScanScreen() {
       // let the success state register before the screen changes
       setTimeout(() => router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } }), 320);
     } catch (e) {
-      fail(thrownText(t, e));
-    }
-  };
-
-  const fail = (text: string) => {
-    setMessage(text);
-    setPhase('error');
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    // let the user move the camera away from a wrong code before trying again
-    setTimeout(() => {
-      locked.current = false;
-      setPhase('scanning');
-    }, 1500);
-  };
-
-  // A still photo is full resolution with a proper focus: small or faded codes the live preview misses
-  // are often readable on it. The same path reads a picture from the gallery.
-  const scanImage = async (getUri: () => Promise<string | undefined>) => {
-    if (locked.current) return;
-    locked.current = true;
-    try {
-      const uri = await getUri();
-      if (!uri) {
+      setMessage(thrownText(t, e));
+      setPhase('error');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      // let the user move the camera away from a wrong code before trying again
+      setTimeout(() => {
         locked.current = false;
-        return;
-      }
-      setSearching(true);
-      setPhase('loading');
-      const [found] = await scanFromURLAsync(uri, ['qr']);
-      setSearching(false);
-      if (!found) return fail(t('scan.notFound'));
-      locked.current = false;
-      await handle(found.data);
-    } catch (e) {
-      setSearching(false);
-      fail(thrownText(t, e));
+        setPhase('scanning');
+      }, 1500);
     }
   };
-
-  const takePhoto = () => scanImage(async () => (await camera.current?.takePictureAsync({ quality: 1 }))?.uri);
-  const pickPhoto = () =>
-    scanImage(async () => {
-      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
-      return res.canceled ? undefined : res.assets[0]?.uri;
-    });
 
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
   const frameStyle = useAnimatedStyle(() => ({
     opacity: frameIn.get(),
     transform: [{ translateX: shake.get() }, { scale: (1.25 - 0.25 * frameIn.get()) * pulse.get() }],
-  }));
-  const lineStyle = useAnimatedStyle(() => ({
-    opacity: lineOpacity.get(),
-    transform: [{ translateY: 12 + line.get() * (FRAME - 24) }],
   }));
 
   const cornerColor = phase === 'success' ? c.income : phase === 'error' ? c.warning : '#fff';
@@ -162,7 +112,6 @@ export default function ScanScreen() {
       {permission?.granted ? (
         <>
           <CameraView
-            ref={camera}
             style={StyleSheet.absoluteFill}
             facing="back"
             enableTorch={torch}
@@ -170,22 +119,9 @@ export default function ScanScreen() {
             onCameraReady={onCameraReady}
             onBarcodeScanned={phase === 'scanning' ? ({ data }) => handle(data) : undefined}
           />
-          {/* dim everything except the frame */}
-          <View style={s.mask} pointerEvents="none">
-            <View style={s.dim} />
-            <View style={{ flexDirection: 'row', height: FRAME }}>
-              <View style={s.dim} />
-              <View style={{ width: FRAME }} />
-              <View style={s.dim} />
-            </View>
-            <View style={s.dim} />
-          </View>
           <View style={s.center} pointerEvents="none">
+            {/* a guide, not a target: the whole camera image is scanned, small codes are read from afar */}
             <Animated.View style={[s.frame, frameStyle]}>
-              <Animated.View style={[s.line, lineStyle]}>
-                <View style={[s.lineGlow, { backgroundColor: c.accent }]} />
-                <View style={[s.lineCore, { backgroundColor: c.accent }]} />
-              </Animated.View>
               {(['tl', 'tr', 'bl', 'br'] as const).map((corner) => (
                 <View key={corner} style={[s.corner, s[corner], { borderColor: cornerColor }]} />
               ))}
@@ -218,33 +154,9 @@ export default function ScanScreen() {
           {phase === 'loading' && <ActivityIndicator color="#fff" />}
           {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
           <Text style={[s.text, { fontFamily: type.family }, phase === 'error' && { color: c.warning }]}>
-            {phase === 'loading'
-              ? searching
-                ? t('scan.searching')
-                : t('scan.loading')
-              : phase === 'error'
-                ? message
-                : scanning
-                  ? t('scan.hint')
-                  : ''}
+            {phase === 'loading' ? t('scan.loading') : phase === 'error' ? message : scanning ? t('scan.hint') : ''}
           </Text>
         </View>
-        {permission?.granted && (
-          <View style={s.actions}>
-            <RoundButton onPress={pickPhoto} label={t('scan.gallery')}>
-              <Icon name="gallery" size={24} color="#fff" />
-            </RoundButton>
-            <Pressable
-              onPress={takePhoto}
-              disabled={phase !== 'scanning'}
-              accessibilityLabel={t('scan.photo')}
-              style={({ pressed }) => [s.shutter, (pressed || phase !== 'scanning') && { opacity: 0.6 }]}>
-              <Icon name="camera" size={28} color="#111" />
-            </Pressable>
-            {/* keeps the shutter centered */}
-            <View style={{ width: 48 }} />
-          </View>
-        )}
       </Animated.View>
     </View>
   );
@@ -275,8 +187,6 @@ function RoundButton({
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000' },
   permission: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
-  mask: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   frame: { width: FRAME, height: FRAME },
   corner: { position: 'absolute', width: CORNER, height: CORNER },
@@ -284,9 +194,6 @@ const s = StyleSheet.create({
   tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
   bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
   br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
-  line: { position: 'absolute', left: 16, right: 16, top: 0, height: 2, justifyContent: 'center' },
-  lineCore: { height: 2, borderRadius: 1, opacity: 0.95 },
-  lineGlow: { position: 'absolute', left: 0, right: 0, height: 18, top: -8, borderRadius: 9, opacity: 0.18 },
   topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   round: {
     width: 48,
@@ -296,18 +203,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center', gap: 20 },
-  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingHorizontal: 16 },
-  shutter: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 4,
-    borderColor: 'rgba(255,255,255,0.35)',
-  },
+  bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center' },
   pill: {
     flexDirection: 'row',
     gap: 10,

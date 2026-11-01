@@ -11,10 +11,6 @@ export const en: Resources = {
     andMore: '+{{count}}',
   },
   scan: {
-    searching: 'Looking for a QR code in the photo…',
-    notFound: 'No QR code found in the photo',
-    photo: 'Photo',
-    gallery: 'From gallery',
     hint: 'Point the camera at the receipt QR code',
     loading: 'Loading receipt…',
     permission: 'Camera access is needed to scan receipt QR codes',

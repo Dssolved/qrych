@@ -1,95 +1,44 @@
-diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
-index 62a1808..fc38cb8 100644
---- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
-+++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
-@@ -1,5 +1,6 @@
- package expo.modules.camera
- 
-+import com.google.mlkit.vision.common.InputImage
- import android.Manifest
- import android.app.Activity
- import android.content.IntentSender
-@@ -134,36 +135,32 @@ class CameraViewModule : Module() {
-         return@AsyncFunction
-       }
- 
--      appContext.service<ImageLoaderInterface>()?.loadImageForManipulationFromURL(
--        url,
--        object : ImageLoaderInterface.ResultListener {
--          override fun onSuccess(bitmap: Bitmap) {
--            try {
--              val scanner = MLKitBarCodeScanner()
--              val formats = barcodeTypes.map { it.mapToBarcode() }
--              scanner.setSettings(formats)
--
--              moduleScope.launch {
--                try {
--                  val barcodes = scanner.scan(bitmap)
--                    .filter { formats.contains(it.type) }
--                    .map { BarCodeScannerResultSerializer.toBundle(it, 1.0f) }
--                  promise.resolve(barcodes)
--                } catch (e: Exception) {
--                  Log.e(TAG, "ML Kit scanning failed: ${e.message}")
--                  promise.reject(CameraExceptions.MLKitUnavailableException())
--                }
--              }
--            } catch (e: Exception) {
--              promise.reject(CameraExceptions.MLKitUnavailableException())
--            }
--          }
--
--          override fun onFailure(cause: Throwable?) {
--            promise.reject(CameraExceptions.ImageRetrievalException(url))
-+      // QRych patch: let ML Kit read the file itself (full resolution, EXIF rotation, file:// and content://).
-+      // The Glide bitmap expo-camera passed found nothing even on sharp photos of a QR code.
-+      val context = appContext.reactContext
-+      if (context == null) {
-+        promise.reject(Exceptions.ReactContextLost())
-+        return@AsyncFunction
-+      }
-+      try {
-+        val image = InputImage.fromFilePath(context, Uri.parse(url))
-+        val scanner = MLKitBarCodeScanner()
-+        val formats = barcodeTypes.map { it.mapToBarcode() }
-+        scanner.setSettings(formats)
-+        moduleScope.launch {
-+          try {
-+            val found = scanner.scan(image)
-+            Log.d(TAG, "scanFromURLAsync: ${image.width}x${image.height}, found ${found.size}")
-+            promise.resolve(found.filter { formats.contains(it.type) }.map { BarCodeScannerResultSerializer.toBundle(it, 1.0f) })
-+          } catch (e: Exception) {
-+            Log.e(TAG, "ML Kit scanning failed: ${e.message}")
-+            promise.reject(CameraExceptions.MLKitUnavailableException())
-           }
-         }
--      )
-+      } catch (e: Exception) {
-+        Log.e(TAG, "Could not read image $url: ${e.message}")
-+        promise.reject(CameraExceptions.ImageRetrievalException(url))
-+      }
-     }
- 
-     AsyncFunction("launchScanner") { settings: BarcodeSettings, promise: Promise ->
 diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
-index a676d64..3b1260b 100644
+index a676d64..f932f22 100644
 --- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
 +++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
-@@ -573,7 +573,14 @@ class ExpoCameraView(
+@@ -573,7 +573,11 @@ class ExpoCameraView(
        .also { analyzer ->
          if (shouldScanBarcodes && CameraUtils.isMLKitBarcodeScannerAvailable()) {
            try {
 -            barcodeAnalyzer = BarcodeAnalyzer(barcodeFormats) {
-+            // QRych patch: apply ML Kit's zoom suggestions (auto-zoom on small codes)
++            // QRych patch: apply ML Kit's zoom suggestions (auto-zoom on small codes), eased in
 +            barcodeAnalyzer = BarcodeAnalyzer(barcodeFormats, { ratio ->
-+              val cam = camera ?: return@BarcodeAnalyzer false
-+              val max = cam.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f
-+              Log.d(CameraViewModule.TAG, "auto-zoom suggested $ratio (max $max)")
-+              cam.cameraControl.setZoomRatio(ratio.coerceIn(1f, max))
-+              true
++              post { easeZoomTo(ratio) }
++              camera != null
 +            }) {
                onBarcodeScanned(it)
              }.also {
                analyzer.setAnalyzer(ContextCompat.getMainExecutor(context), it)
+@@ -679,6 +683,23 @@ class ExpoCameraView(
+     }
+   }
+ 
++  // QRych patch: the auto-zoom eases to the suggested ratio instead of jumping, quick but smooth
++  private var zoomAnimator: android.animation.ValueAnimator? = null
++
++  private fun easeZoomTo(ratio: Float) {
++    val cam = camera ?: return
++    val zoomState = cam.cameraInfo.zoomState.value
++    val from = zoomState?.zoomRatio ?: 1f
++    val to = ratio.coerceIn(1f, zoomState?.maxZoomRatio ?: 1f)
++    zoomAnimator?.cancel()
++    zoomAnimator = android.animation.ValueAnimator.ofFloat(from, to).apply {
++      duration = 280
++      interpolator = android.view.animation.DecelerateInterpolator(1.6f)
++      addUpdateListener { cam.cameraControl.setZoomRatio(it.animatedValue as Float) }
++      start()
++    }
++  }
++
+   private fun setCameraZoom(value: Float) {
+     val maxZoomRatio = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+     val targetZoomRatio = max(1f, min(maxZoomRatio, value.coerceIn(0f, 1f) * maxZoomRatio))
 diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/BarcodeAnalyzer.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/BarcodeAnalyzer.kt
 index bbe51c0..7176374 100644
 --- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/BarcodeAnalyzer.kt
@@ -138,20 +87,3 @@ index bbe51c0..7176374 100644
    override fun analyze(imageProxy: ImageProxy) {
      val mediaImage = imageProxy.image
  
-diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/MLKitBarcodeAnalyzer.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/MLKitBarcodeAnalyzer.kt
-index 681995d..c17b800 100644
---- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/MLKitBarcodeAnalyzer.kt
-+++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/analyzers/MLKitBarcodeAnalyzer.kt
-@@ -22,8 +22,10 @@ class MLKitBarCodeScanner {
-       .build()
-   private var barcodeScanner = BarcodeScanning.getClient(barcodeScannerOptions)
- 
--  suspend fun scan(bitmap: Bitmap): List<BarCodeScannerResult> = withContext(Dispatchers.IO) {
--    val inputImage = InputImage.fromBitmap(bitmap, 0)
-+  suspend fun scan(bitmap: Bitmap): List<BarCodeScannerResult> = scan(InputImage.fromBitmap(bitmap, 0))
-+
-+  // QRych patch: scan an image ML Kit loaded itself (see scanFromURLAsync)
-+  suspend fun scan(inputImage: InputImage): List<BarCodeScannerResult> = withContext(Dispatchers.IO) {
-     try {
-       val result: List<Barcode> = barcodeScanner.process(inputImage).await()
-       val results = mutableListOf<BarCodeScannerResult>()
