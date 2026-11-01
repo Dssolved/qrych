@@ -9,6 +9,10 @@ export const ru = {
     andMore: '+{{count}}',
   },
   scan: {
+    searching: 'Ищу QR-код на снимке…',
+    notFound: 'На снимке не нашлось QR-кода',
+    photo: 'Снимок',
+    gallery: 'Из галереи',
     hint: 'Наведи камеру на QR-код чека',
     loading: 'Загружаю чек…',
     permission: 'Нужен доступ к камере, чтобы сканировать QR-коды чеков',

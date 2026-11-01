@@ -1,5 +1,6 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +41,9 @@ export default function ScanScreen() {
   const [message, setMessage] = useState<string>();
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
+  const camera = useRef<CameraView>(null);
+  // the loading pill says what's going on: fetching the receipt or looking at a photo
+  const [searching, setSearching] = useState(false);
 
   const cover = useSharedValue(1); // black cover over the camera until it delivers frames
   const frameIn = useSharedValue(0); // 0 -> 1: corners fly in
@@ -94,16 +98,51 @@ export default function ScanScreen() {
       // let the success state register before the screen changes
       setTimeout(() => router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } }), 320);
     } catch (e) {
-      setMessage(thrownText(t, e));
-      setPhase('error');
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      // let the user move the camera away from a wrong code before trying again
-      setTimeout(() => {
-        locked.current = false;
-        setPhase('scanning');
-      }, 1500);
+      fail(thrownText(t, e));
     }
   };
+
+  const fail = (text: string) => {
+    setMessage(text);
+    setPhase('error');
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    // let the user move the camera away from a wrong code before trying again
+    setTimeout(() => {
+      locked.current = false;
+      setPhase('scanning');
+    }, 1500);
+  };
+
+  // A still photo is full resolution with a proper focus: small or faded codes the live preview misses
+  // are often readable on it. The same path reads a picture from the gallery.
+  const scanImage = async (getUri: () => Promise<string | undefined>) => {
+    if (locked.current) return;
+    locked.current = true;
+    try {
+      const uri = await getUri();
+      if (!uri) {
+        locked.current = false;
+        return;
+      }
+      setSearching(true);
+      setPhase('loading');
+      const [found] = await scanFromURLAsync(uri, ['qr']);
+      setSearching(false);
+      if (!found) return fail(t('scan.notFound'));
+      locked.current = false;
+      await handle(found.data);
+    } catch (e) {
+      setSearching(false);
+      fail(thrownText(t, e));
+    }
+  };
+
+  const takePhoto = () => scanImage(async () => (await camera.current?.takePictureAsync({ quality: 1 }))?.uri);
+  const pickPhoto = () =>
+    scanImage(async () => {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      return res.canceled ? undefined : res.assets[0]?.uri;
+    });
 
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
   const frameStyle = useAnimatedStyle(() => ({
@@ -123,6 +162,7 @@ export default function ScanScreen() {
       {permission?.granted ? (
         <>
           <CameraView
+            ref={camera}
             style={StyleSheet.absoluteFill}
             facing="back"
             enableTorch={torch}
@@ -178,9 +218,33 @@ export default function ScanScreen() {
           {phase === 'loading' && <ActivityIndicator color="#fff" />}
           {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
           <Text style={[s.text, { fontFamily: type.family }, phase === 'error' && { color: c.warning }]}>
-            {phase === 'loading' ? t('scan.loading') : phase === 'error' ? message : scanning ? t('scan.hint') : ''}
+            {phase === 'loading'
+              ? searching
+                ? t('scan.searching')
+                : t('scan.loading')
+              : phase === 'error'
+                ? message
+                : scanning
+                  ? t('scan.hint')
+                  : ''}
           </Text>
         </View>
+        {permission?.granted && (
+          <View style={s.actions}>
+            <RoundButton onPress={pickPhoto} label={t('scan.gallery')}>
+              <Icon name="gallery" size={24} color="#fff" />
+            </RoundButton>
+            <Pressable
+              onPress={takePhoto}
+              disabled={phase !== 'scanning'}
+              accessibilityLabel={t('scan.photo')}
+              style={({ pressed }) => [s.shutter, (pressed || phase !== 'scanning') && { opacity: 0.6 }]}>
+              <Icon name="camera" size={28} color="#111" />
+            </Pressable>
+            {/* keeps the shutter centered */}
+            <View style={{ width: 48 }} />
+          </View>
+        )}
       </Animated.View>
     </View>
   );
@@ -232,7 +296,18 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center' },
+  bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center', gap: 20 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingHorizontal: 16 },
+  shutter: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
   pill: {
     flexDirection: 'row',
     gap: 10,

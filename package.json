@@ -16,6 +16,7 @@
     "expo-file-system": "~58.0.13",
     "expo-font": "~58.0.11",
     "expo-haptics": "~58.0.7",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.15",
     "expo-localization": "~58.0.5",
     "expo-router": "~58.0.29",
@@ -45,6 +46,7 @@
     "babel-preset-expo": "~58.0.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3",
     "vitest": "^5.0.5"
   },
@@ -61,7 +63,8 @@
     "apk:dev": "node scripts/build-apk.mjs --dev --install",
     "dev": "node scripts/dev.mjs",
     "palette": "node scripts/palette/generate.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "postinstall": "patch-package"
   },
   "private": true
 }

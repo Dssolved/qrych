@@ -27,6 +27,8 @@ const ICONS = {
   archive: { md: 'archive', sf: 'archivebox' },
   unarchive: { md: 'unarchive', sf: 'tray.and.arrow.up' },
   category: { md: 'category', sf: 'square.grid.2x2' },
+  gallery: { md: 'photo_library', sf: 'photo.on.rectangle' },
+  camera: { md: 'photo_camera', sf: 'camera' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 
 export type IconName = keyof typeof ICONS;

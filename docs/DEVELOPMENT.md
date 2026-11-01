@@ -87,6 +87,9 @@ adb logcat -s ReactNativeJS | grep "\[perf\]"                   # или смо�
 - Тестовый чек Small (работает): `http://consumer.oofd.kz?i=21501233&f=010101710193&s=5624.00&t=20261030T170842`. Его ответ — фикстура `src/lib/__fixtures__/oofd-small.json`.
 - Чек Magnum (не работает, `500 INTERNAL_ERROR` при любых вариантах параметров, даже через 7+ часов): `https://consumer.oofd.kz/?i=1097876&f=010100805135&s=9423.00&t=20261031T112507` — ссылка переписана вручную, возможна опечатка. Нужен скан в приложении (сохранит точную ссылку) и проверка ссылки в браузере.
 
+## Патчи (patch-package)
+`patches/expo-camera+58.0.14.patch` включает в сканере auto-zoom ML Kit (`ZoomSuggestionOptions`): если QR в кадре, но слишком мелкий, ML Kit подсказывает зум и камера увеличивает картинку — как встроенный сканер. Expo этого не включает сам. Патч применяется на `npm install` (`postinstall`). После обновления expo-camera: проверить, что патч применился (`npx patch-package` ругнётся, если нет), при необходимости поправить файлы в `node_modules/expo-camera/android/...` и пересоздать: `npx patch-package expo-camera`. Нативная правка — нужна пересборка.
+
 ## Генераторы
 - `npm run palette` — цвета из `scripts/palette/oklch.mjs` → `src/lib/palette.generated.ts` (проверяет контраст).
 - `npm run icons` — все иконки и заставка из глифа в `scripts/icons.mjs` (нужен `@resvg/resvg-js`, уже в devDependencies).

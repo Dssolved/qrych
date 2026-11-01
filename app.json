@@ -36,6 +36,13 @@
           "recordAudioAndroid": false
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Доступ к фото нужен, чтобы найти QR-код чека на снимке",
+          "microphonePermission": false
+        }
+      ],
       "./plugins/withOfdCertificates",
       "./plugins/withWindowsCmake",
       "expo-localization",
