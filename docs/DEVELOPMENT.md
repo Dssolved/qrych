@@ -28,6 +28,8 @@ adb shell am start -a android.intent.action.VIEW -d "qrych-dev://expo-developmen
 
 Проверки перед коммитом: `npm run typecheck`, `npm run lint`, `npm test`.
 
+`console.log` из приложения печатается в вывод Metro (`npm run dev`), нативные логи — в `adb logcat` (фильтр по процессу: `adb logcat --pid=$(adb shell pidof kz.qrych.app.dev)`; камера сильно шумит, буфер быстро переполняется — смотреть сразу после действия).
+
 ## Скриншоты и управление телефоном
 ```bash
 adb exec-out screencap -p > shot.png          # скриншот
@@ -54,6 +56,9 @@ adb shell dumpsys window | grep mCurrentFocus   # должно быть kz.qrych
 | `adb devices` висит | Висят старые `adb.exe`: `Get-Process adb \| Stop-Process -Force`, затем `adb start-server` |
 | Gradle: `llvm-strip` не запускается / ninja CMake падает без причины | Разовый сбой на Windows (файл занят). `scripts/build-apk.mjs` сам повторяет Gradle один раз; если упало дважды — запустить сборку ещё раз |
 | Скрипты висят на первом вызове `adb` | Завис adb-сервер (обычно после прерванных команд): перезапустить его, см. строку про `adb devices` |
+| `apk:dev` / `apk:install` собрали APK, но висят на «Performing Streamed Install» | Зависла установка через adb (бывает часто). Перезапустить adb (строка выше) и поставить вручную с таймаутом: `timeout 180 adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (для release — `.../release/app-release.apk`). Надёжнее собирать без `--install` (`node scripts/build-apk.mjs --dev`) и ставить так |
+| В QRych Dev красный экран «Cannot find native module …» | JS уже использует новый нативный модуль, а на телефоне старая сборка (Fast Refresh успел прислать код до пересборки). Пройдёт после установки новой сборки |
+| Правка нативного кода модуля Expo (патч) не работает | Модуль подключён уже скомпилированным; добавить его в `expo.autolinking.android.buildFromSource` в `package.json` (см. «Патчи») |
 | Gradle: `Filename longer than 260 characters` | Нет CMake 3.31+ в SDK или проект не в коротком пути |
 
 Сборки идут 5–8 минут — запускать в фоне. `scripts/build-apk.mjs` при смене варианта (release ↔ dev) делает `prebuild --clean`.
