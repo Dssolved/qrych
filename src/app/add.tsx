@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -169,14 +169,18 @@ export default function AddScreen() {
       },
       id,
     );
+    // close the keyboard while this screen is still here to see it go
+    Keyboard.dismiss();
     router.back();
   };
 
-  // the bottom panel rides above the system keyboard (comment step)
+  // the bottom panel rides above the system keyboard, only on the comment step: the keyboard's height can
+  // come in stale from a screen that closed with the keyboard open, and the keypad must stay at the bottom
   const keyboard = useAnimatedKeyboard();
   const bottomPad = insets.bottom + 8;
+  const typing = step === 'details';
   const lift = useAnimatedStyle(() => {
-    const kb = keyboard.height.get();
+    const kb = typing ? keyboard.height.get() : 0;
     return { paddingBottom: kb > 0 ? kb + 8 : bottomPad };
   });
 
