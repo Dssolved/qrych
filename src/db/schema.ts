@@ -108,8 +108,25 @@ export const merchants = sqliteTable('merchants', {
   name: text('name').notNull(),
 });
 
+// Bank notifications (Kaspi) collected as they are, to learn their formats before turning them into entries.
+export const bankNotifications = sqliteTable('bank_notifications', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  // the same notification can be delivered twice (on post and when access is granted)
+  uid: text('uid').notNull().unique(),
+  package: text('package').notNull(),
+  postedAt: text('posted_at').notNull(),
+  title: text('title'),
+  text: text('text'),
+  bigText: text('big_text'),
+  // EXTRA_TEXT_LINES of inbox-style notifications, JSON array
+  lines: text('lines'),
+  subText: text('sub_text'),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now', 'localtime'))`),
+});
+
 export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type NewTransaction = typeof transactions.$inferInsert;
 export type Item = typeof items.$inferSelect;
 export type NewItem = typeof items.$inferInsert;
+export type BankNotification = typeof bankNotifications.$inferSelect;

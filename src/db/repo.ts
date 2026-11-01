@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import { guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
+import { drainCollected } from '@/lib/kaspiNotifications';
 import type { NoteUse } from '@/lib/notes';
 import {
   fetchReceiptJson,
@@ -16,6 +17,7 @@ import {
 
 import { db } from './client';
 import {
+  bankNotifications,
   categories,
   type CategorySource,
   categoryRules,
@@ -497,10 +499,55 @@ export async function exportBackup() {
     items: db.select().from(items).all(),
     categoryRules: db.select().from(categoryRules).all(),
     merchants: db.select().from(merchants).all(),
+    bankNotifications: db.select().from(bankNotifications).all(),
   };
   const file = new File(Paths.cache, `qrych-backup-${dump.exportedAt.slice(0, 10)}.json`);
   if (file.exists) file.delete();
   file.create();
   file.write(JSON.stringify(dump));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Бэкап Кьюарыча' });
+}
+
+// ---------- bank notifications (collector) ----------
+
+/** Moves notifications the native collector gathered into the database; returns how many were new. */
+export function importCollectedNotifications(): number {
+  const raw = drainCollected();
+  if (!raw.length) return 0;
+  let added = 0;
+  db.transaction((t) => {
+    for (const n of raw) {
+      const title = n.title ?? null;
+      const text = n.text ?? null;
+      const res = t
+        .insert(bankNotifications)
+        .values({
+          uid: `${n.key}|${n.postTime}|${title ?? ''}|${text ?? ''}`,
+          package: n.package,
+          postedAt: toLocalIso(new Date(n.postTime)),
+          title,
+          text,
+          bigText: n.bigText ?? null,
+          lines: n.lines?.length ? JSON.stringify(n.lines) : null,
+          subText: n.subText ?? null,
+        })
+        .onConflictDoNothing()
+        .run();
+      added += res.changes;
+    }
+  });
+  return added;
+}
+
+export const listBankNotifications = () =>
+  db.select().from(bankNotifications).orderBy(desc(bankNotifications.postedAt), desc(bankNotifications.id)).all();
+
+/** Shares the collected notifications as a JSON file (samples for writing the parsers). */
+export async function exportBankNotifications() {
+  const rows = listBankNotifications();
+  const file = new File(Paths.cache, `qrych-kaspi-notifications-${toLocalIso(new Date()).slice(0, 10)}.json`);
+  if (file.exists) file.delete();
+  file.create();
+  file.write(JSON.stringify(rows, null, 2));
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
 }

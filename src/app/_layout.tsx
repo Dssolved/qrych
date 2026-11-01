@@ -5,12 +5,13 @@ import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
 import { db } from '@/db/client';
-import { retryPendingReceipts } from '@/db/repo';
+import { importCollectedNotifications, retryPendingReceipts } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
+import { collectorAvailable } from '@/lib/kaspiNotifications';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
 import { perfMark, perfReport } from '@/lib/perf';
 import { DEV_FONT_FAMILIES } from '@/lib/typography';
@@ -38,6 +39,16 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (success) perfReport('migrations done', 'app');
+  }, [success]);
+
+  // notifications collected while the app was closed move into the database when it comes to the front
+  useEffect(() => {
+    if (!success || !collectorAvailable) return;
+    importCollectedNotifications();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') importCollectedNotifications();
+    });
+    return () => sub.remove();
   }, [success]);
 
   if (error) {
@@ -72,6 +83,7 @@ export default function RootLayout() {
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />
         <Stack.Screen name="categories/[id]" options={{ title: '' }} />
+        <Stack.Screen name="bank-notifications" options={{ title: t('bank.title') }} />
       </Stack>
       </CategoriesProvider>
     </ThemeProvider>

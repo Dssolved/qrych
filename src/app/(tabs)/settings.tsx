@@ -1,8 +1,8 @@
 import Constants from 'expo-constants';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
@@ -10,7 +10,9 @@ import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { Button, Card, Segmented } from '@/components/ui';
 import { seedDemoData } from '@/db/demo';
-import { clearAllData, exportBackup, retryPendingReceipts } from '@/db/repo';
+import { clearAllData, exportBackup, listBankNotifications, retryPendingReceipts } from '@/db/repo';
+import { useDbQuery } from '@/db/useDbQuery';
+import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
@@ -118,6 +120,8 @@ function SettingsScreen() {
         </Tap>
       </Card>
 
+      {collectorAvailable && <CollectorCard />}
+
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.backup')}</Text>
         <Text style={s.muted}>{t('settings.backupHint')}</Text>
@@ -144,6 +148,42 @@ function SettingsScreen() {
   );
 }
 
+/** Kaspi notification collector: access status and the samples gathered so far. */
+function CollectorCard() {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const c = usePalette();
+  const [enabled, setEnabled] = useState(collectorEnabled);
+  const count = useDbQuery(() => listBankNotifications().length, ['bank_notifications']);
+
+  // access is granted in system settings: re-check when the user comes back
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setEnabled(collectorEnabled());
+    });
+    return () => sub.remove();
+  }, []);
+
+  return (
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
+      <View style={{ padding: 16, gap: 10 }}>
+        <Text style={s.h}>{t('bank.title')}</Text>
+        <Text style={s.muted}>{t('bank.hint')}</Text>
+        {enabled ? (
+          <Text style={[s.muted, { color: c.income }]}>{t('bank.enabled')}</Text>
+        ) : (
+          <Button title={t('bank.enable')} onPress={openCollectorSettings} />
+        )}
+      </View>
+      <Tap highlight onPress={() => openScreen('/bank-notifications')} style={[s.navRow, s.navDivider]}>
+        <Text style={[s.h, { flex: 1 }]}>{t('bank.collected')}</Text>
+        <Text style={s.muted}>{count}</Text>
+        <Icon name="chevronRight" size={22} color={c.faint} />
+      </Tap>
+    </Card>
+  );
+}
+
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
@@ -151,5 +191,6 @@ const useStyles = makeStyles((c, t) =>
     h: { ...t.headline, color: c.text },
     muted: { ...t.subhead, color: c.muted },
     navRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+    navDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
   }),
 );

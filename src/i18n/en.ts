@@ -71,6 +71,15 @@ export const en: Resources = {
   },
   picker: { title: 'Category', whole: 'Whole section' },
   category: { none: 'Uncategorized' },
+  bank: {
+    title: 'Kaspi notifications',
+    hint: 'For now this collects samples: QRych keeps Kaspi notifications as they are to learn to turn them into entries. No other app is read, everything stays on this phone.',
+    enable: 'Allow notification access',
+    enabled: 'Access granted, notifications are collected',
+    collected: 'Collected notifications',
+    empty: 'Nothing collected yet. New Kaspi notifications will show up here.',
+    share: 'Share',
+  },
   categories: {
     title: 'Categories',
     hint: 'Add, rename, reorder or archive',

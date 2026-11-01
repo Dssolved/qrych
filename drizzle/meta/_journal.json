@@ -36,6 +36,13 @@
       "when": 1793469275395,
       "tag": "0004_category_management",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793526511172,
+      "tag": "0005_bank_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { addDatabaseChangeListener } from 'expo-sqlite';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
-export type TableName = 'categories' | 'transactions' | 'items' | 'category_rules' | 'merchants';
+export type TableName = 'categories' | 'transactions' | 'items' | 'category_rules' | 'merchants' | 'bank_notifications';
 
 // Per-table change counters fed by a single SQLite change listener.
 const versions = new Map<string, number>();

@@ -1,0 +1,6 @@
+{
+  "name": "kaspi-notifications",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QRych: collects Kaspi notifications (Android NotificationListenerService) for later parsing"
+}
