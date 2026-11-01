@@ -23,6 +23,10 @@ const ICONS = {
   refresh: { md: 'refresh', sf: 'arrow.clockwise' },
   share: { md: 'ios_share', sf: 'square.and.arrow.up' },
   check: { md: 'check', sf: 'checkmark' },
+  drag: { md: 'drag_indicator', sf: 'line.3.horizontal' },
+  archive: { md: 'archive', sf: 'archivebox' },
+  unarchive: { md: 'unarchive', sf: 'tray.and.arrow.up' },
+  category: { md: 'category', sf: 'square.grid.2x2' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 
 export type IconName = keyof typeof ICONS;

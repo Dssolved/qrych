@@ -1,15 +1,18 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
+import { Tap } from '@/components/Tap';
 import { Button, Card, Segmented } from '@/components/ui';
 import { seedDemoData } from '@/db/demo';
 import { clearAllData, exportBackup, retryPendingReceipts } from '@/db/repo';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
-import { DESIGN_BASES, type DesignBase, makeStyles } from '@/lib/theme';
+import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
 
 export default function SettingsTab() {
@@ -24,6 +27,7 @@ function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const s = useStyles();
+  const c = usePalette();
   const settings = useSettings();
   const [busy, setBusy] = useState(false);
 
@@ -102,6 +106,17 @@ function SettingsScreen() {
         )}
       </Card>
 
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <Tap highlight onPress={() => router.push('/categories')} style={s.navRow}>
+          <Icon name="category" size={24} color={c.text} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.h}>{t('categories.title')}</Text>
+            <Text style={s.muted}>{t('categories.hint')}</Text>
+          </View>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      </Card>
+
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.backup')}</Text>
         <Text style={s.muted}>{t('settings.backupHint')}</Text>
@@ -134,5 +149,6 @@ const useStyles = makeStyles((c, t) =>
     title: { ...t.largeTitle, color: c.text, marginBottom: 4 },
     h: { ...t.headline, color: c.text },
     muted: { ...t.subhead, color: c.muted },
+    navRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
   }),
 );

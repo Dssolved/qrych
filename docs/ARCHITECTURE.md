@@ -13,12 +13,15 @@ src/app/                 экраны (Expo Router: файл = экран)
   add.tsx                ручной ввод: калькулятор, сетка категорий с раскрытием подкатегорий
   transaction/[id].tsx   чек или операция: позиции, «Разобрать», переименование магазина
   category/[id].tsx      разбор категории за период: подкатегории, тренд, все покупки (id = 'none' — без категории)
+  categories/            управление категориями (из настроек): index — список разделов, [id] — правка ('new' + kind/parent)
 src/components/
   Tap.tsx                нажатие: пружинка (кнопки) или нативный ripple (highlight: строки, клавиши, плитки)
   LazyTab.tsx            вкладка рендерится только после первого открытия
   ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Card, EmojiTile, MonthSwitcher
   Keypad.tsx             клавиатура с калькулятором (логика в lib/calc.ts)
   CategoryPicker.tsx     нижнее меню выбора категории (в чеке)
+  CategoryRow.tsx        строка категории для управления (эмодзи, имя, число подкатегорий, ручка)
+  SortableList.tsx       список с перетаскиванием за ручку (PanResponder + Reanimated, без gesture-библиотек)
   charts.tsx             DonutChart и BarChart на react-native-svg с анимацией Reanimated
   PeriodBar.tsx          неделя / месяц / год / свой период (системный выбор даты Material 3)
   Icon.tsx               Material Symbols / SF Symbols по имени
@@ -67,7 +70,7 @@ scripts/                 сборка/установка APK, dev-сервер, 
 ## Данные
 - `transactions` — операция: чек или ручная. Деньги в тиынах (integer), дата — локальная строка `YYYY-MM-DDTHH:mm:ss`.
 - `items` — позиции; у каждой своя категория и `category_source`: `user` (выбрано руками), `rule` (выучено), `store` (правило магазина), `dict` (словарь).
-- `categories` — двухуровневые. У встроенных есть `key` для перевода и словаря.
+- `categories` — двухуровневые. У встроенных есть `key` для перевода и словаря; `renamed` — пользователь переименовал встроенную (показываем `name`, ключ остаётся); `color` — выбранный цвет раздела (ключ палитры); `archived` — скрыта из выбора и автокатегорий, но видна в истории и статистике. `useCategories`: `roots`/`children` — только активные (для выбора), `allRoots`/`allChildren`/`byId` — все.
 - `category_rules` — выученное: `ntin:<код>`, `name:<название>`, `bin:<БИН магазина>`.
 - `merchants` — пользовательские названия магазинов по БИН.
 

@@ -70,6 +70,8 @@ export default function RootLayout() {
         <Stack.Screen name="add" options={{ presentation: 'modal', title: t('add.new') }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
+        <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />
+        <Stack.Screen name="categories/[id]" options={{ title: '' }} />
       </Stack>
       </CategoriesProvider>
     </ThemeProvider>
