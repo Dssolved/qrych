@@ -43,6 +43,8 @@ adb shell input text "abc" ; adb shell input keyevent 4   # ввод текст�
 adb shell dumpsys window | grep mCurrentFocus   # должно быть kz.qrych.app.dev/…
 ```
 Если фокус не на QRych — открыть его командой из «Ежедневного цикла», а не тапами.
+
+Готовые помощники с этой проверкой — `scripts/phone.sh` (в bash: `. scripts/phone.sh`, затем `openapp`, `tap X Y`, `swipe`, `key`, `text`, `shot имя`). Каждое действие сначала проверяет фокус и останавливается, если на экране не QRych Dev. Для настоящего QRych: `PHONE_APP=kz.qrych.app`. Посмотреть базу QRych Dev с компьютера: скачать `files/SQLite/qrych.db` (+ `-wal`, `-shm`) через `adb exec-out run-as kz.qrych.app.dev cat …` и открыть `node:sqlite` (`new (require('node:sqlite').DatabaseSync)(path)`).
 Нижние вкладки: Операции (180, 2200), Статистика (540, 2200), Настройки (900, 2200). Кнопки на главном: «+» (944, 1794), скан (944, 1975).
 
 ## Когда что-то зависло
@@ -90,7 +92,7 @@ adb logcat -s ReactNativeJS | grep "\[perf\]"                   # или смо�
 - API: `https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url?f=..&i=..&s=..&t=..` (параметры из QR как есть).
 - Сервер не отдаёт промежуточный сертификат GoGetSSL: в Node запрос делать с `ca: [...tls.rootCertificates, <assets/certs/gogetssl_rsa_dv_ca.crt>]` через `node:https`, иначе `UNABLE_TO_GET_ISSUER_CERT`. В приложении это решено плагином `withOfdCertificates`.
 - Тестовый чек Small (работает): `http://consumer.oofd.kz?i=21501233&f=010101710193&s=5624.00&t=20261030T170842`. Его ответ — фикстура `src/lib/__fixtures__/oofd-small.json`.
-- Чек Magnum (не работает, `500 INTERNAL_ERROR` при любых вариантах параметров, даже через 7+ часов): `https://consumer.oofd.kz/?i=1097876&f=010100805135&s=9423.00&t=20261031T112507` — ссылка переписана вручную, возможна опечатка. Нужен скан в приложении (сохранит точную ссылку) и проверка ссылки в браузере.
+- Чек Magnum (не работает, `500 INTERNAL_ERROR`): `https://consumer.oofd.kz/?i=1097876&f=010100805135&s=9423.00&t=20261031T112507`. 2026-11-01 чек отсканирован в QRych Dev — ссылка из QR **в точности та же**, опечатки не было; ОФД всё ещё отвечает 500 через ~28 часов после покупки. Значит, сбой на стороне ОФД/кассы, не наш. Версии: касса Magnum ещё не передала чек в ОФД (автономный режим, до 72 часов) или чек этой кассы ОФД не отдаёт вовсе. Приложение держит такой чек в «ожидании» и перепроверяет само. Если через 3+ дня всё ещё 500 — проверить ссылку в браузере на consumer.oofd.kz и, если и там ошибка, такие чеки вводить вручную (разделение по категориям).
 
 ## Патчи (patch-package)
 `patches/expo-camera+58.0.14.patch` включает в сканере auto-zoom ML Kit (`ZoomSuggestionOptions`): если QR в кадре, но слишком мелкий, ML Kit подсказывает зум, и камера плавно (~0,3 с) приближает — как встроенный сканер. Expo этого не включает сам. Патч применяется на `npm install` (`postinstall`). После обновления expo-camera: проверить, что патч применился (`npx patch-package` ругнётся, если нет), при необходимости поправить файлы в `node_modules/expo-camera/android/...` и пересоздать: `npx patch-package expo-camera`. Нативная правка — нужна пересборка. Проверять глазами: на мелком QR издалека камера должна сама приблизить.

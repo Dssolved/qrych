@@ -53,7 +53,7 @@ drizzle/                 миграции (сгенерированные + ру
 plugins/                 config-плагины: сертификат ОФД, CMake на Windows, тема Material 3
 patches/                 patch-package: expo-camera — включён auto-zoom ML Kit (см. DEVELOPMENT → «Патчи»)
 modules/kaspi-notifications/  свой нативный модуль (Kotlin): NotificationListenerService ловит уведомления Kaspi → очередь в файле → JS переносит в bank_notifications
-scripts/                 сборка/установка APK, dev-сервер, генераторы палитры и иконок
+scripts/                 сборка/установка APK, dev-сервер, генераторы палитры и иконок, phone.sh — безопасные тапы по телефону через adb
 ```
 
 ## Соглашения
