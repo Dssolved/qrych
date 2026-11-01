@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
@@ -16,6 +16,7 @@ import {
   resolveReceipt,
   setItemCategory,
   setTransactionCategory,
+  setTransactionNote,
 } from '@/db/repo';
 import type { Item } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -103,7 +104,11 @@ export default function TransactionScreen() {
           </Pressable>
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
-          {!!tx.note && <Text style={[s.muted, { color: c.text }]}>{tx.note}</Text>}
+          {isReceipt ? (
+            <NoteField id={id} initial={tx.note ?? ''} />
+          ) : (
+            !!tx.note && <Text style={[s.muted, { color: c.text }]}>{tx.note}</Text>
+          )}
           <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
 
@@ -257,6 +262,43 @@ function RenameDialog({ initial, onSave, onClose }: { initial: string; onSave: (
   );
 }
 
+/** A receipt's comment (for #tags too), saved a moment after typing stops and on leaving the screen. */
+function NoteField({ id, initial }: { id: number; initial: string }) {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const s = useStyles();
+  const [note, setNote] = useState(initial);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const unsaved = useRef<string | null>(null);
+  const save = (value: string) => {
+    clearTimeout(timer.current);
+    unsaved.current = null;
+    setTransactionNote(id, value);
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      if (unsaved.current != null) setTransactionNote(id, unsaved.current);
+    },
+    [id],
+  );
+  return (
+    <TextInput
+      value={note}
+      onChangeText={(v) => {
+        setNote(v);
+        unsaved.current = v;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => save(v), 600);
+      }}
+      onEndEditing={(e) => save(e.nativeEvent.text)}
+      placeholder={t('tx.notePlaceholder')}
+      placeholderTextColor={c.faint}
+      style={s.noteInput}
+    />
+  );
+}
+
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     content: { padding: 16, gap: 12, paddingBottom: 48 },
@@ -264,6 +306,7 @@ const useStyles = makeStyles((c, t) =>
     storeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     store: { ...t.title, color: c.text, flexShrink: 1 },
     muted: { ...t.footnote, color: c.muted, marginTop: 4 },
+    noteInput: { ...t.subhead, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },
     total: { ...t.display, color: c.text, marginTop: 12, fontVariant: ['tabular-nums'] },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     statusTitle: { ...t.callout, fontWeight: '600', color: c.warning },

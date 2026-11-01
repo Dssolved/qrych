@@ -17,6 +17,7 @@ export const en: Resources = {
     allow: 'Allow',
   },
   tx: {
+    notePlaceholder: 'Comment, #tags welcome',
     receipt: 'Receipt',
     expense: 'Expense',
     income: 'Income',

@@ -110,7 +110,10 @@ export default function AddScreen() {
   // the bottom panel rides above the system keyboard (comment step)
   const keyboard = useAnimatedKeyboard();
   const bottomPad = insets.bottom + 8;
-  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.get(), bottomPad) }));
+  const lift = useAnimatedStyle(() => {
+    const kb = keyboard.height.get();
+    return { paddingBottom: kb > 0 ? kb + 8 : bottomPad };
+  });
 
   return (
     <View style={{ flex: 1 }}>

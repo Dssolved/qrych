@@ -15,6 +15,7 @@ export const ru = {
     allow: 'Разрешить',
   },
   tx: {
+    notePlaceholder: 'Комментарий, можно с #тегом',
     receipt: 'Чек',
     expense: 'Расход',
     income: 'Доход',

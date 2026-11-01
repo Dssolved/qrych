@@ -415,6 +415,9 @@ export function renameMerchant(bin: string, name: string) {
   });
 }
 
+export const setTransactionNote = (id: number, note: string) =>
+  db.update(transactions).set({ note: note.trim() || null }).where(eq(transactions.id, id)).run();
+
 export const deleteTransaction = (id: number) => db.delete(transactions).where(eq(transactions.id, id)).run();
 
 /** Wipes everything except categories: transactions, items, learned rules, store names. */
