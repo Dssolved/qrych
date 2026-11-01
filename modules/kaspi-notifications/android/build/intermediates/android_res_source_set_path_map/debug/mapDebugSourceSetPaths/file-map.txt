@@ -1,9 +1,0 @@
-expo.modules.kaspinotifications.kaspi-notifications-pngs-0 F:\dev\qrych\modules\kaspi-notifications\android\build\generated\res\pngs\debug
-expo.modules.kaspinotifications.kaspi-notifications-updated_navigation_xml-1 F:\dev\qrych\modules\kaspi-notifications\android\build\generated\updated_navigation_xml\debug
-expo.modules.kaspinotifications.kaspi-notifications-mergeDebugResources-2 F:\dev\qrych\modules\kaspi-notifications\android\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
-expo.modules.kaspinotifications.kaspi-notifications-mergeDebugResources-3 F:\dev\qrych\modules\kaspi-notifications\android\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
-expo.modules.kaspinotifications.kaspi-notifications-debug-4 F:\dev\qrych\modules\kaspi-notifications\android\build\intermediates\merged_res\debug\mergeDebugResources
-expo.modules.kaspinotifications.kaspi-notifications-debug-5 F:\dev\qrych\modules\kaspi-notifications\android\build\intermediates\packaged_res\debug\packageDebugResources
-expo.modules.kaspinotifications.kaspi-notifications-debug-6 F:\dev\qrych\modules\kaspi-notifications\android\src\debug\res
-expo.modules.kaspinotifications.kaspi-notifications-main-7 F:\dev\qrych\modules\kaspi-notifications\android\src\main\res
-gradleHome-0 C:\Users\raket\.gradle
