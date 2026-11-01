@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -10,6 +9,7 @@ import { reorderCategories } from '@/db/repo';
 import type { Kind } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
 import { makeStyles } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 export default function CategoriesScreen() {
   const { t } = useTranslation();
@@ -20,7 +20,7 @@ export default function CategoriesScreen() {
   const all = cats.allRoots(kind);
   const active = all.filter((x) => !x.archived);
   const archived = all.filter((x) => x.archived);
-  const open = (id: number) => router.push({ pathname: '/categories/[id]', params: { id: String(id) } });
+  const open = (id: number) => openScreen({ pathname: '/categories/[id]', params: { id: String(id) } });
 
   return (
     <ScrollView contentContainerStyle={s.content}>
@@ -47,7 +47,7 @@ export default function CategoriesScreen() {
       <Button
         title={t('categories.add')}
         icon="add"
-        onPress={() => router.push({ pathname: '/categories/[id]', params: { id: 'new', kind } })}
+        onPress={() => openScreen({ pathname: '/categories/[id]', params: { id: 'new', kind } })}
       />
 
       {archived.length > 0 && (

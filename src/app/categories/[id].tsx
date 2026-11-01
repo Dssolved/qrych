@@ -19,6 +19,7 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { categoryColor, makeStyles, type Palette, usePalette } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 const EMOJI: Record<Kind, string[]> = {
   expense: [
@@ -102,8 +103,12 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   const defaultName = id != null ? cats.defaultName(id) : null;
   const subs = id != null && isRoot ? cats.allChildren(id) : [];
 
+  // a double tap on Create must not add the category twice
+  const created = useRef(false);
   const create = () => {
+    if (created.current) return;
     if (!name.trim()) return setProblem(t('categories.needName'));
+    created.current = true;
     const newId = createCategory({ kind, parentId, name, icon, color: isRoot ? color : null });
     // a new section opens for editing right away, so subcategories can be added to it
     if (isRoot) router.replace({ pathname: '/categories/[id]', params: { id: String(newId) } });
@@ -224,7 +229,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
                         <CategoryRow
                           cat={sub}
                           handle={handle}
-                          onPress={() => router.push({ pathname: '/categories/[id]', params: { id: String(sub.id) } })}
+                          onPress={() => openScreen({ pathname: '/categories/[id]', params: { id: String(sub.id) } })}
                         />
                       )}
                     />
@@ -238,7 +243,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
                         <View key={sub.id} style={{ height: CATEGORY_ROW_HEIGHT }}>
                           <CategoryRow
                             cat={sub}
-                            onPress={() => router.push({ pathname: '/categories/[id]', params: { id: String(sub.id) } })}
+                            onPress={() => openScreen({ pathname: '/categories/[id]', params: { id: String(sub.id) } })}
                           />
                         </View>
                       ))}
@@ -247,7 +252,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
                 <Button
                   title={t('categories.addSub')}
                   icon="add"
-                  onPress={() => router.push({ pathname: '/categories/[id]', params: { id: 'new', parent: String(id) } })}
+                  onPress={() => openScreen({ pathname: '/categories/[id]', params: { id: 'new', parent: String(id) } })}
                 />
               </>
             )}

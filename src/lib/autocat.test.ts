@@ -13,7 +13,7 @@ describe('guessCategoryKey', () => {
       ['Бат.snickers 50,5', 'food.sweets'],
       ['Котл.нежн/пюре/300г', 'cafe.ready'],
       ['Ветчина итал.500г', 'food.meat'],
-      ['Пакет small food', null],
+      ['Пакет small food', 'household'],
     ]);
   });
 
@@ -22,6 +22,12 @@ describe('guessCategoryKey', () => {
     expect(guessCategoryKey('Сок яблочный 1л')).toBe('food.drinks');
     expect(guessCategoryKey('Шоколад молочный Alpen Gold')).toBe('food.sweets');
     expect(guessCategoryKey('Вода минеральная')).toBe('food.drinks');
+  });
+
+  it('recognizes the carrier bag but not tea bags', () => {
+    expect(guessCategoryKey('ПАКЕТ-МАЙКА 30Х60')).toBe('household');
+    expect(guessCategoryKey('Чай Greenfield 25 пакетиков')).toBe('food.tea');
+    expect(guessCategoryKey('Сок в пакете 1л')).toBe('food.drinks');
   });
 
   it('returns null for unknown items', () => {

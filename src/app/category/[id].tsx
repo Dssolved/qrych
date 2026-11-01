@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,6 +15,7 @@ import { formatMoney } from '@/lib/money';
 import { type Period, type PeriodKind, periodLabel, trendWindow } from '@/lib/period';
 import { percent, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 /** One top-level category (or "uncategorized") within a period: subcategories, trend, every purchase. */
 export default function CategoryScreen() {
@@ -103,7 +104,7 @@ export default function CategoryScreen() {
                 key={p.itemId}
                 highlight
                 scaleTo={1}
-                onPress={() => router.push(`/transaction/${p.transactionId}`)}
+                onPress={() => openScreen(`/transaction/${p.transactionId}`)}
                 style={[s.row, s.rowBorder]}>
                 <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
                 <View style={{ flex: 1 }}>

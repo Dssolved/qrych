@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +14,7 @@ import { clearAllData, exportBackup, retryPendingReceipts } from '@/db/repo';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
+import { openScreen } from '@/lib/nav';
 
 export default function SettingsTab() {
   return (
@@ -107,7 +108,7 @@ function SettingsScreen() {
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <Tap highlight onPress={() => router.push('/categories')} style={s.navRow}>
+        <Tap highlight onPress={() => openScreen('/categories')} style={s.navRow}>
           <Icon name="category" size={24} color={c.text} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={s.h}>{t('categories.title')}</Text>

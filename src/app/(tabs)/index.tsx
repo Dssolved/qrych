@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
@@ -15,6 +15,7 @@ import { formatDay, monthKey } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { perfMark, usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
 
@@ -93,12 +94,12 @@ export default function TransactionsScreen() {
           scaleTo={0.9}
           onPress={() => {
             perfMark('add');
-            router.push('/add');
+            openScreen('/add');
           }}
           accessibilityLabel={t('add.new')}>
           <Icon name="add" size={28} color={c.text} />
         </Tap>
-        <Tap style={s.fab} scaleTo={0.9} onPress={() => router.push('/scan')} accessibilityLabel={t('scan.hint')}>
+        <Tap style={s.fab} scaleTo={0.9} onPress={() => openScreen('/scan')} accessibilityLabel={t('scan.hint')}>
           <Icon name="qr" size={32} color={c.onAccent} />
         </Tap>
       </View>
@@ -114,7 +115,7 @@ function TransactionRow({ tx }: { tx: Row }) {
     <Tap
       onPress={() => {
         perfMark('tx');
-        router.push(`/transaction/${tx.id}`);
+        openScreen(`/transaction/${tx.id}`);
       }}
       highlight
       scaleTo={0.99}

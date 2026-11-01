@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
@@ -100,9 +100,13 @@ export default function AddScreen() {
     setFocusNote(true);
   };
 
+  // a double tap on Save must not store the entry twice (and go back two screens)
+  const saved = useRef(false);
   const save = () => {
+    if (saved.current) return;
     if (tiyn <= 0) return setProblem(t('add.needAmount'));
     if (!ready) return setProblem(t('add.needCategory'));
+    saved.current = true;
     saveManual({ kind, amount: tiyn, categoryId: category!.id, note, occurredAt }, id);
     router.back();
   };

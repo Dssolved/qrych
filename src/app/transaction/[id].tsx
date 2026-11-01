@@ -27,6 +27,7 @@ import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };
 
@@ -163,7 +164,7 @@ export default function TransactionScreen() {
               onPress={() =>
                 isReceipt
                   ? setPicking({ mode: 'item', itemId: it.id, sortOut: false })
-                  : router.push({ pathname: '/add', params: { id } })
+                  : openScreen({ pathname: '/add', params: { id } })
               }
             />
           ))}

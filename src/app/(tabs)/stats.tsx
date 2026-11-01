@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -20,6 +19,7 @@ import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow 
 import { usePerfMount } from '@/lib/perf';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 const ease = LinearTransition.duration(220);
 
@@ -64,7 +64,7 @@ function StatsScreen() {
   const moneyColor = kind === 'income' ? c.income : c.expense;
 
   const openCategory = (id: number | null) =>
-    router.push({
+    openScreen({
       pathname: '/category/[id]',
       params: { id: id == null ? 'none' : String(id), start: period.start, end: period.end, pk: period.kind, kind },
     });
