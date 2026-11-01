@@ -174,9 +174,10 @@ function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex,
       title = tx.storeName ?? '…';
       subtitle = tx.status === 'ok' ? categoriesLine : waiting;
     } else {
-      // manual: the category is what it is, the note is the detail
-      title = top !== undefined ? cats.fullName(top) : (tx.note ?? '');
-      subtitle = tx.note ?? '';
+      // manual: the store if given, else what was bought (the categories of a split purchase); the note is the detail
+      const what = names.length > 1 ? categoriesLine : top !== undefined ? cats.fullName(top) : '';
+      title = tx.storeName ?? (what || (tx.note ?? ''));
+      subtitle = tx.storeName ? [what, tx.note].filter(Boolean).join(' · ') : (tx.note ?? '');
     }
 
     if (tx.status === 'ok') {

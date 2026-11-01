@@ -18,7 +18,7 @@ import {
   setTransactionCategory,
   setTransactionNote,
 } from '@/db/repo';
-import type { Item } from '@/db/schema';
+import type { Item, Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { formatDateTime } from '@/lib/dates';
@@ -96,6 +96,13 @@ export default function TransactionScreen() {
       <ScrollView contentContainerStyle={s.content}>
         {noticeText && <Text style={s.notice}>{noticeText}</Text>}
 
+        {!isReceipt ? (
+          <ManualSummary
+            tx={tx}
+            items={items}
+            onCategory={() => setPicking({ mode: 'all' })}
+          />
+        ) : (
         <Card>
           <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
             <Text style={s.store} numberOfLines={2}>
@@ -112,6 +119,7 @@ export default function TransactionScreen() {
           )}
           <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
+        )}
 
         {tx.status !== 'ok' && (
           <Card style={{ gap: 6 }}>
@@ -154,6 +162,8 @@ export default function TransactionScreen() {
           </>
         )}
 
+        {!isReceipt && items.length > 1 && <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>}
+        {(isReceipt || items.length > 1) && (
         <Animated.View layout={LinearTransition.duration(220)} style={s.items}>
           {items.map((it, i) => (
             <ItemRow
@@ -169,6 +179,11 @@ export default function TransactionScreen() {
             />
           ))}
         </Animated.View>
+        )}
+        {/* after the parts of a split purchase, under the category of a single one */}
+        {!isReceipt && (
+          <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />
+        )}
       </ScrollView>
 
       <CategoryPicker
@@ -205,8 +220,9 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
       <EmojiTile emoji={cats.icon(item.categoryId)} colorKey={cats.colorKey(item.categoryId)} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.itemName} numberOfLines={2}>
-          {item.name}
+          {isReceipt ? item.name : cats.fullName(item.categoryId)}
         </Text>
+        {isReceipt && (
         <View style={s.metaRow}>
           <Text style={[s.meta, item.categoryId == null && { color: c.warning }]} numberOfLines={1}>
             {cats.fullName(item.categoryId)}
@@ -219,9 +235,54 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
             </View>
           )}
         </View>
+        )}
       </View>
       <Text style={s.itemSum}>{formatMoney(item.sum)}</Text>
     </Tap>
+  );
+}
+
+/**
+ * A manual entry: amount first, then where and when, the comment, and its category as a tappable row
+ * (a split purchase lists its parts below instead).
+ */
+function ManualSummary({
+  tx,
+  items,
+  onCategory,
+}: {
+  tx: Transaction;
+  items: Item[];
+  onCategory: () => void;
+}) {
+  const { t } = useTranslation();
+  const cats = useCategories();
+  const c = usePalette();
+  const s = useStyles();
+  const only = items.length === 1 ? items[0] : undefined;
+  return (
+    <>
+      <Card style={{ gap: 2 }}>
+        <Text style={[s.total, { marginTop: 0, color: tx.kind === 'income' ? c.income : c.expense }]}>
+          {formatMoney(tx.total)}
+        </Text>
+        {tx.storeName && <Text style={s.store}>{tx.storeName}</Text>}
+        <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
+        {!!tx.note && <Text style={s.noteText}>{tx.note}</Text>}
+      </Card>
+      {only && (
+        <Card style={{ padding: 0, overflow: 'hidden' }}>
+          <Tap highlight onPress={onCategory} style={s.categoryRow}>
+            <EmojiTile emoji={cats.icon(only.categoryId)} colorKey={cats.colorKey(only.categoryId)} size={40} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.meta}>{t('add.category')}</Text>
+              <Text style={s.itemName}>{cats.fullName(only.categoryId)}</Text>
+            </View>
+            <Icon name="chevronRight" size={22} color={c.faint} />
+          </Tap>
+        </Card>
+      )}
+    </>
   );
 }
 
@@ -307,6 +368,8 @@ const useStyles = makeStyles((c, t) =>
     storeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     store: { ...t.title, color: c.text, flexShrink: 1 },
     muted: { ...t.footnote, color: c.muted, marginTop: 4 },
+    noteText: { ...t.body, color: c.text, marginTop: 8 },
+    categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
     noteInput: { ...t.subhead, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },
     total: { ...t.display, color: c.text, marginTop: 12, fontVariant: ['tabular-nums'] },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

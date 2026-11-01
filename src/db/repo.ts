@@ -274,19 +274,36 @@ export async function retryPendingReceipts(minIntervalMinutes = 10) {
 
 export type ManualInput = {
   kind: Kind;
+  /** the whole purchase */
   amount: number;
+  /** category of what's left after the parts */
   categoryId: number;
+  /** a purchase split by category: each part is its own item, the rest stays in categoryId */
+  parts: { categoryId: number; amount: number }[];
   note: string | null;
+  store: string | null;
   occurredAt: string;
 };
 
+/** Saves a manual entry: one item, or the main item plus parts when the purchase is split. */
 export function saveManual(input: ManualInput, id?: number): number {
   const note = input.note?.trim() || null;
-  const category = db.select().from(categories).where(eq(categories.id, input.categoryId)).get();
-  const itemName = note ?? category?.name ?? 'Без названия';
+  const rest = input.amount - input.parts.reduce((a, p) => a + p.amount, 0);
+  if (rest <= 0 || input.parts.some((p) => p.amount <= 0)) throw new Error('parts exceed the total');
+  // manual items have no product name of their own: screens show their category instead
+  const lines = [
+    { name: note ?? '', sum: rest, categoryId: input.categoryId },
+    ...input.parts.map((p) => ({ name: '', sum: p.amount, categoryId: p.categoryId })),
+  ];
 
   return db.transaction((t) => {
-    const values = { kind: input.kind, total: input.amount, note, occurredAt: input.occurredAt };
+    const values = {
+      kind: input.kind,
+      total: input.amount,
+      note,
+      storeName: input.store?.trim() || null,
+      occurredAt: input.occurredAt,
+    };
     const txId = id
       ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
       : t
@@ -295,16 +312,12 @@ export function saveManual(input: ManualInput, id?: number): number {
           .returning({ id: transactions.id })
           .get().id;
     t.delete(items).where(eq(items.transactionId, txId)).run();
-    t.insert(items)
-      .values({
-        transactionId: txId,
-        name: itemName,
-        price: input.amount,
-        sum: input.amount,
-        categoryId: input.categoryId,
-        categorySource: 'user',
-      })
-      .run();
+    lines.forEach((line, position) =>
+      t
+        .insert(items)
+        .values({ transactionId: txId, position, price: line.sum, ...line, categorySource: 'user' })
+        .run(),
+    );
     return txId;
   });
 }
@@ -344,6 +357,18 @@ export const noteHistory = (): NoteUse[] =>
     .groupBy(transactions.note, items.categoryId)
     .all()
     .map((r) => ({ note: r.note!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
+
+/** Store names typed for manual entries and seen on receipts, most used first. */
+export const storeNames = () =>
+  db
+    .select({ name: transactions.storeName, n: count() })
+    .from(transactions)
+    .where(and(isNotNull(transactions.storeName), ne(transactions.storeName, '')))
+    .groupBy(transactions.storeName)
+    .orderBy(desc(count()), desc(max(transactions.occurredAt)))
+    .limit(40)
+    .all()
+    .map((r) => r.name!);
 
 /** Every comment that has a #tag, receipts included: the tag list is built from them. */
 export const taggedNotes = () =>
