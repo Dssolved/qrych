@@ -15,7 +15,8 @@ class KaspiNotificationsModule : Module() {
     Function("isEnabled") {
       val context = appContext.reactContext ?: return@Function false
       val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
-      enabled.contains(context.packageName)
+      // exact package match: "kz.qrych.app" is a prefix of "kz.qrych.app.dev"
+      enabled.split(':').any { ComponentName.unflattenFromString(it)?.packageName == context.packageName }
     }
 
     /** Opens the system screen where notification access is granted; false if there is no activity. */
