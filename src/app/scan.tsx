@@ -42,6 +42,10 @@ export default function ScanScreen() {
   const [message, setMessage] = useState<string>();
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
+  // a code that is not a receipt stays in view: complain once, not every 1.5 s
+  const lastForeign = useRef<string | null>(null);
+  // no code read for a while (crumpled or faint print): 1 — a hint, 2 — also a way out to manual entry
+  const [stuck, setStuck] = useState<0 | 1 | 2>(0);
   // timings of this visit for the scan log; a visit without a receipt is logged on close
   const visit = useRef({ start: 0, cameraAt: 0, foreign: 0, torch: false, logged: false });
 
@@ -100,8 +104,18 @@ export default function ScanScreen() {
     setPhase('scanning');
   };
 
+  useEffect(() => {
+    if (phase !== 'scanning') return;
+    const hint = setTimeout(() => setStuck((v) => (v < 1 ? 1 : v)), 5000);
+    const manual = setTimeout(() => setStuck(2), 15000);
+    return () => {
+      clearTimeout(hint);
+      clearTimeout(manual);
+    };
+  }, [phase]);
+
   const handle = async (data: string) => {
-    if (locked.current) return;
+    if (locked.current || data === lastForeign.current) return;
     locked.current = true;
     setPhase('loading');
     setMessage(undefined);
@@ -126,6 +140,7 @@ export default function ScanScreen() {
       setTimeout(() => router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } }), 320);
     } catch (e) {
       v.foreign += 1;
+      lastForeign.current = data;
       setMessage(thrownText(t, e));
       setPhase('error');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -180,7 +195,7 @@ export default function ScanScreen() {
           <Icon name="close" size={24} color="#fff" />
         </RoundButton>
         {permission?.granted && (
-          <RoundButton onPress={() => setTorch((v) => !v)} label="torch" active={torch}>
+          <RoundButton onPress={() => setTorch((v) => !v)} label="torch" active={torch} nudge={stuck > 0 && !torch}>
             <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? '#111' : '#fff'} />
           </RoundButton>
         )}
@@ -193,9 +208,25 @@ export default function ScanScreen() {
           {phase === 'loading' && <ActivityIndicator color="#fff" />}
           {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
           <Text style={[s.text, { fontFamily: type.family }, phase === 'error' && { color: c.warning }]}>
-            {phase === 'loading' ? t('scan.loading') : phase === 'error' ? message : scanning ? t('scan.hint') : ''}
+            {phase === 'loading'
+              ? t('scan.loading')
+              : phase === 'error'
+                ? message
+                : scanning
+                  ? t(stuck ? 'scan.stuckHint' : 'scan.hint')
+                  : ''}
           </Text>
         </View>
+        {stuck === 2 && scanning && (
+          <Animated.View entering={FadeInDown.duration(300)}>
+            <Pressable
+              onPress={() => router.replace('/add')}
+              hitSlop={8}
+              style={({ pressed }) => [s.pill, s.manual, pressed && { opacity: 0.7 }]}>
+              <Text style={[s.text, { fontFamily: type.family }]}>{t('scan.manual')}</Text>
+            </Pressable>
+          </Animated.View>
+        )}
       </Animated.View>
     </View>
   );
@@ -206,18 +237,21 @@ function RoundButton({
   onPress,
   label,
   active,
+  nudge,
 }: {
   children: React.ReactNode;
   onPress: () => void;
   label: string;
   active?: boolean;
+  /** draws attention: the torch while a code is not found */
+  nudge?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
       hitSlop={12}
       accessibilityLabel={label}
-      style={({ pressed }) => [s.round, active && { backgroundColor: '#fff' }, pressed && { opacity: 0.7 }]}>
+      style={({ pressed }) => [s.round, active && { backgroundColor: '#fff' }, nudge && s.nudge, pressed && { opacity: 0.7 }]}>
       {children}
     </Pressable>
   );
@@ -242,7 +276,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center' },
+  nudge: { borderWidth: 2, borderColor: '#fff' },
+  bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center', gap: 12 },
+  manual: { backgroundColor: 'rgba(255,255,255,0.18)' },
   pill: {
     flexDirection: 'row',
     gap: 10,
