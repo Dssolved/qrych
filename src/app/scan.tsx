@@ -21,7 +21,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { Button } from '@/components/ui';
 import { addReceiptFromQr } from '@/db/repo';
+import { toLocalIso } from '@/lib/dates';
 import { thrownText } from '@/lib/errors';
+import { addScanLog } from '@/lib/scanLog';
 import { usePalette, useTypography } from '@/lib/theme';
 
 const FRAME = 260;
@@ -40,6 +42,28 @@ export default function ScanScreen() {
   const [message, setMessage] = useState<string>();
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
+  // timings of this visit for the scan log; a visit without a receipt is logged on close
+  const visit = useRef({ start: 0, cameraAt: 0, foreign: 0, torch: false, logged: false });
+
+  useEffect(() => {
+    const v = visit.current;
+    v.start = performance.now();
+    return () => {
+      if (v.logged) return;
+      addScanLog({
+        at: toLocalIso(new Date()),
+        cameraMs: v.cameraAt ? Math.round(v.cameraAt - v.start) : undefined,
+        totalMs: Math.round(performance.now() - v.start),
+        result: 'closed',
+        foreign: v.foreign,
+        torch: v.torch,
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (torch) visit.current.torch = true;
+  }, [torch]);
 
   const cover = useSharedValue(1); // black cover over the camera until it delivers frames
   const frameIn = useSharedValue(0); // 0 -> 1: corners fly in
@@ -70,6 +94,7 @@ export default function ScanScreen() {
   }, [phase, pulse, shake]);
 
   const onCameraReady = () => {
+    if (!visit.current.cameraAt) visit.current.cameraAt = performance.now();
     cover.set(withTiming(0, { duration: 350 }));
     frameIn.set(withDelay(120, withSpring(1, { damping: 16, stiffness: 140 })));
     setPhase('scanning');
@@ -80,13 +105,27 @@ export default function ScanScreen() {
     locked.current = true;
     setPhase('loading');
     setMessage(undefined);
+    const v = visit.current;
+    const readAt = performance.now();
     try {
       const res = await addReceiptFromQr(data);
+      v.logged = true;
+      addScanLog({
+        at: toLocalIso(new Date()),
+        cameraMs: v.cameraAt ? Math.round(v.cameraAt - v.start) : undefined,
+        findMs: v.cameraAt ? Math.round(readAt - v.cameraAt) : undefined,
+        ofdMs: Math.round(performance.now() - readAt),
+        result: res.status,
+        error: res.status === 'pending' ? res.error : undefined,
+        foreign: v.foreign,
+        torch: v.torch,
+      });
       setPhase('success');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // let the success state register before the screen changes
       setTimeout(() => router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } }), 320);
     } catch (e) {
+      v.foreign += 1;
       setMessage(thrownText(t, e));
       setPhase('error');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

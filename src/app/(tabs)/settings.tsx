@@ -13,6 +13,7 @@ import { seedDemoData } from '@/db/demo';
 import { clearAllData, exportBackup, listBankNotifications, retryPendingReceipts } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
+import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
@@ -32,6 +33,7 @@ function SettingsScreen() {
   const s = useStyles();
   const c = usePalette();
   const settings = useSettings();
+  const scanLog = useScanLog();
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -132,6 +134,18 @@ function SettingsScreen() {
         <Text style={s.h}>{t('settings.receipts')}</Text>
         <Text style={s.muted}>{t('settings.receiptsHint')}</Text>
         <Button title={t('settings.recheck')} icon="refresh" disabled={busy} onPress={() => run(() => retryPendingReceipts(0))} />
+      </Card>
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <Tap highlight onPress={() => openScreen('/scan-log')} style={s.navRow}>
+          <Icon name="qr" size={24} color={c.text} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.h}>{t('scanLog.title')}</Text>
+            <Text style={s.muted}>{t('scanLog.hint')}</Text>
+          </View>
+          <Text style={s.muted}>{scanLog.length}</Text>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
       </Card>
 
       <Card style={{ gap: 10 }}>

@@ -84,6 +84,7 @@ export default function RootLayout() {
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />
         <Stack.Screen name="categories/[id]" options={{ title: '' }} />
         <Stack.Screen name="bank-notifications" options={{ title: t('bank.title') }} />
+        <Stack.Screen name="scan-log" options={{ title: t('scanLog.title') }} />
       </Stack>
       </CategoriesProvider>
     </ThemeProvider>

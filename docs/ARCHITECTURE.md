@@ -44,6 +44,7 @@ src/lib/
   theme.ts               палитра, makeStyles, useTypography; palette.generated.ts — сгенерированные цвета
   typography.ts          шрифты и шкала текста
   settings.ts            настройки (язык, тема, dev-переключатели) в expo-sqlite/kv-store
+  scanLog.ts             журнал сканов (время камеры, поиска кода, ОФД) в kv-store, последние 50
   dates.ts, money.ts, errors.ts
 src/hooks/useCategories.tsx CategoriesProvider + useCategories: одно дерево категорий на приложение, имена, цвета
 src/hooks/useAfterFirstFrame.ts  отложить тяжёлую часть экрана на кадр
