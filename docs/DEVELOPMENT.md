@@ -50,6 +50,7 @@ adb shell dumpsys window | grep mCurrentFocus   # должно быть kz.qrych
 ## Когда что-то зависло
 | Симптом | Что делать |
 | --- | --- |
+| QRych Dev после повторного открытия (`openapp`, когда он уже запущен) — пустой чёрный или белый экран | `am force-stop kz.qrych.app.dev`, затем `openapp` и подождать до ~30 с: в dev-режиме JS грузится долго; готово, когда в `logcat` есть `Running "main"` |
 | QRych Dev: «Failed to connect to localhost:8081» | Metro не запущен или пропал проброс: `npm run dev` (сам восстанавливает `adb reverse`), затем команда открытия выше |
 | `curl http://localhost:8081/status` не отвечает, хотя порт занят | Metro завис. Найти процесс на 8081 (`Get-NetTCPConnection -LocalPort 8081`), убить, запустить `npm run dev` заново |
 | После остановки фоновой задачи `npm run dev` порт 8081 всё ещё занят | Остался «осиротевший» `node ... expo start` — убить его по PID (см. строку выше) |
