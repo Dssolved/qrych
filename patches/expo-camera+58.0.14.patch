@@ -1,8 +1,18 @@
 diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
-index a676d64..ce0ddf9 100644
+index a676d64..9469b47 100644
 --- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
 +++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
-@@ -573,7 +573,11 @@ class ExpoCameraView(
+@@ -93,6 +93,9 @@ import kotlin.properties.Delegates
+ const val ANIMATION_FAST_MILLIS = 50L
+ const val ANIMATION_SLOW_MILLIS = 100L
+ 
++// QRych patch: how fast the auto-zoom moves, in zoom ratio per second
++private const val ZOOM_PER_SECOND = 1.5f
++
+ @SuppressLint("ViewConstructor")
+ class ExpoCameraView(
+   context: Context,
+@@ -573,7 +576,11 @@ class ExpoCameraView(
        .also { analyzer ->
          if (shouldScanBarcodes && CameraUtils.isMLKitBarcodeScannerAvailable()) {
            try {
@@ -15,7 +25,7 @@ index a676d64..ce0ddf9 100644
                onBarcodeScanned(it)
              }.also {
                analyzer.setAnalyzer(ContextCompat.getMainExecutor(context), it)
-@@ -585,6 +589,7 @@ class ExpoCameraView(
+@@ -585,6 +592,7 @@ class ExpoCameraView(
        }
  
    private fun releaseBarcodeAnalyzer() {
@@ -23,28 +33,37 @@ index a676d64..ce0ddf9 100644
      imageAnalysisUseCase?.clearAnalyzer()
      barcodeAnalyzer?.close()
      barcodeAnalyzer = null
-@@ -679,6 +684,28 @@ class ExpoCameraView(
+@@ -679,6 +687,37 @@ class ExpoCameraView(
      }
    }
  
-+  // QRych patch: the auto-zoom eases to the suggested ratio instead of jumping, and eases back to ×1
-+  // when the code is still not read a moment later (a crumpled or faint print), so the camera
-+  // refocuses on the whole receipt instead of staying stuck zoomed in.
++  // QRych patch: the auto-zoom glides to the suggested ratio at a steady pace (×1 → ×2.5 in about
++  // a second, easing in and out) like the system scanner, instead of jumping. ML Kit repeats its
++  // suggestion several times a second: a near-identical one does not restart the glide. When the code
++  // is still not read a moment after arriving (a crumpled or faint print), the zoom glides back to ×1
++  // so the camera refocuses on the whole receipt instead of staying stuck zoomed in.
 +  private var zoomAnimator: android.animation.ValueAnimator? = null
++  private var zoomNow = 1f
++  private var zoomTarget = 1f
 +  private val zoomReset = Runnable { easeZoomTo(1f, reset = false) }
 +
 +  private fun easeZoomTo(ratio: Float, reset: Boolean = true) {
-+    removeCallbacks(zoomReset)
-+    if (reset && ratio > 1.05f) postDelayed(zoomReset, 2500)
 +    val cam = camera ?: return
-+    val zoomState = cam.cameraInfo.zoomState.value
-+    val from = zoomState?.zoomRatio ?: 1f
-+    val to = ratio.coerceIn(1f, zoomState?.maxZoomRatio ?: 1f)
++    val to = ratio.coerceIn(1f, cam.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f)
++    if (zoomAnimator?.isRunning == true && kotlin.math.abs(to - zoomTarget) < 0.2f) return
++    val from = zoomNow
++    zoomTarget = to
++    val millis = (kotlin.math.abs(to - from) / ZOOM_PER_SECOND * 1000).toLong().coerceIn(250L, 1200L)
++    removeCallbacks(zoomReset)
++    if (reset && to > 1.05f) postDelayed(zoomReset, millis + 2000)
 +    zoomAnimator?.cancel()
 +    zoomAnimator = android.animation.ValueAnimator.ofFloat(from, to).apply {
-+      duration = 400
-+      interpolator = android.view.animation.DecelerateInterpolator(1.6f)
-+      addUpdateListener { cam.cameraControl.setZoomRatio(it.animatedValue as Float) }
++      duration = millis
++      interpolator = android.view.animation.AccelerateDecelerateInterpolator()
++      addUpdateListener {
++        zoomNow = it.animatedValue as Float
++        cam.cameraControl.setZoomRatio(zoomNow)
++      }
 +      start()
 +    }
 +  }
