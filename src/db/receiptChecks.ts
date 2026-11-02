@@ -1,0 +1,111 @@
+// Re-checking receipts OFD did not have yet. No background task: OFD usually gets a receipt within
+// minutes and the app is opened later, so checks run when the app opens and while it stays open
+// (every 30 s on the receipt's own screen). After AUTO_DAYS the app stops checking by itself.
+// See DECISIONS → «Проверка ОФД без фона».
+import { and, count, eq, gte, isNull, lt, or } from 'drizzle-orm';
+import { useSyncExternalStore } from 'react';
+
+import { fromLocalIso, toLocalIso } from '@/lib/dates';
+
+import { db } from './client';
+import { resolveReceipt } from './repo';
+import { items, transactions } from './schema';
+
+export const AUTO_DAYS = 3;
+
+/** Purchases older than this are no longer checked automatically. */
+const autoSince = () => toLocalIso(new Date(Date.now() - AUTO_DAYS * 86_400_000));
+
+export const isStale = (occurredAt: string) => fromLocalIso(occurredAt).getTime() < Date.now() - AUTO_DAYS * 86_400_000;
+
+// ---------- which receipts are being checked right now (rows show «Проверяем…») ----------
+
+let checking: ReadonlySet<number> = new Set();
+const checkingListeners = new Set<() => void>();
+const setChecking = (id: number, on: boolean) => {
+  const next = new Set(checking);
+  if (on) next.add(id);
+  else next.delete(id);
+  checking = next;
+  checkingListeners.forEach((l) => l());
+};
+
+export function useChecking(): ReadonlySet<number> {
+  return useSyncExternalStore(
+    (l) => {
+      checkingListeners.add(l);
+      return () => checkingListeners.delete(l);
+    },
+    () => checking,
+  );
+}
+
+// ---------- receipts read while the user was elsewhere (the «чек разобран» banner) ----------
+
+export type Resolved = { id: number; store: string | null; items: number };
+let resolved: Resolved | null = null;
+const resolvedListeners = new Set<() => void>();
+const setResolved = (r: Resolved | null) => {
+  resolved = r;
+  resolvedListeners.forEach((l) => l());
+};
+export const dismissResolved = () => setResolved(null);
+
+export function useResolved(): Resolved | null {
+  return useSyncExternalStore(
+    (l) => {
+      resolvedListeners.add(l);
+      return () => resolvedListeners.delete(l);
+    },
+    () => resolved,
+  );
+}
+
+// ---------- the receipt open on screen gets no banner of its own ----------
+
+let viewing: number | null = null;
+export const setViewing = (id: number | null) => {
+  viewing = id;
+};
+
+// ---------- checks ----------
+
+/**
+ * Asks OFD for one receipt. `quiet`: the user is looking at this receipt, so no banner.
+ * Returns true when the receipt is now loaded.
+ */
+export async function checkReceipt(id: number, { quiet = false } = {}): Promise<boolean> {
+  if (checking.has(id)) return false;
+  setChecking(id, true);
+  try {
+    const res = await resolveReceipt(id);
+    if (res.ok && !quiet && viewing !== id) {
+      const tx = db.select({ store: transactions.storeName }).from(transactions).where(eq(transactions.id, id)).get();
+      const n = db.select({ n: count() }).from(items).where(eq(items.transactionId, id)).get()?.n ?? 0;
+      setResolved({ id, store: tx?.store ?? null, items: n });
+    }
+    return res.ok;
+  } finally {
+    setChecking(id, false);
+  }
+}
+
+/**
+ * Checks pending receipts not asked about in the last `minIntervalMs`.
+ * `all`: also the ones older than AUTO_DAYS (pull to refresh, «Перепроверить сейчас»).
+ */
+export async function checkPending({ minIntervalMs = 60_000, all = false } = {}) {
+  const threshold = toLocalIso(new Date(Date.now() - minIntervalMs));
+  const due = db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.status, 'pending'),
+        all ? undefined : gte(transactions.occurredAt, autoSince()),
+        or(isNull(transactions.lastAttemptAt), lt(transactions.lastAttemptAt, threshold)),
+      ),
+    )
+    .all();
+  for (const { id } of due) await checkReceipt(id);
+}

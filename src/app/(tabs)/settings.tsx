@@ -9,8 +9,9 @@ import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { Button, Card, Segmented } from '@/components/ui';
-import { addDemoPendingReceipt, seedDemoData } from '@/db/demo';
-import { clearAllData, exportBackup, listBankNotifications, retryPendingReceipts } from '@/db/repo';
+import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData } from '@/db/demo';
+import { checkPending } from '@/db/receiptChecks';
+import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
@@ -108,6 +109,7 @@ function SettingsScreen() {
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
+            <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
           </View>
         )}
       </Card>
@@ -134,7 +136,7 @@ function SettingsScreen() {
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.receipts')}</Text>
         <Text style={s.muted}>{t('settings.receiptsHint')}</Text>
-        <Button title={t('settings.recheck')} icon="refresh" disabled={busy} onPress={() => run(() => retryPendingReceipts(0))} />
+        <Button title={t('settings.recheck')} icon="refresh" disabled={busy} onPress={() => run(() => checkPending({ minIntervalMs: 0, all: true }))} />
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>

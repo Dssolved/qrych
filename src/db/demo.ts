@@ -7,6 +7,7 @@ import { toLocalIso } from '@/lib/dates';
 import { parseReceipt } from '@/lib/ofd';
 
 import { db } from './client';
+import { checkPending } from './receiptChecks';
 import { addReceiptFromQr, saveManual, saveParsedReceipt } from './repo';
 import { categories, type Kind, transactions } from './schema';
 
@@ -84,4 +85,21 @@ export async function addDemoPendingReceipt() {
   const now = new Date();
   const t = toLocalIso(now).replace(/[-:]/g, '').slice(0, 15);
   await addReceiptFromQr(`https://consumer.oofd.kz/?i=9${now.getTime() % 1e7}&f=010100805135&s=3150.00&t=${t}`);
+}
+
+/** A pending receipt OFD does have (the Small one), checked right away: for testing the «чек разобран» banner. */
+export async function addDemoLoadingReceipt() {
+  db.insert(transactions)
+    .values({
+      kind: 'expense',
+      source: 'qr',
+      status: 'pending',
+      occurredAt: toLocalIso(new Date()),
+      total: 562400,
+      qrUrl: 'http://consumer.oofd.kz?i=21501233&f=010101710193&s=5624.00&t=20261030T170842',
+      kkmId: 'demo',
+      fiscalId: `demo-loading-${Date.now()}`,
+    })
+    .run();
+  await checkPending();
 }

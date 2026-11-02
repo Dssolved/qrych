@@ -58,8 +58,9 @@ export default function AddScreen() {
   const c = usePalette();
   const s = useStyles();
   const [init] = useState(() => loadInitial(id));
-  // editing opens on the filled-in summary; a new entry starts with the amount
-  const firstStep: Step = id ? 'details' : 'amount';
+  // editing opens on the filled-in summary; a new entry starts with the amount;
+  // a receipt OFD never gave becomes a manual entry: amount and date are known, the category is not
+  const firstStep: Step = !id ? 'amount' : init.categoryId == null ? 'category' : 'details';
   const [step, setStep] = useState<Step>(firstStep);
   const [kind, setKind] = useState<Kind>(init.kind);
   const [expr, setExpr] = useState(init.expr);

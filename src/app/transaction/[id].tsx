@@ -8,12 +8,12 @@ import { CategoryPicker } from '@/components/CategoryPicker';
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
+import { checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
 import {
   deleteTransaction,
   getItems,
   getTransaction,
   renameMerchant,
-  resolveReceipt,
   setItemCategory,
   setTransactionCategory,
   setTransactionNote,
@@ -43,7 +43,22 @@ export default function TransactionScreen() {
   const items = useDbQuery(() => getItems(id), ['items'], id);
   const [picking, setPicking] = useState<Picking>();
   const [renaming, setRenaming] = useState(false);
-  const [retrying, setRetrying] = useState(false);
+  const retrying = useChecking().has(id);
+  const waiting = tx?.status === 'pending';
+  const stale = !!tx && isStale(tx.occurredAt);
+
+  // a receipt read while it is on screen needs no banner
+  useEffect(() => {
+    setViewing(id);
+    return () => setViewing(null);
+  }, [id]);
+
+  // standing at the till waiting for OFD: check often while this receipt is open
+  useEffect(() => {
+    if (!waiting || stale) return;
+    const timer = setInterval(() => checkReceipt(id, { quiet: true }).catch(() => {}), 30_000);
+    return () => clearInterval(timer);
+  }, [id, waiting, stale]);
 
   if (!tx) return null;
 
@@ -51,11 +66,7 @@ export default function TransactionScreen() {
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
 
-  const retry = async () => {
-    setRetrying(true);
-    await resolveReceipt(id);
-    setRetrying(false);
-  };
+  const retry = () => checkReceipt(id, { quiet: true }).catch(() => {});
 
   const remove = () =>
     Alert.alert(t('tx.deleteConfirm'), undefined, [
@@ -83,7 +94,7 @@ export default function TransactionScreen() {
     setPicking(next ? { mode: 'item', itemId: next.id, sortOut: true } : undefined);
   };
 
-  const noticeText = notice === 'duplicate' ? t('tx.duplicate') : notice === 'pending' ? t('tx.pendingNotice') : null;
+  const noticeText = notice === 'duplicate' ? t('tx.duplicate') : null;
 
   return (
     <>
@@ -104,12 +115,15 @@ export default function TransactionScreen() {
           />
         ) : (
         <Card>
-          <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
-            <Text style={s.store} numberOfLines={2}>
-              {tx.storeName ?? (isReceipt ? '…' : cats.fullName(items[0]?.categoryId))}
-            </Text>
-            {tx.storeBin && <Icon name="edit" size={18} color={c.faint} />}
-          </Pressable>
+          {/* a receipt OFD has not given yet has no store: only the date and the total from the QR */}
+          {(!isReceipt || !!tx.storeName) && (
+            <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
+              <Text style={s.store} numberOfLines={2}>
+                {tx.storeName ?? cats.fullName(items[0]?.categoryId)}
+              </Text>
+              {tx.storeBin && <Icon name="edit" size={18} color={c.faint} />}
+            </Pressable>
+          )}
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
           {isReceipt ? (
@@ -122,13 +136,24 @@ export default function TransactionScreen() {
         )}
 
         {tx.status !== 'ok' && (
-          <Card style={{ gap: 6 }}>
+          <Card style={{ gap: 8 }}>
             <View style={s.statusRow}>
-              <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={20} color={c.warning} />
-              <Text style={s.statusTitle}>{tx.status === 'pending' ? t('tx.pendingTitle') : t('tx.errorTitle')}</Text>
+              <Icon name={tx.status === 'error' ? 'warning' : 'pending'} size={20} color={c.warning} />
+              <Text style={s.statusTitle}>
+                {tx.status === 'error' ? t('tx.errorTitle') : stale ? t('tx.staleTitle') : t('tx.pendingTitle')}
+              </Text>
             </View>
-            {tx.lastError && <Text style={s.muted}>{errorText(t, tx.lastError)}</Text>}
-            <Text style={s.muted}>{t('tx.attempts', { count: tx.attempts })}</Text>
+            <Text style={s.muted}>
+              {tx.status === 'error' ? errorText(t, tx.lastError) : stale ? t('tx.staleBody') : t('tx.pendingBody')}
+            </Text>
+            {/* what OFD answered last time: tells a receipt still on its way from a store whose receipts never come */}
+            {!!tx.lastAttemptAt && (
+              <Text style={s.small}>
+                {[t('tx.lastCheck', { time: formatDateTime(tx.lastAttemptAt) }), tx.status === 'pending' && errorText(t, tx.lastError)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            )}
             <Button
               title={retrying ? t('tx.retrying') : t('tx.retry')}
               icon="refresh"
@@ -136,6 +161,14 @@ export default function TransactionScreen() {
               disabled={retrying}
               style={{ marginTop: 6 }}
             />
+            {(stale || tx.status === 'error') && (
+              <Button
+                title={t('tx.manual')}
+                icon="edit"
+                variant="primary"
+                onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })}
+              />
+            )}
           </Card>
         )}
         {tx.status === 'ok' && tx.lastError && <Text style={s.warn}>{errorText(t, tx.lastError)}</Text>}
@@ -368,6 +401,7 @@ const useStyles = makeStyles((c, t) =>
     storeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     store: { ...t.title, color: c.text, flexShrink: 1 },
     muted: { ...t.footnote, color: c.muted, marginTop: 4 },
+    small: { ...t.caption, color: c.faint },
     noteText: { ...t.body, color: c.text, marginTop: 8 },
     categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
     noteInput: { ...t.subhead, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },

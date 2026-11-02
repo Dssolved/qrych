@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lt, max, ne, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
@@ -274,22 +274,6 @@ export function recheckMismatches() {
   }
 }
 
-/** Re-checks receipts OFD did not have yet. Called on app start / list focus. */
-export async function retryPendingReceipts(minIntervalMinutes = 10) {
-  const threshold = toLocalIso(new Date(Date.now() - minIntervalMinutes * 60_000));
-  const pending = db
-    .select({ id: transactions.id })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.status, 'pending'),
-        or(isNull(transactions.lastAttemptAt), lt(transactions.lastAttemptAt, threshold)),
-      ),
-    )
-    .all();
-  for (const { id } of pending) await resolveReceipt(id);
-}
-
 // ---------- manual entries ----------
 
 export type ManualInput = {
@@ -323,12 +307,16 @@ export function saveManual(input: ManualInput, id?: number): number {
       note,
       storeName: input.store?.trim() || null,
       occurredAt: input.occurredAt,
+      // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
+      source: 'manual' as const,
+      status: 'ok' as const,
+      lastError: null,
     };
     const txId = id
       ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
       : t
           .insert(transactions)
-          .values({ ...values, source: 'manual' })
+          .values(values)
           .returning({ id: transactions.id })
           .get().id;
     t.delete(items).where(eq(items.transactionId, txId)).run();

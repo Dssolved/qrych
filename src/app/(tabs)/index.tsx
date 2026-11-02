@@ -1,13 +1,14 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
-import { listMonthItemSums, listMonthTransactions, retryPendingReceipts } from '@/db/repo';
+import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
+import { listMonthItemSums, listMonthTransactions } from '@/db/repo';
 import type { Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { type CategoryIndex, useCategories } from '@/hooks/useCategories';
@@ -28,24 +29,19 @@ export default function TransactionsScreen() {
   const s = useStyles();
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [refreshing, setRefreshing] = useState(false);
+  const checking = useChecking();
 
   const txs = useDbQuery(() => listMonthTransactions(month), ['transactions'], month);
   const sums = useDbQuery(() => listMonthItemSums(month), ['transactions', 'items'], month);
 
-  useFocusEffect(
-    useCallback(() => {
-      retryPendingReceipts().catch(() => {});
-    }, []),
-  );
-
   const onRefresh = async () => {
     setRefreshing(true);
-    await retryPendingReceipts(0).catch(() => {});
+    await checkPending({ minIntervalMs: 0, all: true }).catch(() => {});
     setRefreshing(false);
   };
 
   const { sections, expense, income } = useMemo(
-    () => buildSections(txs, sums, cats, t('list.waiting')),
+    () => buildSections(txs, sums, cats, t('list.receipt')),
     [txs, sums, cats, t],
   );
 
@@ -85,7 +81,7 @@ export default function TransactionsScreen() {
             {section.dayExpense > 0 && <Text style={s.dayTotal}>{formatMoney(-section.dayExpense)}</Text>}
           </View>
         )}
-        renderItem={({ item }) => <TransactionRow tx={item} />}
+        renderItem={({ item }) => <TransactionRow tx={item} checking={checking.has(item.id)} />}
       />
 
       <View style={s.fabs}>
@@ -107,11 +103,24 @@ export default function TransactionsScreen() {
   );
 }
 
-function TransactionRow({ tx }: { tx: Row }) {
+function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
   const s = useStyles();
   const c = usePalette();
+  const { t } = useTranslation();
   const pending = tx.status !== 'ok';
+  // a receipt that loads while on screen fades into its new look; rows do not animate on first show
+  const [initialStatus] = useState(tx.status);
+  const subtitle = !pending
+    ? tx.subtitle
+    : tx.status === 'error'
+      ? t('tx.errorTitle')
+      : checking
+        ? t('list.checking')
+        : isStale(tx.occurredAt)
+          ? t('list.stale')
+          : t('list.waiting');
   return (
+    <Animated.View key={tx.status} entering={tx.status !== initialStatus ? FadeIn.duration(350) : undefined}>
     <Tap
       onPress={() => {
         perfMark('tx');
@@ -121,8 +130,12 @@ function TransactionRow({ tx }: { tx: Row }) {
       scaleTo={0.99}
       style={s.row}>
       {pending ? (
-        <View style={[s.pendingTile]}>
-          <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
+        <View style={s.pendingTile}>
+          {checking ? (
+            <ActivityIndicator size="small" color={c.muted} />
+          ) : (
+            <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
+          )}
         </View>
       ) : (
         <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
@@ -131,9 +144,9 @@ function TransactionRow({ tx }: { tx: Row }) {
         <Text style={s.rowTitle} numberOfLines={1}>
           {tx.title}
         </Text>
-        {!!tx.subtitle && (
-          <Text style={[s.rowSub, pending && { color: c.warning }]} numberOfLines={1}>
-            {tx.subtitle}
+        {!!subtitle && (
+          <Text style={[s.rowSub, pending && !checking && { color: c.warning }]} numberOfLines={1}>
+            {subtitle}
           </Text>
         )}
       </View>
@@ -142,12 +155,13 @@ function TransactionRow({ tx }: { tx: Row }) {
         {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
     </Tap>
+    </Animated.View>
   );
 }
 
 type ItemSum = ReturnType<typeof listMonthItemSums>[number];
 
-function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex, waiting: string) {
+function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex, receiptLabel: string) {
   const perTx = new Map<number, Map<number | null, number>>();
   for (const it of sums) {
     const m = perTx.get(it.transactionId) ?? new Map<number | null, number>();
@@ -172,8 +186,9 @@ function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex,
     let title: string;
     let subtitle: string;
     if (tx.source === 'qr') {
-      title = tx.storeName ?? '…';
-      subtitle = tx.status === 'ok' ? categoriesLine : waiting;
+      // the store is known only once OFD gives the receipt; the row shows the waiting state until then
+      title = tx.storeName ?? receiptLabel;
+      subtitle = tx.status === 'ok' ? categoriesLine : '';
     } else {
       // manual: the store if given, else what was bought (the categories of a split purchase); the note is the detail
       const what = names.length > 1 ? categoriesLine : top !== undefined ? cats.fullName(top) : '';

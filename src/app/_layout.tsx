@@ -7,8 +7,10 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
+import { ResolvedBanner } from '@/components/ResolvedBanner';
 import { db } from '@/db/client';
-import { importCollectedNotifications, recheckMismatches, retryPendingReceipts } from '@/db/repo';
+import { checkPending } from '@/db/receiptChecks';
+import { importCollectedNotifications, recheckMismatches } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -36,7 +38,25 @@ export default function RootLayout() {
   useEffect(() => {
     if (!success) return;
     recheckMismatches();
-    retryPendingReceipts().catch(() => {});
+  }, [success]);
+
+  // receipts OFD did not have yet: checked when the app opens and every couple of minutes while it is open
+  useEffect(() => {
+    if (!success) return;
+    const check = () => checkPending().catch(() => {});
+    check();
+    let timer = setInterval(check, 2 * 60_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      clearInterval(timer);
+      if (state === 'active') {
+        check();
+        timer = setInterval(check, 2 * 60_000);
+      }
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
   }, [success]);
 
   useEffect(() => {
@@ -88,6 +108,7 @@ export default function RootLayout() {
         <Stack.Screen name="bank-notifications" options={{ title: t('bank.title') }} />
         <Stack.Screen name="scan-log" options={{ title: t('scanLog.title') }} />
       </Stack>
+      <ResolvedBanner />
       </CategoriesProvider>
     </ThemeProvider>
   );
