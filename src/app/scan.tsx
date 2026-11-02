@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -24,10 +25,14 @@ import { addReceiptFromQr } from '@/db/repo';
 import { toLocalIso } from '@/lib/dates';
 import { thrownText } from '@/lib/errors';
 import { addScanLog } from '@/lib/scanLog';
+import { getSettings } from '@/lib/settings';
 import { usePalette, useTypography } from '@/lib/theme';
 
 const FRAME = 260;
 const CORNER = 36;
+const RADIUS = 20;
+/** how far above the centre the frame sits in the «dimHigh» look: where a receipt is held in one hand */
+const LIFT = 120;
 
 type Phase = 'opening' | 'scanning' | 'loading' | 'success' | 'error';
 
@@ -46,6 +51,10 @@ export default function ScanScreen() {
   const lastForeign = useRef<string | null>(null);
   // no code read for a while (crumpled or faint print): 1 — a hint, 2 — also a way out to manual entry
   const [stuck, setStuck] = useState<0 | 1 | 2>(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  // dev-only comparison of looks; the real app gets the chosen one once it is picked
+  const [look] = useState(() => (__DEV__ ? getSettings().scanLook : 'plain'));
+  const lift = look === 'dimHigh' ? LIFT : 0;
   // timings of this visit for the scan log; a visit without a receipt is logged on close
   const visit = useRef({ start: 0, cameraAt: 0, foreign: 0, torch: false, logged: false });
 
@@ -162,7 +171,7 @@ export default function ScanScreen() {
   const scanning = phase === 'scanning' || phase === 'opening';
 
   return (
-    <View style={s.screen}>
+    <View style={s.screen} onLayout={(e) => setSize(e.nativeEvent.layout)}>
       {permission?.granted ? (
         <>
           <CameraView
@@ -173,7 +182,8 @@ export default function ScanScreen() {
             onCameraReady={onCameraReady}
             onBarcodeScanned={phase === 'scanning' ? ({ data }) => handle(data) : undefined}
           />
-          <View style={s.center} pointerEvents="none">
+          {look !== 'plain' && size.width > 0 && <Dim width={size.width} height={size.height} lift={lift} />}
+          <View style={[s.center, { paddingBottom: lift * 2 }]} pointerEvents="none">
             {/* a guide, not a target: the whole camera image is scanned, small codes are read from afar */}
             <Animated.View style={[s.frame, frameStyle]}>
               {(['tl', 'tr', 'bl', 'br'] as const).map((corner) => (
@@ -229,6 +239,22 @@ export default function ScanScreen() {
         )}
       </Animated.View>
     </View>
+  );
+}
+
+/** Darkens the camera around the frame; the hole has the frame's rounded corners. */
+function Dim({ width, height, lift }: { width: number; height: number; lift: number }) {
+  const x = (width - FRAME) / 2;
+  const y = (height - FRAME) / 2 - lift;
+  const r = RADIUS;
+  const hole =
+    `M${x + r} ${y}H${x + FRAME - r}A${r} ${r} 0 0 1 ${x + FRAME} ${y + r}V${y + FRAME - r}` +
+    `A${r} ${r} 0 0 1 ${x + FRAME - r} ${y + FRAME}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + FRAME - r}` +
+    `V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  return (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Path d={`M0 0H${width}V${height}H0Z${hole}`} fill="rgba(0,0,0,0.5)" fillRule="evenodd" />
+    </Svg>
   );
 }
 

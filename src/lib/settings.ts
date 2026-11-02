@@ -9,10 +9,14 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** design and font are dev-only comparison switches; the real app ignores them */
-type Settings = { theme: ThemePref; lang: LangPref; design: DesignBase; font: FontChoice };
+/** how the scanner looks around its frame: compared on the phone in QRych Dev (ROADMAP, wave 1) */
+export type ScanLook = 'plain' | 'dim' | 'dimHigh';
+export const SCAN_LOOKS: ScanLook[] = ['plain', 'dim', 'dimHigh'];
 
-const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink', font: 'onest' };
+/** design, font and scanLook are dev-only comparison switches; the real app ignores them */
+type Settings = { theme: ThemePref; lang: LangPref; design: DesignBase; font: FontChoice; scanLook: ScanLook };
+
+const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink', font: 'onest', scanLook: 'plain' };
 const listeners = new Set<() => void>();
 
 function read(): Settings {
