@@ -207,7 +207,8 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
     const retryable = !(e instanceof OfdError) || e.retryable;
     db.update(transactions)
       .set({
-        status: retryable ? 'pending' : 'error',
+        // a receipt already entered by hand stays a valid manual entry while OFD keeps failing
+        ...(tx.source === 'qr' && { status: retryable ? ('pending' as const) : ('error' as const) }),
         lastError: error,
         attempts: tx.attempts + 1,
         lastAttemptAt: toLocalIso(new Date()),
@@ -240,6 +241,8 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
     );
     t.update(transactions)
       .set({
+        // also a receipt entered by hand meanwhile: OFD's items replace the manual guess, the note stays
+        source: 'qr',
         status: 'ok',
         occurredAt: parsed.occurredAt || tx.occurredAt,
         total: parsed.total,

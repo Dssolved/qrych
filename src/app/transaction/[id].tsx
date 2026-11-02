@@ -8,7 +8,7 @@ import { CategoryPicker } from '@/components/CategoryPicker';
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
-import { checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
+import { canEnterManually, checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
 import {
   deleteTransaction,
   getItems,
@@ -144,7 +144,7 @@ export default function TransactionScreen() {
               </Text>
             </View>
             <Text style={s.muted}>
-              {tx.status === 'error' ? errorText(t, tx.lastError) : stale ? t('tx.staleBody') : t('tx.pendingBody')}
+              {tx.status === 'error' ? errorText(t, tx.lastError) : stale ? t('tx.staleBody') : canEnterManually(tx.occurredAt) ? t('tx.lateBody') : t('tx.pendingBody')}
             </Text>
             {/* what OFD answered last time: tells a receipt still on its way from a store whose receipts never come */}
             {!!tx.lastAttemptAt && (
@@ -161,7 +161,7 @@ export default function TransactionScreen() {
               disabled={retrying}
               style={{ marginTop: 6 }}
             />
-            {(stale || tx.status === 'error') && (
+            {(tx.status === 'error' || canEnterManually(tx.occurredAt)) && (
               <Button
                 title={t('tx.manual')}
                 icon="edit"
@@ -302,6 +302,8 @@ function ManualSummary({
         {tx.storeName && <Text style={s.store}>{tx.storeName}</Text>}
         <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
         {!!tx.note && <Text style={s.noteText}>{tx.note}</Text>}
+        {/* entered by hand while OFD was late: the receipt may still come */}
+        {!!tx.qrUrl && !isStale(tx.occurredAt) && <Text style={s.small}>{t('tx.receiptMayCome')}</Text>}
       </Card>
       {only && (
         <Card style={{ padding: 0, overflow: 'hidden' }}>

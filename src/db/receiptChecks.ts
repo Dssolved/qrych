@@ -1,8 +1,10 @@
 // Re-checking receipts OFD did not have yet. No background task: OFD usually gets a receipt within
 // minutes and the app is opened later, so checks run when the app opens and while it stays open
 // (every 30 s on the receipt's own screen). After AUTO_DAYS the app stops checking by itself.
+// A receipt OFD is late with can be entered by hand after MANUAL_AFTER_MIN; it stays linked to its QR
+// and is still checked, so if OFD gives it later its items replace the manual entry.
 // See DECISIONS → «Проверка ОФД без фона».
-import { and, count, eq, gte, isNull, lt, or } from 'drizzle-orm';
+import { and, count, eq, gte, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import { useSyncExternalStore } from 'react';
 
 import { fromLocalIso, toLocalIso } from '@/lib/dates';
@@ -12,11 +14,16 @@ import { resolveReceipt } from './repo';
 import { items, transactions } from './schema';
 
 export const AUTO_DAYS = 3;
+export const MANUAL_AFTER_MIN = 30;
 
 /** Purchases older than this are no longer checked automatically. */
 const autoSince = () => toLocalIso(new Date(Date.now() - AUTO_DAYS * 86_400_000));
 
 export const isStale = (occurredAt: string) => fromLocalIso(occurredAt).getTime() < Date.now() - AUTO_DAYS * 86_400_000;
+
+/** Half an hour after the purchase a receipt that has not come probably will not: offer to enter it by hand. */
+export const canEnterManually = (occurredAt: string) =>
+  fromLocalIso(occurredAt).getTime() < Date.now() - MANUAL_AFTER_MIN * 60_000;
 
 // ---------- which receipts are being checked right now (rows show «Проверяем…») ----------
 
@@ -101,7 +108,8 @@ export async function checkPending({ minIntervalMs = 60_000, all = false } = {})
     .from(transactions)
     .where(
       and(
-        eq(transactions.status, 'pending'),
+        // waiting receipts, and late ones already entered by hand (they keep their QR link)
+        or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl))),
         all ? undefined : gte(transactions.occurredAt, autoSince()),
         or(isNull(transactions.lastAttemptAt), lt(transactions.lastAttemptAt, threshold)),
       ),
