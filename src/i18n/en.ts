@@ -133,6 +133,7 @@ export const en: Resources = {
     vsPrev: 'vs previous period',
     noPrev: 'nothing to compare with',
     perDay: 'per day on average',
+    pending: 'Waiting for receipt',
     categories: 'Categories',
     byMonth: 'By month',
     stores: 'Stores',

@@ -8,8 +8,9 @@ import { BarChart, DonutChart } from '@/components/charts';
 import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
 import { Tap } from '@/components/Tap';
+import { Icon } from '@/components/Icon';
 import { Card, EmojiTile, Segmented } from '@/components/ui';
-import { categorySums, merchantSums, monthlyTotals, periodTotal, topProducts } from '@/db/analytics';
+import { categorySums, merchantSums, monthlyTotals, pendingTotal, periodTotal, topProducts } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
@@ -22,6 +23,8 @@ import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 const ease = LinearTransition.duration(220);
+/** key of the slice for receipts OFD has not given yet */
+const PENDING = 'pending';
 
 export default function StatsTab() {
   return (
@@ -47,6 +50,8 @@ function StatsScreen() {
   const key = `${period.start}|${period.end}|${kind}`;
   const tables = ['transactions', 'items'] as const;
   const sums = useDbQuery(() => categorySums(period, kind), [...tables], key);
+  const pending = useDbQuery(() => pendingTotal(period, kind), [...tables], key);
+  const total = useDbQuery(() => periodTotal(period, kind), [...tables], key);
   const prevTotal = useDbQuery(() => periodTotal(shiftPeriod(period, -1), kind), [...tables], key);
   const { months, active: activeMonth } = useMemo(() => trendWindow(period), [period]);
   const trend = useDbQuery(() => monthlyTotals(months, kind), [...tables], `${months.join()}|${kind}`);
@@ -54,9 +59,10 @@ function StatsScreen() {
   const products = useDbQuery(() => (kind === 'expense' ? topProducts(period) : []), [...tables], key);
 
   const buckets = useMemo(() => rollUp(sums, cats), [sums, cats]);
-  const total = buckets.reduce((a, b) => a + b.sum, 0);
+  const biggest = Math.max(buckets[0]?.sum ?? 0, pending);
   const colorOf = (id: number | null) => (id == null ? c.faint : categoryColor(c, cats.colorKey(id)).color);
   const selectedBucket = buckets.find((b) => String(b.id) === selected);
+  const selectedSum = selected === PENDING ? pending : selectedBucket?.sum;
 
   const change = prevTotal > 0 ? (total - prevTotal) / prevTotal : null;
   // more spending is bad, more income is good
@@ -94,14 +100,23 @@ function StatsScreen() {
       <Card style={s.hero}>
         <DonutChart
           size={148}
-          segments={buckets.map((b) => ({ key: String(b.id), value: b.sum, color: colorOf(b.id) }))}
+          segments={[
+            ...buckets.map((b) => ({ key: String(b.id), value: b.sum, color: colorOf(b.id) })),
+            ...(pending > 0 ? [{ key: PENDING, value: pending, color: c.muted }] : []),
+          ]}
           selectedKey={selected}
           onSelect={setSelected}>
-          <Text style={[s.centerValue, { color: selectedBucket ? c.text : moneyColor }]} numberOfLines={1} adjustsFontSizeToFit>
-            {formatMoney(selectedBucket?.sum ?? total, { currency: false })}
+          <Text style={[s.centerValue, { color: selectedSum != null ? c.text : moneyColor }]} numberOfLines={1} adjustsFontSizeToFit>
+            {formatMoney(selectedSum ?? total, { currency: false })}
           </Text>
           <Text style={s.centerLabel} numberOfLines={1}>
-            {selectedBucket ? cats.name(selectedBucket.id) : kind === 'income' ? t('summary.income') : t('summary.expenses')}
+            {selected === PENDING
+              ? t('stats.pending')
+              : selectedBucket
+                ? cats.name(selectedBucket.id)
+                : kind === 'income'
+                  ? t('summary.income')
+                  : t('summary.expenses')}
           </Text>
         </DonutChart>
         <View style={s.heroSide}>
@@ -134,7 +149,7 @@ function StatsScreen() {
         </Card>
       </Animated.View>
 
-      {!restReady ? null : buckets.length === 0 ? (
+      {!restReady ? null : buckets.length === 0 && pending === 0 ? (
         <Text style={s.empty}>{t('stats.empty')}</Text>
       ) : (
         <Animated.View entering={FadeIn.duration(150)} layout={ease}>
@@ -159,12 +174,35 @@ function StatsScreen() {
                       <Text style={s.rowSum}>{formatMoney(b.sum)}</Text>
                     </View>
                     <View style={s.track}>
-                      <View style={[s.fill, { width: `${(b.sum / buckets[0].sum) * 100}%`, backgroundColor: colorOf(b.id) }]} />
+                      <View style={[s.fill, { width: `${(b.sum / biggest) * 100}%`, backgroundColor: colorOf(b.id) }]} />
                     </View>
                   </View>
                 </Tap>
               );
             })}
+            {pending > 0 && (
+              <Tap
+                highlight
+                scaleTo={1}
+                onPress={() => setSelected(selected === PENDING ? null : PENDING)}
+                style={[s.row, buckets.length > 0 && s.rowBorder, selected != null && selected !== PENDING && { opacity: 0.45 }]}>
+                <View style={s.pendingTile}>
+                  <Icon name="pending" size={20} color={c.muted} />
+                </View>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={s.rowTop}>
+                    <Text style={s.rowName} numberOfLines={1}>
+                      {t('stats.pending')}
+                    </Text>
+                    <Text style={s.rowPercent}>{percent(pending, total)}</Text>
+                    <Text style={s.rowSum}>{formatMoney(pending)}</Text>
+                  </View>
+                  <View style={s.track}>
+                    <View style={[s.fill, { width: `${(pending / biggest) * 100}%`, backgroundColor: c.muted }]} />
+                  </View>
+                </View>
+              </Tap>
+            )}
           </Card>
         </Animated.View>
       )}
@@ -234,6 +272,7 @@ const useStyles = makeStyles((c, t) =>
     rowSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
     track: { height: 5, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
     fill: { height: 5, borderRadius: 3 },
+    pendingTile: { width: 36, height: 36, borderRadius: 11, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
     simpleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   }),
 );

@@ -1,5 +1,7 @@
-// Aggregates for the Stats tab. Everything is summed in SQLite over items (not transactions),
-// so a receipt split across categories counts in each of them. Only loaded receipts (status ok).
+// Aggregates for the Stats tab. Category breakdowns are summed over items (not transactions),
+// so a receipt split across categories counts in each of them. Totals are summed over what was
+// paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
+// and a receipt OFD has not given yet already has its total from the QR but no items.
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import type { Period } from '@/lib/period';
@@ -13,6 +15,9 @@ const inCategories = (ids: number[] | null) => (ids === null ? isNull(items.cate
 const inPeriod = (p: Period) =>
   and(gte(transactions.occurredAt, p.start), lt(transactions.occurredAt, p.end), eq(transactions.status, 'ok'));
 
+/** Loaded receipts and manual entries plus receipts still waiting for OFD. */
+const counted = inArray(transactions.status, ['ok', 'pending']);
+
 export function categorySums(p: Period, kind: Kind) {
   return db
     .select({ categoryId: items.categoryId, sum: sql<number>`sum(${items.sum})` })
@@ -23,13 +28,29 @@ export function categorySums(p: Period, kind: Kind) {
     .all();
 }
 
-/** Same basis as categorySums (items), so category shares always add up to the total. */
+/** Receipts OFD has not given yet: one "waiting for the receipt" slice next to the categories. */
+export function pendingTotal(p: Period, kind: Kind): number {
+  const row = db
+    .select({ total: sql<number>`coalesce(sum(${transactions.total}), 0)` })
+    .from(transactions)
+    .where(
+      and(
+        gte(transactions.occurredAt, p.start),
+        lt(transactions.occurredAt, p.end),
+        eq(transactions.status, 'pending'),
+        eq(transactions.kind, kind),
+      ),
+    )
+    .get();
+  return row?.total ?? 0;
+}
+
+/** What was paid in the period: the same number as the list shows. */
 export function periodTotal(p: Period, kind: Kind): number {
   const row = db
-    .select({ total: sql<number>`coalesce(sum(${items.sum}), 0)` })
-    .from(items)
-    .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(inPeriod(p), eq(transactions.kind, kind)))
+    .select({ total: sql<number>`coalesce(sum(${transactions.total}), 0)` })
+    .from(transactions)
+    .where(and(gte(transactions.occurredAt, p.start), lt(transactions.occurredAt, p.end), counted, eq(transactions.kind, kind)))
     .get();
   return row?.total ?? 0;
 }
@@ -38,21 +59,26 @@ export function periodTotal(p: Period, kind: Kind): number {
 export function monthlyTotals(months: string[], kind: Kind, categoryIds?: number[] | null) {
   if (!months.length) return [];
   const month = sql<string>`substr(${transactions.occurredAt}, 1, 7)`;
-  const rows = db
-    .select({ month, sum: sql<number>`sum(${items.sum})` })
-    .from(items)
-    .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(
-      and(
-        gte(transactions.occurredAt, `${months[0]}-01`),
-        lt(transactions.occurredAt, `${months.at(-1)}-32`),
-        eq(transactions.status, 'ok'),
-        eq(transactions.kind, kind),
-        categoryIds !== undefined ? inCategories(categoryIds) : undefined,
-      ),
-    )
-    .groupBy(month)
-    .all();
+  const range = and(
+    gte(transactions.occurredAt, `${months[0]}-01`),
+    lt(transactions.occurredAt, `${months.at(-1)}-32`),
+    eq(transactions.kind, kind),
+  );
+  const rows =
+    categoryIds === undefined
+      ? db
+          .select({ month, sum: sql<number>`sum(${transactions.total})` })
+          .from(transactions)
+          .where(and(range, counted))
+          .groupBy(month)
+          .all()
+      : db
+          .select({ month, sum: sql<number>`sum(${items.sum})` })
+          .from(items)
+          .innerJoin(transactions, eq(items.transactionId, transactions.id))
+          .where(and(range, eq(transactions.status, 'ok'), inCategories(categoryIds)))
+          .groupBy(month)
+          .all();
   const byMonth = new Map(rows.map((r) => [r.month, r.sum]));
   return months.map((m) => ({ month: m, sum: byMonth.get(m) ?? 0 }));
 }

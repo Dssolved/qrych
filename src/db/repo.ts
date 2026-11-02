@@ -256,6 +256,24 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
   });
 }
 
+/** Re-reads saved receipts flagged as "items ≠ total" with the current parser (e.g. after the rounding rule). */
+export function recheckMismatches() {
+  const flagged = db
+    .select({ id: transactions.id, rawJson: transactions.rawJson, kkmId: transactions.kkmId, fiscalId: transactions.fiscalId })
+    .from(transactions)
+    .where(eq(transactions.lastError, 'mismatch'))
+    .all();
+  for (const tx of flagged) {
+    if (!tx.rawJson) continue;
+    try {
+      const parsed = parseReceipt(JSON.parse(tx.rawJson), { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
+      if (!parsed.mismatch) db.update(transactions).set({ lastError: null }).where(eq(transactions.id, tx.id)).run();
+    } catch {
+      // a receipt the parser no longer reads keeps its flag
+    }
+  }
+}
+
 /** Re-checks receipts OFD did not have yet. Called on app start / list focus. */
 export async function retryPendingReceipts(minIntervalMinutes = 10) {
   const threshold = toLocalIso(new Date(Date.now() - minIntervalMinutes * 60_000));

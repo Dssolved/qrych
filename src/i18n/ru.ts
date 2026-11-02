@@ -131,6 +131,7 @@ export const ru = {
     vsPrev: 'к прошлому периоду',
     noPrev: 'не с чем сравнить',
     perDay: 'в среднем в день',
+    pending: 'Ждёт чек',
     categories: 'Категории',
     byMonth: 'По месяцам',
     stores: 'Магазины',

@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { Button, Card, Segmented } from '@/components/ui';
-import { seedDemoData } from '@/db/demo';
+import { addDemoPendingReceipt, seedDemoData } from '@/db/demo';
 import { clearAllData, exportBackup, listBankNotifications, retryPendingReceipts } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
@@ -107,6 +107,7 @@ function SettingsScreen() {
               options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
+            <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
           </View>
         )}
       </Card>

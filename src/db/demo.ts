@@ -7,7 +7,7 @@ import { toLocalIso } from '@/lib/dates';
 import { parseReceipt } from '@/lib/ofd';
 
 import { db } from './client';
-import { saveManual, saveParsedReceipt } from './repo';
+import { addReceiptFromQr, saveManual, saveParsedReceipt } from './repo';
 import { categories, type Kind, transactions } from './schema';
 
 const MANUAL: [kind: Kind, key: string, tenge: number, daysAgo: number, note?: string][] = [
@@ -77,4 +77,11 @@ export function seedDemoData() {
     last = tx;
   }
   return last && db.select().from(transactions).where(eq(transactions.id, last.id)).get();
+}
+
+/** A receipt OFD does not know (made-up fiscal number), so it stays pending: for testing the waiting states. */
+export async function addDemoPendingReceipt() {
+  const now = new Date();
+  const t = toLocalIso(now).replace(/[-:]/g, '').slice(0, 15);
+  await addReceiptFromQr(`https://consumer.oofd.kz/?i=9${now.getTime() % 1e7}&f=010100805135&s=3150.00&t=${t}`);
 }

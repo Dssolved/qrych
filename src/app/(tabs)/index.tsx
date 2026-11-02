@@ -137,7 +137,8 @@ function TransactionRow({ tx }: { tx: Row }) {
           </Text>
         )}
       </View>
-      <Text style={[s.rowAmount, { color: pending ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
+      {/* a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted */}
+      <Text style={[s.rowAmount, { color: tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
         {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
     </Tap>
@@ -180,7 +181,8 @@ function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex,
       subtitle = tx.storeName ? [what, tx.note].filter(Boolean).join(' · ') : (tx.note ?? '');
     }
 
-    if (tx.status === 'ok') {
+    // a receipt OFD has not given yet already has its total from the QR
+    if (tx.status === 'ok' || tx.status === 'pending') {
       if (tx.kind === 'income') income += tx.total;
       else {
         expense += tx.total;

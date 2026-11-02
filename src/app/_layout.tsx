@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
 import { db } from '@/db/client';
-import { importCollectedNotifications, retryPendingReceipts } from '@/db/repo';
+import { importCollectedNotifications, recheckMismatches, retryPendingReceipts } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -34,7 +34,9 @@ export default function RootLayout() {
   }, [c.bg]);
 
   useEffect(() => {
-    if (success) retryPendingReceipts().catch(() => {});
+    if (!success) return;
+    recheckMismatches();
+    retryPendingReceipts().catch(() => {});
   }, [success]);
 
   useEffect(() => {

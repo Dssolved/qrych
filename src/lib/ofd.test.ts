@@ -45,6 +45,20 @@ describe('parseReceipt', () => {
     });
   });
 
+  it('treats rounding of items by weight as no mismatch', () => {
+    const withOnion = (totalSum: number, onion: number) => {
+      const json = structuredClone(small) as typeof small;
+      json.ticket.items.push({ ...json.ticket.items[0], commodity: { ...json.ticket.items[0].commodity!, name: 'Лук', sum: onion } });
+      json.ticket.totalSum = totalSum;
+      return parseReceipt(json, { kkmId: '010101710193', fiscalId: '21501233' }).mismatch;
+    };
+    expect(withOnion(5624 + 236, 236.42)).toBe(false); // rounded down
+    expect(withOnion(5624 + 237, 236.58)).toBe(false); // rounded up
+    expect(withOnion(5624 + 230, 236.42)).toBe(true); // a real difference
+    expect(withOnion(5624 + 236, 236)).toBe(false);
+    expect(withOnion(5624 + 235, 236)).toBe(true); // no tiyn, so any difference counts
+  });
+
   it('reads items', () => {
     expect(r.items).toHaveLength(7);
     expect(r.items[3]).toMatchObject({

@@ -235,6 +235,16 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     storeAddress: d.retailPlaceAddress ? cleanAddress(d.retailPlaceAddress) || null : null,
     total,
     items,
-    mismatch: items.reduce((a, i) => a + i.sum, 0) !== total,
+    mismatch: isMismatch(items, total),
   };
+}
+
+/**
+ * Items by weight come with tiyn (onion 236.42 ₸) while the receipt total is rounded to tenge,
+ * so under 1 ₸ per such item is rounding, not a discount or a parsing error.
+ */
+function isMismatch(items: ParsedItem[], total: number): boolean {
+  const diff = Math.abs(items.reduce((a, i) => a + i.sum, 0) - total);
+  const withTiyn = items.filter((i) => i.sum % 100 !== 0).length;
+  return diff >= Math.max(1, withTiyn * 100);
 }
