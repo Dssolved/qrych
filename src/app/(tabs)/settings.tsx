@@ -15,7 +15,7 @@ import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
-import { type LangPref, SCAN_LOOKS, type ScanLook, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
 import { openScreen } from '@/lib/nav';
@@ -106,12 +106,6 @@ function SettingsScreen() {
               value={settings.font}
               onChange={(font) => updateSettings({ font })}
               options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
-            />
-            <Text style={s.h}>Scanner · dev</Text>
-            <Segmented<ScanLook>
-              value={settings.scanLook}
-              onChange={(scanLook) => updateSettings({ scanLook })}
-              options={SCAN_LOOKS.map((l) => ({ value: l, label: l }))}
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
