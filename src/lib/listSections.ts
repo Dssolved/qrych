@@ -1,0 +1,72 @@
+// Groups the month's transactions into day sections for the main list, with day and month totals.
+import type { Transaction } from '@/db/schema';
+import type { CategoryIndex } from '@/hooks/useCategories';
+
+export type ItemSum = { transactionId: number; categoryId: number | null; sum: number };
+
+export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
+
+export type DaySection = {
+  /** "YYYY-MM-DD" */
+  day: string;
+  /** tiyn spent that day (positive) */
+  expense: number;
+  /** tiyn received that day */
+  income: number;
+  data: Row[];
+};
+
+type Cats = Pick<CategoryIndex, 'fullName' | 'icon' | 'colorKey'>;
+
+/** Whether a transaction counts in the totals: a receipt OFD has not given yet already has its total from the QR. */
+export const countsInTotals = (tx: Pick<Transaction, 'status'>) => tx.status === 'ok' || tx.status === 'pending';
+
+export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, receiptLabel: string) {
+  const perTx = new Map<number, Map<number | null, number>>();
+  for (const it of sums) {
+    const m = perTx.get(it.transactionId) ?? new Map<number | null, number>();
+    m.set(it.categoryId, (m.get(it.categoryId) ?? 0) + it.sum);
+    perTx.set(it.transactionId, m);
+  }
+
+  let expense = 0;
+  let income = 0;
+  const byDay = new Map<string, DaySection>();
+
+  for (const tx of txs) {
+    const day = tx.occurredAt.slice(0, 10);
+    const section = byDay.get(day) ?? { day, expense: 0, income: 0, data: [] };
+    byDay.set(day, section);
+
+    const ranked = [...(perTx.get(tx.id) ?? new Map<number | null, number>()).entries()].sort((a, b) => b[1] - a[1]);
+    const top = ranked[0]?.[0];
+    const names = ranked.map(([id]) => cats.fullName(id));
+    const categoriesLine = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+
+    let title: string;
+    let subtitle: string;
+    if (tx.source === 'qr') {
+      // the store is known only once OFD gives the receipt; the row shows the waiting state until then
+      title = tx.storeName ?? receiptLabel;
+      subtitle = tx.status === 'ok' ? categoriesLine : '';
+    } else {
+      // manual: the store if given, else what was bought (the categories of a split purchase); the note is the detail
+      const what = names.length > 1 ? categoriesLine : top !== undefined ? cats.fullName(top) : '';
+      title = tx.storeName ?? (what || (tx.note ?? ''));
+      subtitle = tx.storeName ? [what, tx.note].filter(Boolean).join(' · ') : (tx.note ?? '');
+    }
+
+    if (countsInTotals(tx)) {
+      if (tx.kind === 'income') {
+        income += tx.total;
+        section.income += tx.total;
+      } else {
+        expense += tx.total;
+        section.expense += tx.total;
+      }
+    }
+    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle });
+  }
+
+  return { sections: [...byDay.values()], expense, income };
+}

@@ -26,6 +26,9 @@ src/components/
   charts.tsx             DonutChart и BarChart на react-native-svg с анимацией Reanimated
   PeriodBar.tsx          неделя / месяц / год / свой период (системный выбор даты Material 3)
   Icon.tsx               Material Symbols / SF Symbols по имени
+  ReceiptIcon.tsx        свой глиф «чек с QR-уголком» (SVG) и плитка операции по QR в списке
+  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня (варианты stack / line / tile)
+  MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает суммы (варианты card / row / bare)
 src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
   repo.ts                все запросы и изменения: чеки, ручные операции, правила, бэкап
@@ -44,11 +47,15 @@ src/lib/
   stats.ts               свёртка сумм до корневых категорий, проценты, подписи месяцев
   theme.ts               палитра, makeStyles, useTypography; palette.generated.ts — сгенерированные цвета
   typography.ts          шрифты и шкала текста
-  settings.ts            настройки (язык, тема, dev-переключатели) в expo-sqlite/kv-store
+  settings.ts            настройки (язык, тема, скрытие сумм, dev-переключатели) в expo-sqlite/kv-store
+  variants.ts            дизайн-варианты, которые ещё сравниваются в QRych Dev; в релизе — выбранные по умолчанию
+  listSections.ts        группировка операций месяца по дням для главной, итоги дня и месяца
+  swipe.ts               когда горизонтальный жест — свайп по месяцам и куда он листает
   scanLog.ts             журнал сканов (время камеры, поиска кода, ОФД) в kv-store, последние 50
   dates.ts, money.ts, errors.ts
 src/hooks/useCategories.tsx CategoriesProvider + useCategories: одно дерево категорий на приложение, имена, цвета
 src/hooks/useAfterFirstFrame.ts  отложить тяжёлую часть экрана на кадр
+src/hooks/useMonthSwipe.ts  свайп влево / вправо = соседний месяц или период (PanResponder, решения — lib/swipe.ts)
 src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация
 drizzle/                 миграции (сгенерированные + ручные SQL с данными)

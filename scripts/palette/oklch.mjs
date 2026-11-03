@@ -57,10 +57,10 @@ export const BASES = {
   slate: { hue: 245, chroma: 0.016, accent: { h: 238, dark: [0.72, 0.12], light: [0.54, 0.14] } },
 };
 
-/** [L, C, h] — money and states, shared by all bases */
+/** [L, C, h] — money, states and weekend days in the list, shared by all bases (weekend: calm blue, never red or green) */
 const SEMANTIC = {
-  dark: { expense: [0.71, 0.16, 24], income: [0.76, 0.14, 155], warning: [0.81, 0.13, 78], danger: [0.66, 0.19, 25] },
-  light: { expense: [0.57, 0.19, 25], income: [0.55, 0.14, 152], warning: [0.55, 0.13, 70], danger: [0.53, 0.2, 25] },
+  dark: { expense: [0.71, 0.16, 24], income: [0.76, 0.14, 155], warning: [0.81, 0.13, 78], danger: [0.66, 0.19, 25], weekend: [0.74, 0.1, 262] },
+  light: { expense: [0.57, 0.19, 25], income: [0.55, 0.14, 152], warning: [0.55, 0.13, 70], danger: [0.53, 0.2, 25], weekend: [0.53, 0.13, 262] },
 };
 
 /** Hue per root category, picked by association (groceries green, transport blue...). null = neutral. */

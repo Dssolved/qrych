@@ -1,24 +1,29 @@
+import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DayHeader } from '@/components/DayHeader';
 import { Icon } from '@/components/Icon';
+import { MonthSummary } from '@/components/MonthSummary';
+import { ReceiptTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
 import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
 import { listMonthItemSums, listMonthTransactions } from '@/db/repo';
-import type { Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
-import { type CategoryIndex, useCategories } from '@/hooks/useCategories';
-import { formatDay, monthKey } from '@/lib/dates';
+import { useCategories } from '@/hooks/useCategories';
+import { useMonthSwipe } from '@/hooks/useMonthSwipe';
+import { monthKey, shiftMonth } from '@/lib/dates';
+import { buildSections, type Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
 import { perfMark, usePerfMount } from '@/lib/perf';
+import { updateSettings, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { useVariants } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
-
-type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
 
 export default function TransactionsScreen() {
   usePerfMount('app start → list', 'app');
@@ -30,6 +35,14 @@ export default function TransactionsScreen() {
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [refreshing, setRefreshing] = useState(false);
   const checking = useChecking();
+  const { hideAmounts: hidden } = useSettings();
+  const variants = useVariants();
+  const swipe = useMonthSwipe((delta) => setMonth((m) => shiftMonth(m, delta)));
+
+  const toggleHidden = () => {
+    Haptics.selectionAsync();
+    updateSettings({ hideAmounts: !hidden });
+  };
 
   const txs = useDbQuery(() => listMonthTransactions(month), ['transactions'], month);
   const sums = useDbQuery(() => listMonthItemSums(month), ['transactions', 'items'], month);
@@ -46,22 +59,16 @@ export default function TransactionsScreen() {
   );
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 4 }]}>
+    <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe.handlers}>
       <MonthSwitcher month={month} onChange={setMonth} />
-      <View style={s.summary}>
-        <Text style={s.summaryLabel}>{t('summary.expenses')}</Text>
-        <Text style={[s.summaryValue, expense > 0 && { color: c.expense }]} numberOfLines={1} adjustsFontSizeToFit>
-          {formatMoney(expense)}
-        </Text>
-        <View style={s.summaryRow}>
-          <Text style={s.summaryMinor}>
-            {t('summary.income')} <Text style={{ color: c.income }}>{formatMoney(income)}</Text>
-          </Text>
-          <Text style={s.summaryMinor}>
-            {t('summary.balance')} <Text style={{ color: c.text }}>{formatMoney(income - expense, { sign: true })}</Text>
-          </Text>
-        </View>
-      </View>
+      <Animated.View style={[{ flex: 1 }, swipe.follow]}>
+      <MonthSummary
+        expense={expense}
+        income={income}
+        hidden={hidden}
+        onToggleHidden={toggleHidden}
+        variant={variants.summary}
+      />
 
       <SectionList
         sections={sections}
@@ -76,13 +83,17 @@ export default function TransactionsScreen() {
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <View style={s.dayHeader}>
-            <Text style={s.dayTitle}>{section.title}</Text>
-            {section.dayExpense > 0 && <Text style={s.dayTotal}>{formatMoney(-section.dayExpense)}</Text>}
-          </View>
+          <DayHeader
+            day={section.day}
+            expense={section.expense}
+            income={section.income}
+            hidden={hidden}
+            variant={variants.dayHeader}
+          />
         )}
-        renderItem={({ item }) => <TransactionRow tx={item} checking={checking.has(item.id)} />}
+        renderItem={({ item }) => <TransactionRow tx={item} checking={checking.has(item.id)} hidden={hidden} />}
       />
+      </Animated.View>
 
       <View style={s.fabs}>
         <Tap
@@ -103,7 +114,7 @@ export default function TransactionsScreen() {
   );
 }
 
-function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
+function TransactionRow({ tx, checking, hidden }: { tx: Row; checking: boolean; hidden: boolean }) {
   const s = useStyles();
   const c = usePalette();
   const { t } = useTranslation();
@@ -137,6 +148,8 @@ function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
             <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
           )}
         </View>
+      ) : tx.source === 'qr' ? (
+        <ReceiptTile colorKey={tx.colorKey} />
       ) : (
         <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
       )}
@@ -152,84 +165,19 @@ function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
       </View>
       {/* a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted */}
       <Text style={[s.rowAmount, { color: tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
-        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
+        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income', hidden })}
       </Text>
     </Tap>
     </Animated.View>
   );
 }
 
-type ItemSum = ReturnType<typeof listMonthItemSums>[number];
-
-function buildSections(txs: Transaction[], sums: ItemSum[], cats: CategoryIndex, receiptLabel: string) {
-  const perTx = new Map<number, Map<number | null, number>>();
-  for (const it of sums) {
-    const m = perTx.get(it.transactionId) ?? new Map<number | null, number>();
-    m.set(it.categoryId, (m.get(it.categoryId) ?? 0) + it.sum);
-    perTx.set(it.transactionId, m);
-  }
-
-  let expense = 0;
-  let income = 0;
-  const byDay = new Map<string, { title: string; dayExpense: number; data: Row[] }>();
-
-  for (const tx of txs) {
-    const day = tx.occurredAt.slice(0, 10);
-    const section = byDay.get(day) ?? { title: formatDay(tx.occurredAt), dayExpense: 0, data: [] };
-    byDay.set(day, section);
-
-    const ranked = [...(perTx.get(tx.id) ?? new Map<number | null, number>()).entries()].sort((a, b) => b[1] - a[1]);
-    const top = ranked[0]?.[0];
-    const names = ranked.map(([id]) => cats.fullName(id));
-    const categoriesLine = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
-
-    let title: string;
-    let subtitle: string;
-    if (tx.source === 'qr') {
-      // the store is known only once OFD gives the receipt; the row shows the waiting state until then
-      title = tx.storeName ?? receiptLabel;
-      subtitle = tx.status === 'ok' ? categoriesLine : '';
-    } else {
-      // manual: the store if given, else what was bought (the categories of a split purchase); the note is the detail
-      const what = names.length > 1 ? categoriesLine : top !== undefined ? cats.fullName(top) : '';
-      title = tx.storeName ?? (what || (tx.note ?? ''));
-      subtitle = tx.storeName ? [what, tx.note].filter(Boolean).join(' · ') : (tx.note ?? '');
-    }
-
-    // a receipt OFD has not given yet already has its total from the QR
-    if (tx.status === 'ok' || tx.status === 'pending') {
-      if (tx.kind === 'income') income += tx.total;
-      else {
-        expense += tx.total;
-        section.dayExpense += tx.total;
-      }
-    }
-    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle });
-  }
-
-  return { sections: [...byDay.values()], expense, income };
-}
-
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
-    summary: { marginHorizontal: 16, marginTop: 8, padding: 16, backgroundColor: c.surface, borderRadius: 20 },
-    summaryLabel: { ...t.subhead, color: c.muted },
-    summaryValue: { ...t.display, color: c.text, marginTop: 2, fontVariant: ['tabular-nums'] },
-    summaryRow: { flexDirection: 'row', gap: 20, marginTop: 8 },
-    summaryMinor: { ...t.subhead, color: c.muted },
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
     emptyTitle: { ...t.headline, color: c.text },
     emptyHint: { ...t.subhead, color: c.muted, textAlign: 'center' },
-    dayHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingHorizontal: 20,
-      paddingTop: 20,
-      paddingBottom: 6,
-    },
-    dayTitle: { ...t.footnote, fontWeight: '600', color: c.muted },
-    dayTotal: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
     row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
     pendingTile: {
       width: 40,

@@ -9,10 +9,32 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** design and font are dev-only comparison switches; the real app ignores them */
-type Settings = { theme: ThemePref; lang: LangPref; design: DesignBase; font: FontChoice };
+/** Day header in the list: big day number over weekday and month (dev-only comparison, see variants.ts) */
+export type DayHeaderVariant = 'stack' | 'line' | 'tile';
+/** Month summary on the main screen (dev-only comparison, see variants.ts) */
+export type SummaryVariant = 'card' | 'row' | 'bare';
 
-const DEFAULTS: Settings = { theme: 'system', lang: 'system', design: 'ink', font: 'onest' };
+/** design, font, dayHeader and summary are dev-only comparison switches; the real app ignores them */
+type Settings = {
+  theme: ThemePref;
+  lang: LangPref;
+  design: DesignBase;
+  font: FontChoice;
+  dayHeader: DayHeaderVariant;
+  summary: SummaryVariant;
+  /** amounts on the main screen shown as "•••• ₸"; toggled by tapping the summary */
+  hideAmounts: boolean;
+};
+
+const DEFAULTS: Settings = {
+  theme: 'system',
+  lang: 'system',
+  design: 'ink',
+  font: 'onest',
+  dayHeader: 'stack',
+  summary: 'card',
+  hideAmounts: false,
+};
 const listeners = new Set<() => void>();
 
 function read(): Settings {

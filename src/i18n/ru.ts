@@ -1,7 +1,7 @@
 export const ru = {
   tabs: { transactions: 'Операции', stats: 'Статистика', settings: 'Настройки' },
   common: { cancel: 'Отмена', delete: 'Удалить', save: 'Сохранить', edit: 'Изменить', no: 'Нет' },
-  summary: { expenses: 'Расходы', income: 'Доходы', balance: 'Итого' },
+  summary: { expenses: 'Расходы', income: 'Доходы', balance: 'Итого', hide: 'Скрыть суммы', show: 'Показать суммы' },
   list: {
     empty: 'Пока пусто',
     emptyHint: 'Отсканируй QR-код на чеке или добавь операцию вручную',

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
+import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { formatMoney } from '@/lib/money';
 import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
@@ -46,6 +47,11 @@ function StatsScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   // the category list, stores and products are below the fold: render them a frame later
   const restReady = useAfterFirstFrame();
+  // swipe steps the period of whatever kind is picked: month by month, week by week...
+  const swipe = useMonthSwipe((delta) => {
+    setPeriod((p) => shiftPeriod(p, delta));
+    setSelected(null);
+  });
 
   const key = `${period.start}|${period.end}|${kind}`;
   const tables = ['transactions', 'items'] as const;
@@ -76,8 +82,8 @@ function StatsScreen() {
     });
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]}>
-    <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
+    <View style={[s.screen, { paddingTop: insets.top }]} {...swipe.handlers}>
+    <Animated.ScrollView style={swipe.follow} contentContainerStyle={[s.content, { paddingTop: 8 }]}>
       <PeriodBar
         period={period}
         onChange={(p) => {
@@ -244,7 +250,7 @@ function StatsScreen() {
           </Card>
         </Animated.View>
       )}
-    </ScrollView>
+    </Animated.ScrollView>
     </View>
   );
 }

@@ -16,6 +16,8 @@ export type BaseColors = {
   income: string;
   warning: string;
   danger: string;
+  /** weekend days in the list's day headers */
+  weekend: string;
 };
 
 export const BASES = {
@@ -34,7 +36,8 @@ export const BASES = {
       "expense": "#F5746F",
       "income": "#5CCB89",
       "warning": "#EFB656",
-      "danger": "#F05653"
+      "danger": "#F05653",
+      "weekend": "#88ABEA"
     },
     "light": {
       "bg": "#F9F6F3",
@@ -50,7 +53,8 @@ export const BASES = {
       "expense": "#D03739",
       "income": "#108846",
       "warning": "#9D6304",
-      "danger": "#C51D28"
+      "danger": "#C51D28",
+      "weekend": "#4069B6"
     }
   },
   "indigo": {
@@ -68,7 +72,8 @@ export const BASES = {
       "expense": "#F5746F",
       "income": "#5CCB89",
       "warning": "#EFB656",
-      "danger": "#F05653"
+      "danger": "#F05653",
+      "weekend": "#88ABEA"
     },
     "light": {
       "bg": "#F5F6FE",
@@ -84,7 +89,8 @@ export const BASES = {
       "expense": "#D03739",
       "income": "#108846",
       "warning": "#9D6304",
-      "danger": "#C51D28"
+      "danger": "#C51D28",
+      "weekend": "#4069B6"
     }
   },
   "slate": {
@@ -102,7 +108,8 @@ export const BASES = {
       "expense": "#F5746F",
       "income": "#5CCB89",
       "warning": "#EFB656",
-      "danger": "#F05653"
+      "danger": "#F05653",
+      "weekend": "#88ABEA"
     },
     "light": {
       "bg": "#F0F8FF",
@@ -118,7 +125,8 @@ export const BASES = {
       "expense": "#D03739",
       "income": "#108846",
       "warning": "#9D6304",
-      "danger": "#C51D28"
+      "danger": "#C51D28",
+      "weekend": "#4069B6"
     }
   }
 } satisfies Record<string, Record<'dark' | 'light', BaseColors>>;

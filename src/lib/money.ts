@@ -10,8 +10,12 @@ function groupThousands(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
-/** 562400 -> "5 624 ₸", 29966 -> "299,66 ₸" */
-export function formatMoney(tiyn: number, { sign = false, currency = true } = {}): string {
+/** What a hidden amount looks like: same for every sum, so nothing about its size leaks. */
+export const HIDDEN_AMOUNT = '••••';
+
+/** 562400 -> "5 624 ₸", 29966 -> "299,66 ₸"; hidden -> "•••• ₸" */
+export function formatMoney(tiyn: number, { sign = false, currency = true, hidden = false } = {}): string {
+  if (hidden) return currency ? `${HIDDEN_AMOUNT} ₸` : HIDDEN_AMOUNT;
   const abs = Math.abs(tiyn);
   const whole = Math.floor(abs / 100);
   const frac = abs % 100;

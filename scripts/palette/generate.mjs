@@ -27,6 +27,7 @@ for (const key of Object.keys(BASES)) {
       '| expense', check(`${id} expense`, contrast(p.expense, p.surface), 4.5),
       '| income', check(`${id} income`, contrast(p.income, p.surface), 4.5),
       '| warning', check(`${id} warning`, contrast(p.warning, p.surface), 4.5),
+      '| weekend', check(`${id} weekend`, contrast(p.weekend, p.bg), 4.5),
     );
   }
 }
@@ -62,6 +63,8 @@ export type BaseColors = {
   income: string;
   warning: string;
   danger: string;
+  /** weekend days in the list's day headers */
+  weekend: string;
 };
 
 export const BASES = ${JSON.stringify(bases, null, 2)} satisfies Record<string, Record<'dark' | 'light', BaseColors>>;
