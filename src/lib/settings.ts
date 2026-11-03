@@ -10,16 +10,19 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** Look of a day's card in the list (dev-only comparison, see variants.ts) */
-export type DayCardVariant = 'inset' | 'outline' | 'tone';
+/** Day's card in the list: thin border, with or without a faint fill (dev-only comparison, see variants.ts) */
+export type DayCardVariant = 'line' | 'wash';
+/** Where the day's total sits (dev-only comparison, see variants.ts) */
+export type DayTotalVariant = 'beside' | 'caption' | 'footer';
 
-/** design, font and dayCard are dev-only comparison switches; the real app ignores them */
+/** design, font, dayCard and dayTotal are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
   dayCard: DayCardVariant;
+  dayTotal: DayTotalVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
@@ -31,7 +34,8 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  dayCard: 'inset',
+  dayCard: 'line',
+  dayTotal: 'beside',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -39,7 +43,8 @@ const listeners = new Set<() => void>();
 
 // variants dropped after a comparison fall back to the default
 const KNOWN: Partial<Record<keyof Settings, readonly string[]>> = {
-  dayCard: ['inset', 'outline', 'tone'],
+  dayCard: ['line', 'wash'],
+  dayTotal: ['beside', 'caption', 'footer'],
 };
 
 function read(): Settings {

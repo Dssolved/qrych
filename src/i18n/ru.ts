@@ -10,6 +10,11 @@ export const ru = {
     checking: 'Проверяем…',
     stale: 'ОФД не отдал чек',
     andMore: '+{{count}}',
+    ops_one: '{{count}} операция',
+    ops_few: '{{count}} операции',
+    ops_many: '{{count}} операций',
+    ops_other: '{{count}} операции',
+    dayTotal: 'За день',
   },
   scan: {
     hint: 'Наведи камеру на QR-код чека',

@@ -67,21 +67,38 @@ export function MonthSummary({ expense, income, hidden, onToggleHidden }: Props)
   );
 }
 
-/** The amount and its dots on top of each other; the amount keeps the size, so nothing moves. */
+/**
+ * The amount and its dots crossfading in one place. Two invisible copies in the flow give the
+ * slot the width of the wider of the two (the dots of "0 ₸" are wider than the number), so
+ * neither gets cut, also mid-fade; the visible pair is laid over them.
+ */
 function Amount({ text, mask, style, fit }: { text: string; mask: SharedValue<number>; style: TextStyle | TextStyle[]; fit?: boolean }) {
   const shown = useAnimatedStyle(() => ({ opacity: 1 - mask.get() }));
   const dots = useAnimatedStyle(() => ({ opacity: mask.get() }));
+  const masked = formatMoney(0, { hidden: true });
   return (
     <View>
-      <Animated.Text style={[style, shown]} numberOfLines={1} adjustsFontSizeToFit={fit}>
+      <Text style={[style, sizer.ghost]} numberOfLines={1} aria-hidden>
+        {text}
+      </Text>
+      <Text style={[style, sizer.ghost, sizer.flat]} numberOfLines={1} aria-hidden>
+        {masked}
+      </Text>
+      <Animated.Text style={[style, StyleSheet.absoluteFill, shown]} numberOfLines={1} adjustsFontSizeToFit={fit}>
         {text}
       </Animated.Text>
       <Animated.Text style={[style, StyleSheet.absoluteFill, dots]} numberOfLines={1}>
-        {formatMoney(0, { hidden: true })}
+        {masked}
       </Animated.Text>
     </View>
   );
 }
+
+const sizer = StyleSheet.create({
+  ghost: { opacity: 0 },
+  // takes width, not height: the slot stays one line tall
+  flat: { height: 0, overflow: 'hidden' },
+});
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({

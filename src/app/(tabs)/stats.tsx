@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart, DonutChart } from '@/components/charts';
 import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
+import { PeriodEnter } from '@/components/PeriodEnter';
 import { Tap } from '@/components/Tap';
 import { Icon } from '@/components/Icon';
 import { Card, EmojiTile, Segmented } from '@/components/ui';
@@ -17,7 +18,7 @@ import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { formatMoney } from '@/lib/money';
-import { direction, periodEnter } from '@/lib/motion';
+import { direction } from '@/lib/motion';
 import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
@@ -92,7 +93,7 @@ function StatsScreen() {
     <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
       <PeriodBar
         period={period}
-        entering={periodEnter(shown.dir)}
+        dir={shown.dir}
         onChange={(p) => {
           setPeriod(p);
           setSelected(null);
@@ -111,7 +112,7 @@ function StatsScreen() {
       />
 
       {/* keyed by period: a new one enters with a short slide + fade; switching kind does not animate */}
-      <Animated.View key={`${period.start}|${period.end}`} entering={periodEnter(shown.dir)} style={s.periodContent}>
+      <PeriodEnter key={`${period.start}|${period.end}`} dir={shown.dir} style={s.periodContent}>
       <Card style={s.hero}>
         <DonutChart
           size={148}
@@ -259,7 +260,7 @@ function StatsScreen() {
           </Card>
         </Animated.View>
       )}
-      </Animated.View>
+      </PeriodEnter>
     </ScrollView>
     </View>
   );

@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -6,28 +6,27 @@ import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon, type IconName } from './Icon';
+import { PeriodEnter } from './PeriodEnter';
 import { Tap } from './Tap';
 
-type Entering = ComponentProps<typeof Animated.Text>['entering'];
-
-/** ‹ month ›; the label can enter with the same animation as the month's content. */
+/** ‹ month ›; the label enters with the same animation as the month's content (dir, see PeriodEnter). */
 export function MonthSwitcher({
   month,
   onChange,
-  entering,
+  dir = 0,
 }: {
   month: MonthKey;
   onChange: (m: MonthKey) => void;
-  entering?: Entering;
+  dir?: -1 | 0 | 1;
 }) {
   const s = useStyles();
   const c = usePalette();
   return (
     <View style={s.monthRow}>
       <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftMonth(month, -1))} />
-      <Animated.Text key={month} entering={entering} style={s.monthText}>
-        {formatMonth(month)}
-      </Animated.Text>
+      <PeriodEnter key={month} dir={dir}>
+        <Text style={s.monthText}>{formatMonth(month)}</Text>
+      </PeriodEnter>
       <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftMonth(month, 1))} />
     </View>
   );
