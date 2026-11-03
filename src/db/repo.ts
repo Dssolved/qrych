@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
@@ -7,6 +7,7 @@ import { DICTIONARY_VERSION, guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
 import type { NoteUse } from '@/lib/notes';
+import type { StoreUse } from '@/lib/stores';
 import {
   fetchReceiptJson,
   OfdError,
@@ -401,17 +402,17 @@ export const noteHistory = (): NoteUse[] =>
     .all()
     .map((r) => ({ note: r.note!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
 
-/** Store names typed for manual entries and seen on receipts, most used first. */
-export const storeNames = () =>
+/** Places ("Где" of manual entries, stores of receipts) with the categories bought there: for suggestions by category. */
+export const storeUses = (): StoreUse[] =>
   db
-    .select({ name: transactions.storeName, n: count() })
+    // purchases, not items: a receipt with ten lines is one visit
+    .select({ name: transactions.storeName, categoryId: items.categoryId, count: countDistinct(transactions.id), last: max(transactions.occurredAt) })
     .from(transactions)
+    .innerJoin(items, eq(items.transactionId, transactions.id))
     .where(and(isNotNull(transactions.storeName), ne(transactions.storeName, '')))
-    .groupBy(transactions.storeName)
-    .orderBy(desc(count()), desc(max(transactions.occurredAt)))
-    .limit(40)
+    .groupBy(transactions.storeName, items.categoryId)
     .all()
-    .map((r) => r.name!);
+    .map((r) => ({ name: r.name!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
 
 /** Every comment that has a #tag, receipts included: the tag list is built from them. */
 export const taggedNotes = () =>

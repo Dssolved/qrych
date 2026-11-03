@@ -6,12 +6,13 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DayHeader } from '@/components/DayHeader';
-import { CARD_BORDER, LIST_INSET, ROW_PADDING } from '@/components/listLayout';
+import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ReceiptTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
+import { TxRow, useRowStyles } from '@/components/TxRow';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
 import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
 import { MONTH_TABLES, monthView } from '@/db/monthCache';
@@ -216,6 +217,7 @@ const MonthLayer = memo(function MonthLayer({
 });
 
 type Styles = ReturnType<typeof useStyles>;
+type RowStyles = ReturnType<typeof useRowStyles>;
 type T = ReturnType<typeof useTranslation>['t'];
 
 /**
@@ -228,12 +230,13 @@ type T = ReturnType<typeof useTranslation>['t'];
 const DayCard = memo(
   function DayCard({ day, checking }: { day: DaySection; checking: ReadonlySet<number> }) {
     const s = useStyles();
+    const r = useRowStyles();
     const c = usePalette();
     const { t } = useTranslation();
     return (
       <View style={s.dayCard}>
         {day.data.map((tx) => (
-          <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} s={s} c={c} t={t} />
+          <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} s={s} r={r} c={c} t={t} />
         ))}
       </View>
     );
@@ -241,7 +244,7 @@ const DayCard = memo(
   (a, b) => a.day === b.day && a.day.data.every((tx) => a.checking.has(tx.id) === b.checking.has(tx.id)),
 );
 
-function TransactionRow({ tx, checking, s, c, t }: { tx: Row; checking: boolean; s: Styles; c: Palette; t: T }) {
+function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boolean; s: Styles; r: RowStyles; c: Palette; t: T }) {
   const pending = tx.status !== 'ok';
   // a receipt that loads while on screen fades into its new look; rows do not animate on first show
   const [initialStatus] = useState(tx.status);
@@ -255,41 +258,34 @@ function TransactionRow({ tx, checking, s, c, t }: { tx: Row; checking: boolean;
           ? t('list.stale')
           : t('list.waiting');
   const row = (
-    <Tap
+    <TxRow
+      s={r}
       onPress={() => {
         perfMark('tx');
         openScreen(`/transaction/${tx.id}`);
       }}
-      highlight
-      style={s.row}>
-      {pending ? (
-        <View style={s.pendingTile}>
-          {checking ? (
-            <ActivityIndicator size="small" color={c.muted} />
-          ) : (
-            <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
-          )}
-        </View>
-      ) : tx.source === 'qr' ? (
-        <ReceiptTile colorKey={tx.colorKey} />
-      ) : (
-        <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
-      )}
-      <View style={s.rowText}>
-        <Text style={s.rowTitle} numberOfLines={1}>
-          {tx.title}
-        </Text>
-        {!!subtitle && (
-          <Text style={[s.rowSub, pending && !checking && { color: c.warning }]} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        )}
-      </View>
-      {/* a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted */}
-      <Text style={[s.rowAmount, { color: tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
-        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
-      </Text>
-    </Tap>
+      tile={
+        pending ? (
+          <View style={s.pendingTile}>
+            {checking ? (
+              <ActivityIndicator size="small" color={c.muted} />
+            ) : (
+              <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
+            )}
+          </View>
+        ) : tx.source === 'qr' ? (
+          <ReceiptTile colorKey={tx.colorKey} />
+        ) : (
+          <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
+        )
+      }
+      title={tx.title}
+      subtitle={subtitle}
+      subtitleColor={pending && !checking ? c.warning : undefined}
+      // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
+      amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
+      amountColor={tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense}
+    />
   );
   // only a row whose status changed on screen gets the animated wrapper
   return tx.status === initialStatus ? row : (
@@ -317,7 +313,6 @@ const useStyles = makeStyles((c, t) =>
       overflow: 'hidden',
       paddingVertical: 4,
     },
-    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING, paddingVertical: 8, gap: 12 },
     pendingTile: {
       width: 40,
       height: 40,
@@ -326,10 +321,6 @@ const useStyles = makeStyles((c, t) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    rowText: { flex: 1 },
-    rowTitle: { ...t.body, fontWeight: '500', color: c.text },
-    rowSub: { ...t.footnote, color: c.muted, marginTop: 2 },
-    rowAmount: { ...t.body, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
     fabs: { position: 'absolute', right: 20, bottom: 24, alignItems: 'center', gap: 14 },
     fab: {
       backgroundColor: c.accent,

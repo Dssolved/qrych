@@ -2,37 +2,57 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useAnimatedKeyboard,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/components/Icon';
+import { CalendarSheet } from '@/components/CalendarSheet';
+import { Icon, type IconName } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
+import { TxRow, useRowStyles } from '@/components/TxRow';
 import { Button, EmojiTile, IconButton, Segmented } from '@/components/ui';
-import { frequentCategories, getItems, getTransaction, noteHistory, saveManual, storeNames, taggedNotes } from '@/db/repo';
+import { frequentCategories, getItems, getTransaction, noteHistory, saveManual, storeUses, taggedNotes } from '@/db/repo';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
-import { formatDay, fromLocalIso, isSameDay, toLocalIso } from '@/lib/dates';
+import { formatDate, formatDay, fromLocalIso, isSameDay, toLocalIso } from '@/lib/dates';
+import { tileLines } from '@/lib/labels';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
 import { usePerfMount } from '@/lib/perf';
+import { type EntryDetailsVariant, useEntryVariants } from '@/lib/settings';
+import { suggestStores } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 /**
  * Manual entry in three steps on one screen; the bottom half (under the thumb) changes with the step:
- * amount (keypad) → category (grid) → details (comment, date). The top shows what's filled in so far,
- * a tap on it goes back to that step. Save is always at the bottom, enabled once amount and category are set.
+ * amount (keypad) → category (grid) → details (date, comment, where). The top shows what's filled in so far,
+ * a tap on it goes back to that step. Save is always at the bottom, enabled once amount and category are set;
+ * "+" next to it saves and starts the next entry right away (same kind and date).
+ * Income has no split and no "where": salary, scholarship and interest are not bought anywhere.
+ * Two layouts of the top and of the details are compared in QRych Dev (Entry top / Entry details · dev).
  */
 type Step = 'amount' | 'category' | 'details';
 /** a part of a split purchase: its own amount and category; the rest of the total stays in the main category */
 type Part = { expr: string; categoryId: number | null };
+/** which detail field is being typed in: suggestions follow it */
+type Field = 'note' | 'store' | null;
 
 const amountOf = (expr: string) => {
   const v = evaluate(expr);
   return v != null ? toTiyn(v) : 0;
 };
+
+/** On the other steps the amount stays big in the middle, a little smaller than while typing it. */
+const HERO_SCALE = 0.78;
 
 function loadInitial(id?: number) {
   const tx = id ? getTransaction(id) : undefined;
@@ -50,17 +70,19 @@ function loadInitial(id?: number) {
 
 export default function AddScreen() {
   const { id: idParam } = useLocalSearchParams<{ id?: string }>();
-  const id = idParam ? Number(idParam) : undefined;
   usePerfMount('add screen', 'add');
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const [init] = useState(() => loadInitial(id));
+  const variants = useEntryVariants();
+  // "+" (save and add another) turns an edited entry into a new one
+  const [editId, setEditId] = useState(() => (idParam ? Number(idParam) : undefined));
+  const [init] = useState(() => loadInitial(editId));
   // editing opens on the filled-in summary; a new entry starts with the amount;
   // a receipt OFD never gave becomes a manual entry: amount and date are known, the category is not
-  const firstStep: Step = !id ? 'amount' : init.categoryId == null ? 'category' : 'details';
+  const firstStep: Step = !editId ? 'amount' : init.categoryId == null ? 'category' : 'details';
   const [step, setStep] = useState<Step>(firstStep);
   const [kind, setKind] = useState<Kind>(init.kind);
   const [expr, setExpr] = useState(init.expr);
@@ -72,9 +94,9 @@ export default function AddScreen() {
   const [store, setStore] = useState(init.store);
   const [occurredAt, setOccurredAt] = useState(init.occurredAt);
   const [openRoot, setOpenRoot] = useState<number | null>(null);
-  // the comment gets the keyboard right after a category is picked, not when editing opens
-  const [focusNote, setFocusNote] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // after "+": what was just saved, until the next amount is typed
+  const [notice, setNotice] = useState<string>();
 
   const total = amountOf(expr);
   const partSums = parts.map((p) => amountOf(p.expr));
@@ -82,14 +104,13 @@ export default function AddScreen() {
   const category = categoryId != null ? cats.byId.get(categoryId) : undefined;
   const partsReady = parts.every((p, i) => p.categoryId != null && partSums[i] > 0);
   const ready = total > 0 && !!category && category.kind === kind && rest > 0 && partsReady;
-  const moneyColor = kind === 'income' ? c.income : c.expense;
   const editedExpr = target == null ? expr : (parts[target]?.expr ?? '');
   const editedValue = evaluate(editedExpr);
+  const income = kind === 'income';
 
   const go = (next: Step) => {
     setProblem(undefined);
     setOpenRoot(null);
-    setFocusNote(false);
     setStep(next);
   };
   const updatePart = (i: number, patch: Partial<Part>) =>
@@ -140,8 +161,8 @@ export default function AddScreen() {
       return go('details');
     }
     setCategoryId(cid);
+    // no keyboard here: a comment is rare, the date and "split" must stay in sight
     go('details');
-    setFocusNote(true);
   };
 
   const split = () => {
@@ -150,32 +171,73 @@ export default function AddScreen() {
     go('amount');
   };
 
-  // a double tap on Save must not store the entry twice (and go back two screens)
-  const saved = useRef(false);
-  const save = () => {
-    if (saved.current) return;
-    if (total <= 0) return setProblem(t('add.needAmount'));
-    if (!category || category.kind !== kind) return setProblem(t('add.needCategory'));
-    if (rest <= 0 || !partsReady) return setProblem(t('add.partTooBig'));
-    saved.current = true;
+  const toAmount = () => {
+    setTarget(null);
+    go('amount');
+  };
+  const toCategory = () => {
+    setTarget(null);
+    go('category');
+  };
+
+  // a double tap on Save (or "+") must not store the entry twice
+  const saving = useRef(false);
+  /** Saves the entry; false (with the reason shown) when something is missing. */
+  const persist = () => {
+    if (saving.current) return false;
+    const missing =
+      total <= 0
+        ? t('add.needAmount')
+        : !category || category.kind !== kind
+          ? t('add.needCategory')
+          : rest <= 0 || !partsReady
+            ? t('add.partTooBig')
+            : null;
+    if (missing || !category) {
+      setProblem(missing ?? t('add.needCategory'));
+      return false;
+    }
+    saving.current = true;
     saveManual(
       {
         kind,
         amount: total,
         categoryId: category.id,
-        parts: parts.map((p, i) => ({ categoryId: p.categoryId!, amount: partSums[i] })),
+        parts: income ? [] : parts.map((p, i) => ({ categoryId: p.categoryId!, amount: partSums[i] })),
         note,
-        store,
+        store: income ? '' : store,
         occurredAt,
       },
-      id,
+      editId,
     );
+    return true;
+  };
+  const save = () => {
+    if (!persist()) return;
     // close the keyboard while this screen is still here to see it go
     Keyboard.dismiss();
     router.back();
   };
+  // save and start the next one: same kind and date, empty, on the amount step
+  const saveMore = () => {
+    if (!persist()) return;
+    Keyboard.dismiss();
+    setNotice(t('add.saved', { amount: formatMoney(total) }));
+    setEditId(undefined);
+    setExpr('');
+    setCategoryId(null);
+    setParts([]);
+    setTarget(null);
+    setNote('');
+    setStore('');
+    go('amount');
+    // the guard lifts once the next frame shows the empty entry
+    requestAnimationFrame(() => {
+      saving.current = false;
+    });
+  };
 
-  // the bottom panel rides above the system keyboard, only on the comment step: the keyboard's height can
+  // the bottom panel rides above the system keyboard, only on the details step: the keyboard's height can
   // come in stale from a screen that closed with the keyboard open, and the keypad must stay at the bottom
   const keyboard = useAnimatedKeyboard();
   const bottomPad = insets.bottom + 8;
@@ -187,10 +249,42 @@ export default function AddScreen() {
 
   const pickedFor = target == null ? categoryId : (parts[target]?.categoryId ?? null);
   const showCategory = !!category && category.kind === kind;
+  const canSplit = !income && step === 'details' && showCategory && total > 0;
+
+  // the main category and the parts of a split purchase, for both layouts of the top
+  const partRows =
+    parts.length === 0 || !showCategory
+      ? null
+      : [
+          <PartRow key="main" categoryId={category.id} amount={rest} onPress={toCategory} />,
+          ...parts.map((p, i) =>
+            p.categoryId == null ? (
+              // the part whose category is being picked right now
+              i === target &&
+              partSums[i] > 0 && <PartRow key={i} categoryId={null} label={t('add.needCategory')} amount={partSums[i]} />
+            ) : (
+              <PartRow
+                key={i}
+                categoryId={p.categoryId}
+                amount={partSums[i]}
+                onPress={() => {
+                  setTarget(i);
+                  go('amount');
+                }}
+                onRemove={() => removePart(i)}
+              />
+            ),
+          ),
+        ];
+  const splitLink = canSplit && (
+    <Tap onPress={split} scaleTo={0.96} style={s.splitLink}>
+      <Text style={s.splitText}>{`+ ${t('add.split')}`}</Text>
+    </Tap>
+  );
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: id ? t('add.edit') : t('add.new') }} />
+      <Stack.Screen options={{ title: editId ? t('add.edit') : t('add.new') }} />
       <View style={s.top}>
         <Segmented
           value={kind}
@@ -202,6 +296,7 @@ export default function AddScreen() {
               setTarget(null);
               if (step === 'details') go('category');
             }
+            if (k === 'income') setParts([]);
             setOpenRoot(null);
           }}
           options={[
@@ -211,86 +306,53 @@ export default function AddScreen() {
         />
       </View>
 
-      {step === 'amount' ? (
-        <View style={s.amountBox}>
-          {target != null && (
-            <Text style={s.partCaption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
-          )}
-          <View style={s.amountRow}>
-            <Text style={[s.amount, { color: editedExpr ? moneyColor : c.faint }]} numberOfLines={1} adjustsFontSizeToFit>
-              {formatExpression(editedExpr)}
-            </Text>
-            <Text style={s.currency}>₸</Text>
-          </View>
-          {hasOperator(editedExpr) && (
-            <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
-              = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
-            </Animated.Text>
-          )}
-        </View>
-      ) : (
-        <ScrollView style={s.summaryScroll} contentContainerStyle={s.summary}>
-          <Tap
-            highlight
-            onPress={() => {
-              setTarget(null);
-              go('amount');
-            }}
-            style={s.summaryRow}>
-            <Text style={[s.summaryAmount, { color: moneyColor }]}>{formatMoney(total)}</Text>
-            <Icon name="edit" size={18} color={c.faint} />
-          </Tap>
-          {showCategory && (
-            <Tap
-              highlight
-              onPress={() => {
-                setTarget(null);
-                go('category');
-              }}
-              style={[s.summaryRow, s.summaryDivider]}>
-              <EmojiTile emoji={category.icon} colorKey={cats.colorKey(category.id)} size={32} />
-              <Text style={s.summaryCategory} numberOfLines={1}>
-                {cats.fullName(category.id)}
-              </Text>
-              {parts.length > 0 && <Text style={s.partSum}>{formatMoney(rest)}</Text>}
-              <Icon name="edit" size={18} color={c.faint} />
-            </Tap>
-          )}
-          {parts.map((p, i) =>
-            p.categoryId == null ? (
-              // the part whose category is being picked right now
-              i === target && partSums[i] > 0 && (
-                <View key={i} style={[s.summaryRow, s.summaryDivider]}>
-                  <Text style={s.splitText}>{t('add.needCategory')}</Text>
-                  <Text style={s.partSum}>{formatMoney(partSums[i])}</Text>
-                </View>
-              )
-            ) : (
-              <Tap
-                key={i}
-                highlight
-                onPress={() => {
-                  setTarget(i);
-                  go('amount');
-                }}
-                style={[s.summaryRow, s.summaryDivider]}>
-                <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
-                <Text style={s.summaryCategory} numberOfLines={1}>
-                  {cats.fullName(p.categoryId)}
-                </Text>
-                <Text style={s.partSum}>{formatMoney(partSums[i])}</Text>
-                <IconButton icon="close" size={18} color={c.faint} onPress={() => removePart(i)} label={t('common.delete')} />
-              </Tap>
-            ),
-          )}
-          {step === 'details' && showCategory && total > 0 && (
-            <Tap highlight onPress={split} style={[s.summaryRow, s.summaryDivider]}>
-              <Icon name="add" size={20} color={c.muted} />
-              <Text style={s.splitText}>{t('add.split')}</Text>
-            </Tap>
-          )}
-        </ScrollView>
-      )}
+      <View style={s.main}>
+        {step === 'amount' || variants.top === 'hero' ? (
+          <Animated.View layout={LinearTransition.duration(220)} style={s.hero}>
+            {step === 'amount' && target != null && (
+              <Text style={s.caption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
+            )}
+            {step === 'amount' && target == null && notice && !editedExpr && <Text style={s.caption}>{notice}</Text>}
+            <HeroAmount
+              text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
+              empty={step === 'amount' && !editedExpr}
+              small={step !== 'amount'}
+              onPress={step === 'amount' ? undefined : toAmount}
+            />
+            {step === 'amount' && hasOperator(editedExpr) && (
+              <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
+                = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
+              </Animated.Text>
+            )}
+            {step !== 'amount' && (
+              <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
+                {showCategory && !partRows && (
+                  <Tap onPress={toCategory} scaleTo={0.96} style={s.pill}>
+                    <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
+                  </Tap>
+                )}
+                {partRows && <View style={s.parts}>{partRows}</View>}
+                {splitLink}
+              </Animated.View>
+            )}
+          </Animated.View>
+        ) : (
+          <Animated.View entering={FadeIn.duration(180)} style={s.previewBox}>
+            <PreviewRow
+              kind={kind}
+              total={total}
+              categoryId={showCategory ? category.id : null}
+              partIds={parts.map((p) => p.categoryId)}
+              note={note}
+              store={income ? '' : store}
+              onAmount={toAmount}
+              onCategory={toCategory}
+            />
+            {partRows && <View style={s.parts}>{partRows}</View>}
+            {splitLink}
+          </Animated.View>
+        )}
+      </View>
 
       <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, lift]}>
         {step === 'amount' && (
@@ -298,6 +360,7 @@ export default function AddScreen() {
             value={editedExpr}
             onChange={(v) => {
               setProblem(undefined);
+              setNotice(undefined);
               if (target == null) setExpr(v);
               else updatePart(target, { expr: v });
             }}
@@ -309,6 +372,8 @@ export default function AddScreen() {
         )}
         {step === 'details' && (
           <DetailsPanel
+            variant={variants.details}
+            income={income}
             note={note}
             onNote={setNote}
             store={store}
@@ -316,7 +381,6 @@ export default function AddScreen() {
             categoryId={categoryId}
             occurredAt={occurredAt}
             onDate={setOccurredAt}
-            autoFocus={focusNote}
             onSubmit={save}
           />
         )}
@@ -326,20 +390,126 @@ export default function AddScreen() {
           </Animated.Text>
         )}
         {/* always in place, also while a part is entered: the keypad must not jump under the thumb */}
-        <Button
-          title={t('common.save')}
-          variant="primary"
-          onPress={save}
-          style={[{ marginTop: 8 }, !ready && { opacity: 0.4 }]}
-        />
+        <View style={s.saveRow}>
+          <Button title={t('common.save')} variant="primary" onPress={save} style={[s.saveButton, !ready && s.notReady]} />
+          <Tap
+            onPress={saveMore}
+            scaleTo={0.9}
+            accessibilityRole="button"
+            accessibilityLabel={t('add.saveMore')}
+            style={[s.moreButton, !ready && s.notReady]}>
+            <Icon name="add" size={24} color={c.text} />
+          </Tap>
+        </View>
       </Animated.View>
     </View>
   );
 }
 
+/** The amount in the middle: big while typed, a bit smaller on the other steps (scaled, so nothing jumps). */
+function HeroAmount({ text, empty, small, onPress }: { text: string; empty: boolean; small: boolean; onPress?: () => void }) {
+  const s = useStyles();
+  const c = usePalette();
+  const scale = useSharedValue(small ? HERO_SCALE : 1);
+  useEffect(() => {
+    scale.set(withTiming(small ? HERO_SCALE : 1, { duration: 220 }));
+  }, [small, scale]);
+  const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  return (
+    <Tap onPress={onPress} disabled={!onPress} scaleTo={0.97}>
+      <Animated.View style={[s.amountRow, scaled]}>
+        {/* neutral while typing: red and green are for the list */}
+        <Text style={[s.amount, { color: empty ? c.faint : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          {text}
+        </Text>
+        <Text style={s.currency}>₸</Text>
+      </Animated.View>
+    </Tap>
+  );
+}
+
+/** The entry as it will look in the list: tap the amount for the amount step, the rest for the category. */
+function PreviewRow({
+  kind,
+  total,
+  categoryId,
+  partIds,
+  note,
+  store,
+  onAmount,
+  onCategory,
+}: {
+  kind: Kind;
+  total: number;
+  categoryId: number | null;
+  partIds: (number | null)[];
+  note: string;
+  store: string;
+  onAmount: () => void;
+  onCategory: () => void;
+}) {
+  const r = useRowStyles();
+  const s = useStyles();
+  const c = usePalette();
+  const cats = useCategories();
+  // the same title / subtitle rule as the list (lib/listSections): store, else what was bought; the note is the detail
+  const names = [categoryId, ...partIds].filter((id): id is number => id != null).map((id) => cats.fullName(id));
+  const what = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+  const title = store.trim() || what || note;
+  const subtitle = store.trim() ? [what, note].filter(Boolean).join(' · ') : note;
+  return (
+    <View style={s.previewCard}>
+      <TxRow
+        s={r}
+        tile={<EmojiTile emoji={cats.icon(categoryId)} colorKey={cats.colorKey(categoryId)} />}
+        title={title}
+        subtitle={subtitle}
+        amount={formatMoney(kind === 'income' ? total : -total, { sign: kind === 'income' })}
+        amountColor={kind === 'income' ? c.income : c.expense}
+        onPress={onCategory}
+        onPressAmount={onAmount}
+      />
+    </View>
+  );
+}
+
+/** One part of a split purchase (or the rest in the main category): tap edits it, × removes it. */
+function PartRow({
+  categoryId,
+  label,
+  amount,
+  onPress,
+  onRemove,
+}: {
+  categoryId: number | null;
+  label?: string;
+  amount: number;
+  onPress?: () => void;
+  onRemove?: () => void;
+}) {
+  const s = useStyles();
+  const c = usePalette();
+  const cats = useCategories();
+  const { t } = useTranslation();
+  return (
+    <Tap highlight onPress={onPress} disabled={!onPress} style={s.partRow}>
+      {categoryId != null && <EmojiTile emoji={cats.icon(categoryId)} colorKey={cats.colorKey(categoryId)} size={28} />}
+      <Text style={[s.partName, categoryId == null && { color: c.muted }]} numberOfLines={1}>
+        {label ?? cats.fullName(categoryId)}
+      </Text>
+      <Text style={s.partSum}>{formatMoney(amount)}</Text>
+      {onRemove ? (
+        <IconButton icon="close" size={18} color={c.faint} onPress={onRemove} label={t('common.delete')} />
+      ) : (
+        <View style={s.partGap} />
+      )}
+    </Tap>
+  );
+}
+
 type Tile = { key: string; id: number; icon: string; label: string; active: boolean; more: boolean; onPress: () => void };
 
-/** Frequent picks on top, then sections; a section with subcategories opens in place, "back" sits at the bottom. */
+/** Frequent picks as a row of chips on top, then sections; a section with subcategories opens in place, "back" sits at the bottom. */
 function CategoryPanel({
   kind,
   categoryId,
@@ -399,29 +569,19 @@ function CategoryPanel({
 
   return (
     <View style={{ flexShrink: 1 }}>
+      {openRoot == null && frequent.length > 0 && (
+        <View style={s.frequent}>
+          <Text style={s.sectionLabel}>{t('add.frequent')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+            {frequent.map((cid) => (
+              <Tap key={cid} onPress={() => onPick(cid)} scaleTo={0.95} style={[s.freqChip, categoryId === cid && s.freqChipActive]}>
+                <Text style={s.freqText} numberOfLines={1}>{`${cats.icon(cid)} ${cats.fullName(cid)}`}</Text>
+              </Tap>
+            ))}
+          </ScrollView>
+        </View>
+      )}
       <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 4 }}>
-        {openRoot == null && frequent.length > 0 && (
-          <>
-            <Text style={s.sectionLabel}>{t('add.frequent')}</Text>
-            <View style={s.grid}>
-              {frequent.map((cid) => (
-                <CategoryTile
-                  key={`f${cid}`}
-                  tile={{
-                    key: `f${cid}`,
-                    id: cid,
-                    icon: cats.icon(cid),
-                    label: cats.fullName(cid),
-                    active: categoryId === cid,
-                    more: false,
-                    onPress: () => onPick(cid),
-                  }}
-                />
-              ))}
-            </View>
-            <View style={s.gridDivider} />
-          </>
-        )}
         {openRoot != null && <Text style={s.sectionLabel}>{`${cats.icon(openRoot)} ${cats.name(openRoot)}`}</Text>}
         <Animated.View key={openRoot ?? 'roots'} entering={FadeIn.duration(160)} style={s.grid}>
           {tiles.map((tile) => (
@@ -439,12 +599,18 @@ function CategoryPanel({
 function CategoryTile({ tile }: { tile: Tile }) {
   const s = useStyles();
   const c = usePalette();
+  // one line per word group, shrinking to fit: a long word gets smaller instead of breaking in the middle
+  const lines = tileLines(tile.label);
   return (
     <View style={s.tileWrap}>
       <Tap onPress={tile.onPress} highlight style={[s.tile, tile.active && s.tileActive]}>
         <Text style={s.tileIcon}>{tile.icon}</Text>
-        <Text style={[s.tileText, tile.active && { color: c.text }]} numberOfLines={2}>
-          {tile.label}
+        <Text
+          style={[s.tileText, tile.active && { color: c.text }]}
+          numberOfLines={Math.max(1, lines.length)}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}>
+          {lines.join('\n')}
         </Text>
         {tile.more && <View style={s.moreDot} />}
       </Tap>
@@ -452,8 +618,26 @@ function CategoryTile({ tile }: { tile: Tile }) {
   );
 }
 
-/** Comment (optional) with suggestions from past comments and #tags, and the date. */
+/** "Сегодня, 3 ноября" / "Вчера, 2 ноября" / "30 октября, чт" */
+function useDayLabel(iso: string) {
+  const { t } = useTranslation();
+  const [today] = useState(() => new Date());
+  const d = fromLocalIso(iso);
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const date = formatDate(d, { day: 'numeric', month: 'long' });
+  if (isSameDay(d, today)) return t('add.dayLabel', { day: t('add.today'), date });
+  if (isSameDay(d, yesterday)) return t('add.dayLabel', { day: t('add.yesterday'), date });
+  return formatDay(iso);
+}
+
+/**
+ * Date, comment (optional, with suggestions from past comments and #tags) and where (expenses only,
+ * places of the picked category first). Nothing opens the keyboard by itself: only a tap on a field.
+ * Two layouts: a card of rows (card) or a row of chips above Save (chips).
+ */
 function DetailsPanel({
+  variant,
+  income,
   note,
   onNote,
   store,
@@ -461,9 +645,10 @@ function DetailsPanel({
   categoryId,
   occurredAt,
   onDate,
-  autoFocus,
   onSubmit,
 }: {
+  variant: EntryDetailsVariant;
+  income: boolean;
   note: string;
   onNote: (v: string) => void;
   store: string;
@@ -471,7 +656,6 @@ function DetailsPanel({
   categoryId: number | null;
   occurredAt: string;
   onDate: (v: string) => void;
-  autoFocus: boolean;
   onSubmit: () => void;
 }) {
   const { t } = useTranslation();
@@ -479,86 +663,133 @@ function DetailsPanel({
   const s = useStyles();
   const history = useDbQuery(noteHistory, ['transactions', 'items']);
   const tagged = useDbQuery(taggedNotes, ['transactions']);
-  const stores = useDbQuery(storeNames, ['transactions']);
-  // suggestions follow the field being typed in: comments and #tags, or store names
-  const [field, setField] = useState<'note' | 'store'>('note');
+  const places = useDbQuery(storeUses, ['transactions', 'items']);
+  const [field, setField] = useState<Field>(null);
+  const [calendar, setCalendar] = useState(false);
+  const dayLabel = useDayLabel(occurredAt);
 
   const tagQuery = typedTag(note);
-  const storeQuery = store.trim().toLowerCase();
-  const chips =
-    field === 'store'
-      ? stores
-          .filter((n) => n.toLowerCase() !== storeQuery && n.toLowerCase().includes(storeQuery))
-          .slice(0, 8)
-          .map((n) => ({ label: n, apply: () => onStore(n) }))
-      : tagQuery != null
+  const noteChips =
+    tagQuery != null
       ? suggestTags(tagged, tagQuery, 8).map((tag) => ({ label: `#${tag}`, apply: () => onNote(completeTag(note, tag)) }))
-      : suggestNotes(history, { query: note, categoryId, limit: 6 }).map((n) => ({ label: n, apply: () => onNote(n) }));
+      : suggestNotes(history, { query: field === 'note' ? note : '', categoryId, limit: 6 })
+          .filter((n) => n !== note)
+          .map((n) => ({ label: n, apply: () => onNote(n) }));
+  const storeChips = suggestStores(places, { query: store, categoryId, limit: 8 }).map((n) => ({ label: n, apply: () => onStore(n) }));
+  // the comment's suggestions show from the start, the place's once its field is being typed in
+  const chips = field === 'store' ? storeChips : noteChips;
 
-  const [today] = useState(() => new Date());
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const date = fromLocalIso(occurredAt);
-  const setDay = (d: Date) => {
-    const next = new Date(date);
+  const pickDay = (d: Date) => {
+    const next = fromLocalIso(occurredAt);
     next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
     onDate(toLocalIso(next));
+    setCalendar(false);
   };
-  const shiftDay = (delta: number) => setDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + delta));
+
+  const input = (which: 'note' | 'store', autoFocus: boolean, style: object) => (
+    <TextInput
+      value={which === 'note' ? note : store}
+      onChangeText={which === 'note' ? onNote : onStore}
+      autoFocus={autoFocus}
+      placeholder={which === 'note' ? t('add.notePlaceholder') : t('add.where')}
+      placeholderTextColor={c.faint}
+      returnKeyType="done"
+      submitBehavior="blurAndSubmit"
+      onSubmitEditing={onSubmit}
+      onFocus={() => setField(which)}
+      onBlur={() => setField((f) => (f === which ? null : f))}
+      style={style}
+    />
+  );
+
+  const calendarSheet = (
+    <CalendarSheet visible={calendar} value={fromLocalIso(occurredAt)} onPick={pickDay} onClose={() => setCalendar(false)} />
+  );
+
+  if (variant === 'chips') {
+    // the field typed in sits above the chips; the chips show what is filled in
+    return (
+      <View style={{ gap: 8 }}>
+        {chips.length > 0 && <Suggestions chips={chips} />}
+        {field != null && input(field, true, s.note)}
+        <View style={s.detailChips}>
+          <DetailChip icon="calendar" label={dayLabel} onPress={() => setCalendar(true)} />
+          <DetailChip icon="note" label={note || t('add.notePlaceholder')} filled={!!note} active={field === 'note'} onPress={() => setField('note')} />
+          {!income && (
+            <DetailChip icon="place" label={store || t('add.where')} filled={!!store} active={field === 'store'} onPress={() => setField('store')} />
+          )}
+        </View>
+        {calendarSheet}
+      </View>
+    );
+  }
 
   return (
-    <View style={{ gap: 10 }}>
-      <View style={s.dateRow}>
-        <DateChip label={t('add.today')} active={isSameDay(date, today)} onPress={() => setDay(today)} />
-        <DateChip label={t('add.yesterday')} active={isSameDay(date, yesterday)} onPress={() => setDay(yesterday)} />
-        <View style={s.dateShift}>
-          <IconButton icon="chevronLeft" size={20} color={c.muted} onPress={() => shiftDay(-1)} />
-          <Text style={s.dateText}>{formatDay(occurredAt)}</Text>
-          <IconButton icon="chevronRight" size={20} color={c.muted} onPress={() => shiftDay(1)} />
-        </View>
+    <View style={s.detailCard}>
+      <Tap highlight onPress={() => setCalendar(true)} style={s.detailRow} accessibilityLabel={t('add.date')}>
+        <Icon name="calendar" size={20} color={c.muted} />
+        <Text style={s.detailText} numberOfLines={1}>
+          {dayLabel}
+        </Text>
+        <Icon name="chevronRight" size={20} color={c.faint} />
+      </Tap>
+      <View style={[s.detailRow, s.detailDivider]}>
+        <Icon name="note" size={20} color={c.muted} />
+        {input('note', false, s.detailInput)}
       </View>
-      <TextInput
-        value={note}
-        onChangeText={onNote}
-        autoFocus={autoFocus}
-        placeholder={t('add.notePlaceholder')}
-        placeholderTextColor={c.faint}
-        returnKeyType="done"
-        submitBehavior="blurAndSubmit"
-        onSubmitEditing={onSubmit}
-        onFocus={() => setField('note')}
-        style={s.note}
-      />
-      <TextInput
-        value={store}
-        onChangeText={onStore}
-        placeholder={t('add.storePlaceholder')}
-        placeholderTextColor={c.faint}
-        returnKeyType="done"
-        submitBehavior="blurAndSubmit"
-        onSubmitEditing={onSubmit}
-        onFocus={() => setField('store')}
-        style={s.note}
-      />
-      {chips.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={s.chips}>
-          {chips.map((chip) => (
-            <Tap key={chip.label} onPress={chip.apply} scaleTo={0.95} style={s.suggestion}>
-              <Text style={s.suggestionText} numberOfLines={1}>
-                {chip.label}
-              </Text>
-            </Tap>
-          ))}
-        </ScrollView>
+      {field !== 'store' && noteChips.length > 0 && <Suggestions chips={noteChips} inset />}
+      {!income && (
+        <View style={[s.detailRow, s.detailDivider]}>
+          <Icon name="place" size={20} color={c.muted} />
+          {input('store', false, s.detailInput)}
+        </View>
       )}
+      {field === 'store' && storeChips.length > 0 && <Suggestions chips={storeChips} inset />}
+      {calendarSheet}
     </View>
   );
 }
 
-function DateChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function Suggestions({ chips, inset }: { chips: { label: string; apply: () => void }[]; inset?: boolean }) {
   const s = useStyles();
   return (
-    <Tap onPress={onPress} style={[s.chip, active && s.chipActive]}>
-      <Text style={[s.chipText, active && s.chipTextActive]}>{label}</Text>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="always"
+      contentContainerStyle={[s.chips, inset && s.chipsInset]}>
+      {chips.map((chip) => (
+        <Tap key={chip.label} onPress={chip.apply} scaleTo={0.95} style={s.suggestion}>
+          <Text style={s.suggestionText} numberOfLines={1}>
+            {chip.label}
+          </Text>
+        </Tap>
+      ))}
+    </ScrollView>
+  );
+}
+
+function DetailChip({
+  icon,
+  label,
+  filled,
+  active,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  filled?: boolean;
+  active?: boolean;
+  onPress: () => void;
+}) {
+  const s = useStyles();
+  const c = usePalette();
+  return (
+    <Tap onPress={onPress} scaleTo={0.95} style={[s.detailChip, active && s.detailChipActive]}>
+      <Icon name={icon} size={16} color={c.muted} />
+      <Text style={[s.detailChipText, !filled && icon !== 'calendar' && { color: c.muted }]} numberOfLines={1}>
+        {label}
+      </Text>
     </Tap>
   );
 }
@@ -566,27 +797,42 @@ function DateChip({ label, active, onPress }: { label: string; active: boolean; 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     top: { paddingHorizontal: 16, paddingTop: 8 },
-    amountBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+    // the free space between the kind switch and the bottom panel: what is filled in so far, centered
+    main: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
+    hero: { alignItems: 'center' },
+    heroBelow: { alignItems: 'center', gap: 10, alignSelf: 'stretch' },
     amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
     amount: { ...t.amount, fontVariant: ['tabular-nums'], flexShrink: 1 },
     currency: { ...t.largeTitle, fontWeight: '500', color: c.muted },
     preview: { ...t.lead, color: c.muted, fontVariant: ['tabular-nums'], marginTop: 2 },
-    // the summary takes the free space above the bottom panel and scrolls when a split purchase has many parts
-    summaryScroll: { flex: 1, marginTop: 12 },
-    summary: { marginHorizontal: 16, backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
-    partSum: { ...t.body, color: c.text, fontVariant: ['tabular-nums'] },
-    partCaption: { ...t.subhead, color: c.muted, marginBottom: 6 },
-    splitText: { ...t.body, color: c.muted, flex: 1 },
-    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-    summaryDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    summaryAmount: { ...t.title, flex: 1, fontVariant: ['tabular-nums'] },
-    summaryCategory: { ...t.body, color: c.text, flex: 1 },
+    caption: { ...t.subhead, color: c.muted, marginBottom: 6 },
+    pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: c.surface, maxWidth: '100%' },
+    pillText: { ...t.callout, fontWeight: '500', color: c.text },
+    parts: { alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
+    partRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingRight: 4, minHeight: 44 },
+    partName: { ...t.callout, color: c.text, flex: 1 },
+    partSum: { ...t.callout, color: c.text, fontVariant: ['tabular-nums'] },
+    partGap: { width: 40 },
+    splitLink: { paddingVertical: 6, paddingHorizontal: 8 },
+    splitText: { ...t.subhead, color: c.muted },
+    previewBox: { gap: 10, alignItems: 'center' },
+    previewCard: { alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden', paddingVertical: 4 },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen
     bottomShrink: { flexShrink: 1 },
     sectionLabel: { ...t.footnote, color: c.muted, marginHorizontal: 4, marginBottom: 4, marginTop: 2 },
+    frequent: { marginBottom: 8 },
+    freqChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      maxWidth: 220,
+    },
+    freqChipActive: { borderColor: c.accent },
+    freqText: { ...t.subhead, color: c.text },
     grid: { flexDirection: 'row', flexWrap: 'wrap' },
-    gridDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginVertical: 6, marginHorizontal: 4 },
     tileWrap: { width: '25%', padding: 3 },
     tile: {
       height: 74,
@@ -602,15 +848,26 @@ const useStyles = makeStyles((c, t) =>
     },
     tileActive: { borderColor: c.accent, backgroundColor: c.surfaceAlt },
     tileIcon: { fontSize: 22 },
-    tileText: { ...t.micro, color: c.muted, textAlign: 'center' },
+    tileText: { ...t.micro, color: c.muted, textAlign: 'center', alignSelf: 'stretch' },
     moreDot: { position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: 3, backgroundColor: c.faint },
-    dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surface },
-    chipActive: { backgroundColor: c.text },
-    chipText: { ...t.subhead, fontWeight: '500', color: c.text },
-    chipTextActive: { color: c.bg },
-    dateShift: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-    dateText: { ...t.subhead, color: c.text },
+    detailCard: { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
+    detailRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 48 },
+    detailDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+    detailText: { ...t.body, color: c.text, flex: 1 },
+    detailInput: { ...t.body, color: c.text, flex: 1, paddingVertical: 12 },
+    detailChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    detailChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      maxWidth: '100%',
+    },
+    detailChipActive: { backgroundColor: c.surfaceAlt },
+    detailChipText: { ...t.subhead, fontWeight: '500', color: c.text, flexShrink: 1 },
     note: {
       backgroundColor: c.surface,
       color: c.text,
@@ -620,8 +877,19 @@ const useStyles = makeStyles((c, t) =>
       ...t.body,
     },
     chips: { gap: 6 },
+    chipsInset: { paddingHorizontal: 14, paddingBottom: 10 },
     suggestion: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surfaceAlt, maxWidth: 240 },
     suggestionText: { ...t.subhead, color: c.text },
     problem: { ...t.subhead, color: c.danger, textAlign: 'center', marginTop: 6 },
+    saveRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    saveButton: { flex: 1 },
+    moreButton: {
+      width: 52,
+      borderRadius: 14,
+      backgroundColor: c.surfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    notReady: { opacity: 0.4 },
   }),
 );

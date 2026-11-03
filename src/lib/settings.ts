@@ -10,12 +10,19 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** design and font are dev-only comparison switches; the real app ignores them */
+/** Manual entry, top of the screen: big amount with a category pill, or a preview of the list row (dev-only comparison) */
+export type EntryTopVariant = 'hero' | 'row';
+/** Manual entry, details step: a card of rows, or a row of chips (dev-only comparison) */
+export type EntryDetailsVariant = 'card' | 'chips';
+
+/** design, font, entryTop and entryDetails are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
+  entryTop: EntryTopVariant;
+  entryDetails: EntryDetailsVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
@@ -27,6 +34,8 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
+  entryTop: 'hero',
+  entryDetails: 'card',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -66,4 +75,13 @@ export function useSettings(): Settings {
 /** Whether the month summary on the main screen shows "•••• ₸" right now. */
 export function useAmountsHidden(): boolean {
   return amountsHidden(useSettings());
+}
+
+export const ENTRY_TOP_VARIANTS: EntryTopVariant[] = ['hero', 'row'];
+export const ENTRY_DETAILS_VARIANTS: EntryDetailsVariant[] = ['card', 'chips'];
+
+/** Manual entry layouts being compared in QRych Dev; the real app uses hero + card. */
+export function useEntryVariants(): { top: EntryTopVariant; details: EntryDetailsVariant } {
+  const { entryTop, entryDetails } = useSettings();
+  return __DEV__ ? { top: entryTop, details: entryDetails } : { top: 'hero', details: 'card' };
 }
