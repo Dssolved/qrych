@@ -69,7 +69,9 @@ type Section = { self: Rule; subs?: Record<string, Rule>; kind: 'expense' | 'inc
 const housing: Rule = (n) =>
   has(n, /аренд|общежит/) ? 'housing.rent' : has(n, /казактелеком|интернет|internet/) ? 'housing.internet' : 'housing.utilities';
 const small: Rule = (n) => guessCategoryKey(n) ?? 'things';
-const household: Rule = (n) => guessWithin(n, ['household']) ?? 'household';
+// shampoo and razors were kept under household goods in MM; in QRych they are personal care
+const household: Rule = (n) => guessWithin(n, ['household', 'health.care']) ?? 'household';
+const TRANSPORT = /бенз|транспортн\S* карт|онай/;
 
 /** MM section (normalized name) → QRych key; subcategories by their own normalized name */
 const TABLE: Record<string, Section> = {
@@ -131,7 +133,17 @@ const TABLE: Record<string, Section> = {
   other: {
     kind: 'expense',
     self: (n) =>
-      has(n, /стрижк/) ? 'health' : has(n, /\bnothing\b/) ? 'things.electronics' : has(n, TICKETS) ? 'transport.tickets' : 'other',
+      has(n, /стрижк/)
+        ? 'health'
+        : has(n, /\bnothing\b/)
+          ? 'things.electronics'
+          : has(n, TICKETS)
+            ? 'transport.tickets'
+            : has(n, TRANSPORT)
+              ? 'transport'
+              : has(n, /чемодан/)
+                ? 'things'
+                : 'other',
   },
   // income: sections only
   зарплата: { kind: 'income', self: 'income.salary' },

@@ -73,7 +73,7 @@ const DICTIONARY: Record<string, string[]> = {
     'зубочист', 'спички', 'свеч', 'удлинител', 'вентилятор',
   ],
   'health.care': [
-    'шампун', 'бальзам для волос', 'гель для душа', 'мыло', 'зубн', 'дезодорант', 'антиперсп', 'крем', 'бритв',
+    'шампун', 'бальзам для волос', 'гель для душа', 'мыло', 'зубн', 'дезодорант', 'антиперсп', 'крем', 'бритв', 'лезви', 'скраб',
     'прокладк', 'тампон', 'ватн', 'подгузн', 'лосьон', 'colgate', 'blend-a-med', 'nivea', 'dove', 'gillette',
   ],
   'health.medicine': [
@@ -94,7 +94,7 @@ const DICTIONARY: Record<string, string[]> = {
 };
 
 /** Bump when the dictionary changes: receipt items it guessed get guessed again on the next start. */
-export const DICTIONARY_VERSION = 3;
+export const DICTIONARY_VERSION = 4;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([key, words]) =>

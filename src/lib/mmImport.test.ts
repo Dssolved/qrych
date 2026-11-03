@@ -140,12 +140,18 @@ describe('Money Manager mapping', () => {
     expect(keyOf(op(HOUSEHOLD, 'Губки'))).toBe('household.goods');
     expect(keyOf(op(FOR_HOME, 'Порошок'))).toBe('household.chemicals');
     expect(keyOf(op(FOR_HOME, 'Монитор'))).toBe('household');
+    expect(keyOf(op(HOUSEHOLD, 'Шампунь'))).toBe('health.care');
+    expect(keyOf(op(HOUSEHOLD, 'Лезвия'))).toBe('health.care');
   });
 
   it('other expenses by the note', () => {
     expect(keyOf(op(OTHER, 'Стрижка'))).toBe('health');
     expect(keyOf(op(OTHER, 'Nothing'))).toBe('things.electronics');
     expect(keyOf(op(OTHER, 'Билеты на поезд'))).toBe('transport.tickets');
+    expect(keyOf(op(OTHER, 'Бенз'))).toBe('transport');
+    expect(keyOf(op(OTHER, 'Карта онай'))).toBe('transport');
+    expect(keyOf(op(OTHER, 'Транспортная карта'))).toBe('transport');
+    expect(keyOf(op(OTHER, 'Чемодан'))).toBe('things');
     expect(keyOf(op(OTHER, 'Штраф'))).toBe('other');
   });
 
