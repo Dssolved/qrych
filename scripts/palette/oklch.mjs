@@ -65,8 +65,10 @@ const SEMANTIC = {
 
 /** Hue per root category, picked by association (groceries green, transport blue...). null = neutral. */
 export const CATEGORY_HUES = {
-  food: 145, cafe: 55, transport: 250, small: 330, fun: 300, household: 200, subs: 275, clothes: 5,
-  big: 95, health: 180, gifts: 345, sport: 125, utilities: 225, haircut: 30, books: 75, other: null,
+  food: 145, cafe: 55, housing: 225, subs: 275, household: 200, transport: 250, health: 180, things: 330, fun: 300, gifts: 345,
+  // spare hues: only to pick for a section of one's own
+  'spare.rose': 5, 'spare.coral': 30, 'spare.amber': 75, 'spare.olive': 95, 'spare.lime': 125,
+  other: null,
   'income.salary': 155, 'income.scholarship': 85, 'income.deposit': 230, 'income.other': null,
 };
 /** [L, C] of the category color (bars, charts) and of its tint (emoji tile background) */

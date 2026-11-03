@@ -133,11 +133,27 @@ export const CATEGORY_COLORS = {
       "color": "#E09865",
       "tint": "#3B2617"
     },
+    "housing": {
+      "color": "#50B9DF",
+      "tint": "#122F3A"
+    },
+    "subs": {
+      "color": "#96A5F0",
+      "tint": "#252A3F"
+    },
+    "household": {
+      "color": "#3EBFC6",
+      "tint": "#0E3133"
+    },
     "transport": {
       "color": "#73B0EE",
       "tint": "#1C2D3F"
     },
-    "small": {
+    "health": {
+      "color": "#4BC1AD",
+      "tint": "#11322C"
+    },
+    "things": {
       "color": "#D291CC",
       "tint": "#372435"
     },
@@ -145,45 +161,29 @@ export const CATEGORY_COLORS = {
       "color": "#B59BE6",
       "tint": "#2E273C"
     },
-    "household": {
-      "color": "#3EBFC6",
-      "tint": "#0E3133"
-    },
-    "subs": {
-      "color": "#96A5F0",
-      "tint": "#252A3F"
-    },
-    "clothes": {
-      "color": "#E58DA1",
-      "tint": "#3C2329"
-    },
-    "big": {
-      "color": "#C0AA54",
-      "tint": "#322B13"
-    },
-    "health": {
-      "color": "#4BC1AD",
-      "tint": "#11322C"
-    },
     "gifts": {
       "color": "#DC8EBB",
       "tint": "#3A2330"
     },
-    "sport": {
-      "color": "#9BB768",
-      "tint": "#272F18"
+    "spare.rose": {
+      "color": "#E58DA1",
+      "tint": "#3C2329"
     },
-    "utilities": {
-      "color": "#50B9DF",
-      "tint": "#122F3A"
-    },
-    "haircut": {
+    "spare.coral": {
       "color": "#E89081",
       "tint": "#3D241F"
     },
-    "books": {
+    "spare.amber": {
       "color": "#D3A056",
       "tint": "#372813"
+    },
+    "spare.olive": {
+      "color": "#C0AA54",
+      "tint": "#322B13"
+    },
+    "spare.lime": {
+      "color": "#9BB768",
+      "tint": "#272F18"
     },
     "other": {
       "color": "#ABABAB",
@@ -215,11 +215,27 @@ export const CATEGORY_COLORS = {
       "color": "#BD7138",
       "tint": "#FEE8DA"
     },
+    "housing": {
+      "color": "#0994BA",
+      "tint": "#D9F2FC"
+    },
+    "subs": {
+      "color": "#727FCE",
+      "tint": "#E7ECFF"
+    },
+    "household": {
+      "color": "#0A999F",
+      "tint": "#D7F3F5"
+    },
     "transport": {
       "color": "#488ACB",
       "tint": "#E0EFFE"
     },
-    "small": {
+    "health": {
+      "color": "#039C89",
+      "tint": "#D8F4ED"
+    },
+    "things": {
       "color": "#AE6AA8",
       "tint": "#F9E6F7"
     },
@@ -227,45 +243,29 @@ export const CATEGORY_COLORS = {
       "color": "#9274C3",
       "tint": "#F0E9FF"
     },
-    "household": {
-      "color": "#0A999F",
-      "tint": "#D7F3F5"
-    },
-    "subs": {
-      "color": "#727FCE",
-      "tint": "#E7ECFF"
-    },
-    "clothes": {
-      "color": "#C1657C",
-      "tint": "#FFE6EA"
-    },
-    "big": {
-      "color": "#9D8519",
-      "tint": "#F3EDD7"
-    },
-    "health": {
-      "color": "#039C89",
-      "tint": "#D8F4ED"
-    },
     "gifts": {
       "color": "#B86797",
       "tint": "#FDE5F1"
     },
-    "sport": {
-      "color": "#76923B",
-      "tint": "#E8F1DB"
+    "spare.rose": {
+      "color": "#C1657C",
+      "tint": "#FFE6EA"
     },
-    "utilities": {
-      "color": "#0994BA",
-      "tint": "#D9F2FC"
-    },
-    "haircut": {
+    "spare.coral": {
       "color": "#C4685A",
       "tint": "#FEE7E3"
     },
-    "books": {
+    "spare.amber": {
       "color": "#B07A20",
       "tint": "#F9EAD7"
+    },
+    "spare.olive": {
+      "color": "#9D8519",
+      "tint": "#F3EDD7"
+    },
+    "spare.lime": {
+      "color": "#76923B",
+      "tint": "#E8F1DB"
     },
     "other": {
       "color": "#868686",

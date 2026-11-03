@@ -13,7 +13,7 @@ describe('guessCategoryKey', () => {
       ['Бат.snickers 50,5', 'food.sweets'],
       ['Котл.нежн/пюре/300г', 'cafe.ready'],
       ['Ветчина итал.500г', 'food.meat'],
-      ['Пакет small food', 'household'],
+      ['Пакет small food', 'household.bags'],
     ]);
   });
 
@@ -25,12 +25,26 @@ describe('guessCategoryKey', () => {
   });
 
   it('recognizes the carrier bag but not tea bags', () => {
-    expect(guessCategoryKey('ПАКЕТ-МАЙКА 30Х60')).toBe('household');
+    expect(guessCategoryKey('ПАКЕТ-МАЙКА 30Х60')).toBe('household.bags');
     expect(guessCategoryKey('Чай Greenfield 25 пакетиков')).toBe('food.tea');
     expect(guessCategoryKey('Сок в пакете 1л')).toBe('food.drinks');
   });
 
+  it('tells spices, pantry and sugar-free snacks from their neighbours', () => {
+    expect(guessCategoryKey('Перец черный молотый 50г')).toBe('food.spices');
+    expect(guessCategoryKey('Перец болгарский')).toBe('food.vegetables');
+    expect(guessCategoryKey('Соль поваренная 1кг')).toBe('food.spices');
+    expect(guessCategoryKey('Фасоль красная')).toBe('food.groats');
+    expect(guessCategoryKey('Масло подсолнечное 1л')).toBe('food.grocery');
+    expect(guessCategoryKey('Масло сливочное 82%')).toBe('food.dairy');
+    expect(guessCategoryKey('Батончик протеиновый')).toBe('food.nosugar');
+    expect(guessCategoryKey('Шоколад без сахара')).toBe('food.nosugar');
+    expect(guessCategoryKey('Скумбрия х/к')).toBe('food.fish');
+    expect(guessCategoryKey('Средство для мытья посуды Fairy')).toBe('household.chemicals');
+    expect(guessCategoryKey('Фольга 10м')).toBe('household.kitchen');
+  });
+
   it('returns null for unknown items', () => {
-    expect(guessCategoryKey('Кабель USB-C')).toBeNull();
+    expect(guessCategoryKey('Подставка для часов')).toBeNull();
   });
 });

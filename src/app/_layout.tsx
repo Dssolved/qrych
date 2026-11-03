@@ -10,7 +10,7 @@ import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { ResolvedBanner } from '@/components/ResolvedBanner';
 import { db } from '@/db/client';
 import { checkPending } from '@/db/receiptChecks';
-import { importCollectedNotifications, recheckMismatches } from '@/db/repo';
+import { importCollectedNotifications, recheckMismatches, reguessReceiptItems } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -38,6 +38,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!success) return;
     recheckMismatches();
+    reguessReceiptItems();
   }, [success]);
 
   // receipts OFD did not have yet: checked when the app opens and every couple of minutes while it is open

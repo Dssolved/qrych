@@ -1,0 +1,108 @@
+/// <reference types="node" />
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+
+const files = readdirSync('drizzle').filter((f) => f.endsWith('.sql')).sort();
+
+/** Applies migrations numbered from..to, e.g. 0..5 */
+function migrate(db: DatabaseSync, from: number, to: number) {
+  for (const f of files) {
+    const n = Number(f.slice(0, 4));
+    if (n < from || n > to) continue;
+    for (const stmt of readFileSync(`drizzle/${f}`, 'utf8').split('--> statement-breakpoint')) {
+      if (stmt.trim()) db.exec(stmt);
+    }
+  }
+}
+
+const id = (db: DatabaseSync, key: string) => (db.prepare('SELECT id FROM categories WHERE key = ?').get(key) as { id: number }).id;
+
+describe('category set v2 migration', () => {
+  it('moves the real data onto the new set', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    migrate(db, 0, 5);
+
+    // Artyom's own subcategories, a renamed built-in and a custom one under a removed section
+    db.prepare("INSERT INTO categories (parent_id, kind, name, icon, sort_order) VALUES (?, 'expense', 'Специи', '🧂', 14)").run(id(db, 'food'));
+    db.prepare("INSERT INTO categories (parent_id, kind, name, icon) VALUES (?, 'expense', 'Аренда квартиры', '🔑')").run(id(db, 'utilities'));
+    db.prepare("INSERT INTO categories (parent_id, kind, name, icon) VALUES (?, 'expense', 'Кроссовки', '👟')").run(id(db, 'clothes'));
+    db.prepare("UPDATE categories SET name = 'Кафе', renamed = 1 WHERE key = 'cafe'").run();
+    const custom = (name: string) => (db.prepare('SELECT id FROM categories WHERE name = ?').get(name) as { id: number }).id;
+
+    db.exec("INSERT INTO transactions (id, kind, source, occurred_at, total) VALUES (1, 'expense', 'manual', '2026-11-02T10:00:00', 0)");
+    const item = db.prepare('INSERT INTO items (transaction_id, name, price, sum, category_id) VALUES (1, ?, 1, 1, ?)');
+    const booked: Record<string, number> = {
+      spices: custom('Специи'),
+      rent: custom('Аренда квартиры'),
+      utilities: id(db, 'utilities'),
+      small: id(db, 'small'),
+      big: id(db, 'big'),
+      sport: id(db, 'sport'),
+      haircut: id(db, 'haircut'),
+      hospital: id(db, 'health.hospital'),
+      foodOther: id(db, 'food.other'),
+      clouds: id(db, 'subs.clouds'),
+      clothes: id(db, 'clothes'),
+      books: id(db, 'books'),
+    };
+    for (const [name, cat] of Object.entries(booked)) item.run(name, cat);
+    db.prepare("INSERT INTO category_rules (key, category_id) VALUES ('name:гриф', ?)").run(id(db, 'sport'));
+
+    migrate(db, 6, 6);
+
+    const categoryOf = (name: string) => {
+      const row = db.prepare('SELECT c.key FROM items i JOIN categories c ON c.id = i.category_id WHERE i.name = ?').get(name);
+      return (row as { key: string | null }).key;
+    };
+    expect(categoryOf('spices')).toBe('food.spices');
+    expect(categoryOf('rent')).toBe('housing.rent');
+    expect(categoryOf('utilities')).toBe('housing.utilities');
+    expect(categoryOf('small')).toBe('things');
+    expect(categoryOf('big')).toBe('things');
+    expect(categoryOf('sport')).toBe('things.gear');
+    expect(categoryOf('haircut')).toBe('health');
+    expect(categoryOf('hospital')).toBe('health.doctors');
+    expect(categoryOf('foodOther')).toBe('food');
+    expect(categoryOf('clouds')).toBe('subs.claude');
+    expect(categoryOf('clothes')).toBe('things.clothes');
+    expect(categoryOf('books')).toBe('fun.books');
+
+    // nothing lost, nothing duplicated
+    expect((db.prepare('SELECT count(*) n FROM items WHERE category_id IS NULL').get() as { n: number }).n).toBe(0);
+    expect(db.prepare("SELECT count(*) n FROM categories WHERE key = 'food.spices'").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT count(*) n FROM categories WHERE name IN ('Специи', 'Аренда квартиры') AND key IS NULL").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT c.key FROM category_rules r JOIN categories c ON c.id = r.category_id").get()).toEqual({ key: 'things.gear' });
+    // a custom subcategory of a section that became a subcategory moves up to the new section
+    expect(db.prepare('SELECT p.key FROM categories c JOIN categories p ON p.id = c.parent_id WHERE c.name = ?').get('Кроссовки')).toEqual({ key: 'things' });
+
+    const roots = db.prepare("SELECT key FROM categories WHERE kind = 'expense' AND parent_id IS NULL ORDER BY sort_order").all().map((r) => r.key);
+    expect(roots).toEqual(['food', 'cafe', 'housing', 'subs', 'household', 'transport', 'health', 'things', 'fun', 'gifts', 'other']);
+    const subs = (key: string) =>
+      db.prepare('SELECT key FROM categories WHERE parent_id = ? AND key IS NOT NULL ORDER BY sort_order').all(id(db, key)).map((r) => r.key);
+    expect(subs('things')).toEqual(['things.clothes', 'things.shoes', 'things.electronics', 'things.gear', 'things.misc']);
+    expect(subs('housing')).toEqual(['housing.rent', 'housing.utilities', 'housing.internet']);
+    expect(subs('food')).toHaveLength(16);
+    expect(db.prepare("SELECT renamed FROM categories WHERE key = 'cafe'").get()).toEqual({ renamed: 0 });
+  });
+
+  it('recognizes the own rent and spices by their names', () => {
+    for (const [spices, rent] of [['специи', 'Apartment rental'], ['Приправы', 'аренда']]) {
+      const db = new DatabaseSync(':memory:');
+      migrate(db, 0, 5);
+      db.prepare("INSERT INTO categories (parent_id, kind, name, icon) VALUES (?, 'expense', ?, '')").run(id(db, 'food'), spices);
+      db.prepare("INSERT INTO categories (parent_id, kind, name, icon) VALUES (?, 'expense', ?, '')").run(id(db, 'utilities'), rent);
+      migrate(db, 6, 6);
+      expect(db.prepare('SELECT count(*) n FROM categories WHERE key IS NULL').get()).toEqual({ n: 0 });
+      expect(db.prepare("SELECT count(*) n FROM categories WHERE key IN ('food.spices', 'housing.rent')").get()).toEqual({ n: 2 });
+    }
+  });
+
+  it('works on a fresh install', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, 0, 6);
+    expect(db.prepare("SELECT count(*) n FROM categories WHERE kind = 'expense' AND parent_id IS NULL").get()).toEqual({ n: 11 });
+    expect(db.prepare("SELECT count(*) n FROM categories WHERE kind = 'expense' AND parent_id IS NOT NULL").get()).toEqual({ n: 44 });
+  });
+});

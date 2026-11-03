@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import Storage from 'expo-sqlite/kv-store';
 
-import { guessCategoryKey } from '@/lib/autocat';
+import { DICTIONARY_VERSION, guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
 import type { NoteUse } from '@/lib/notes';
@@ -142,7 +143,7 @@ function makeGuesser(storeBin: string | null) {
   );
   const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
 
-  return (item: ParsedItem): Guess => {
+  return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => {
     for (const key of ruleKeys(item)) {
       const id = rules.get(key);
       if (id) return { categoryId: id, categorySource: 'rule' };
@@ -275,6 +276,37 @@ export function recheckMismatches() {
       // a receipt the parser no longer reads keeps its flag
     }
   }
+}
+
+/**
+ * After a dictionary update, receipt items the dictionary guessed (or could not place) are guessed again,
+ * so earlier receipts follow the new categories; anything picked by hand is left alone. Runs once per version.
+ */
+export function reguessReceiptItems() {
+  if (Storage.getItemSync('dictionaryVersion') === String(DICTIONARY_VERSION)) return;
+  const rows = db
+    .select({
+      id: items.id,
+      nameRaw: items.nameRaw,
+      name: items.name,
+      ntin: items.ntin,
+      categoryId: items.categoryId,
+      storeBin: transactions.storeBin,
+    })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(eq(transactions.source, 'qr'), or(eq(items.categorySource, 'dict'), isNull(items.categorySource))))
+    .all();
+  const guessers = new Map<string | null, ReturnType<typeof makeGuesser>>();
+  db.transaction((t) => {
+    for (const row of rows) {
+      let guess = guessers.get(row.storeBin);
+      if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin)));
+      const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });
+      if (g.categoryId !== row.categoryId) t.update(items).set(g).where(eq(items.id, row.id)).run();
+    }
+  });
+  Storage.setItemSync('dictionaryVersion', String(DICTIONARY_VERSION));
 }
 
 // ---------- manual entries ----------
