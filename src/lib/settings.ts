@@ -11,7 +11,7 @@ export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
 /** How the day's total looks in its header (dev-only comparison, see variants.ts) */
-export type DayTotalVariant = 'aligned' | 'pill';
+export type DayTotalVariant = 'aligned' | 'pill' | 'line' | 'edge' | 'small';
 
 /** design, font and dayTotal are dev-only comparison switches; the real app ignores them */
 type Settings = {
@@ -39,7 +39,7 @@ const listeners = new Set<() => void>();
 
 // variants dropped after a comparison fall back to the default
 const KNOWN: Partial<Record<keyof Settings, readonly string[]>> = {
-  dayTotal: ['aligned', 'pill'],
+  dayTotal: ['aligned', 'pill', 'line', 'edge', 'small'],
 };
 
 function read(): Settings {

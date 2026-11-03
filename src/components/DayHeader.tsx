@@ -5,14 +5,18 @@ import { formatMoney } from '@/lib/money';
 import type { DayTotalVariant } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
-import { CONTENT_INSET } from './listLayout';
+import { CARD_BORDER, CONTENT_INSET } from './listLayout';
 
 type Props = {
   /** "YYYY-MM-DD" */
   day: string;
   expense: number;
   income: number;
-  /** 'aligned' — plain text on the weekday's baseline; 'pill' — in a soft tag centered on the date */
+  /**
+   * 'aligned' — plain text on the weekday's baseline; tags centered on the date: 'pill' (filled,
+   * text in the amounts' column), 'line' (outlined like the card), 'edge' (as pill, the tag's edge
+   * in the column), 'small' (compact, filled, text in the text color)
+   */
   total: DayTotalVariant;
 };
 
@@ -43,7 +47,9 @@ export function DayHeader({ day, expense, income, total }: Props) {
     </Text>
   );
 
-  if (total === 'pill') {
+  if (total !== 'aligned') {
+    const tag = [s.pill, total === 'line' && s.tagLine, total === 'small' && s.tagSmall];
+    const text = [s.pillText, total === 'small' && s.tagSmallText];
     return (
       <View style={[s.wrap, s.center]}>
         <Text style={[s.number, accent]}>{p.day}</Text>
@@ -51,15 +57,15 @@ export function DayHeader({ day, expense, income, total }: Props) {
           {weekday}
           {month}
         </View>
-        <View style={s.pills}>
+        <View style={[s.pills, total === 'pill' && s.pillsOut]}>
           {main && (
-            <View style={s.pill}>
-              <Text style={[s.pillText, mainIsIncome && { color: c.income }]}>{main}</Text>
+            <View style={tag}>
+              <Text style={[text, mainIsIncome && { color: c.income }]}>{main}</Text>
             </View>
           )}
           {extraIncome && (
-            <View style={s.pill}>
-              <Text style={[s.pillText, { color: c.income }]}>{extraIncome}</Text>
+            <View style={tag}>
+              <Text style={[text, { color: c.income }]}>{extraIncome}</Text>
             </View>
           )}
         </View>
@@ -107,9 +113,15 @@ const useStyles = makeStyles((c, t) =>
     // a step below the rows' amounts (body)
     total: { ...t.callout, fontWeight: '500', color: c.muted, fontVariant: ['tabular-nums'] },
     totalSmall: { ...t.caption, fontVariant: ['tabular-nums'] },
-    // the pill's text, not its edge, sits in the amounts' column
-    pills: { alignItems: 'flex-end', gap: 4, marginRight: -PILL_X },
+    // the tag's edge sits in the amounts' column; for 'pill' its text does (the tag sticks out)
+    pills: { alignItems: 'flex-end', gap: 4 },
+    pillsOut: { marginRight: -PILL_X },
     pill: { backgroundColor: c.surfaceAlt, borderRadius: 999, paddingVertical: 4, paddingHorizontal: PILL_X },
     pillText: { ...t.subhead, fontWeight: '500', color: c.muted, fontVariant: ['tabular-nums'] },
+    // line: no fill, the day card's border
+    tagLine: { backgroundColor: 'transparent', borderWidth: CARD_BORDER, borderColor: c.border },
+    // small: the month line's size, tighter, text in the text color
+    tagSmall: { backgroundColor: c.surface, paddingVertical: 2, paddingHorizontal: 8 },
+    tagSmallText: { ...t.caption, fontWeight: '500', color: c.text },
   }),
 );

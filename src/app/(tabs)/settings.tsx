@@ -112,7 +112,8 @@ function SettingsScreen() {
             <Segmented<DayTotalVariant>
               value={settings.dayTotal}
               onChange={(dayTotal) => updateSettings({ dayTotal })}
-              options={DAY_TOTAL_VARIANTS.map((v) => ({ value: v, label: v }))}
+              // five short labels fit one row
+              options={DAY_TOTAL_VARIANTS.map((v) => ({ value: v, label: v === 'aligned' ? 'align' : v }))}
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
