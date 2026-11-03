@@ -10,16 +10,12 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** How a month / period change looks (dev-only comparison, see useMonthAnim) */
-export type MonthAnimVariant = 'fade' | 'page';
-
-/** design, font and monthAnim are dev-only comparison switches; the real app ignores them */
+/** design and font are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  monthAnim: MonthAnimVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
@@ -31,7 +27,6 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  monthAnim: 'fade',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -71,12 +66,4 @@ export function useSettings(): Settings {
 /** Whether the month summary on the main screen shows "•••• ₸" right now. */
 export function useAmountsHidden(): boolean {
   return amountsHidden(useSettings());
-}
-
-export const MONTH_ANIM_VARIANTS: MonthAnimVariant[] = ['fade', 'page'];
-
-/** The month change being compared in QRych Dev; the real app uses fade. */
-export function useMonthAnim(): MonthAnimVariant {
-  const { monthAnim } = useSettings();
-  return __DEV__ ? monthAnim : 'fade';
 }

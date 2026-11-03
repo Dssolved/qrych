@@ -5,12 +5,10 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 
-import { FADE_IN, FADE_OUT, FADE_SHIFT, PAGE_DURATION } from '@/lib/motion';
-import type { MonthAnimVariant } from '@/lib/settings';
+import { PAGE_DURATION } from '@/lib/motion';
 
 type Dir = -1 | 0 | 1;
 type Layer = { key: string; dir: Dir; shown: boolean };
@@ -19,15 +17,13 @@ type Anim = { opacity: SharedValue<number>; x: SharedValue<number> };
 const easeOut = Easing.out(Easing.cubic);
 
 /**
- * Switches between periods (months) without an empty frame and without the two overlapping.
- * The period on screen stays; the new one mounts on top, invisible, and lays out. Only when it is
- * really on screen (first layout + two frames) does the switch start, all on the UI thread and
- * started in one go (the old layer's animation too, through its shared values), so no JS or
- * mounting runs during it:
- * - fade: the old one fades out (90 ms), then the new one fades in from a 14-dp shift (150 ms);
- *   at any moment only one of them is visibly there.
- * - page: the old one slides out by the full width, the new one slides in from the other side
- *   (240 ms), no fade; the container clips them, so they never overlap.
+ * Turns the page between periods (months) without an empty frame and without the two
+ * overlapping. The period on screen stays; the new one mounts on top, invisible, and lays out.
+ * Only when it is really on screen (first layout + two frames) does the switch start: the old one
+ * slides out by the full width, the new one slides in from the other side (240 ms, no fade; the
+ * container clips them). Both animations start in one go on the UI thread (the old layer's through
+ * its shared values), so no JS or mounting runs during it. A period with no direction (dir 0)
+ * just replaces the old one.
  * At most two layers: a period requested while one is still coming replaces it (it was never
  * seen); one requested mid-switch makes the arriving layer the base and drops the leaving one.
  *
@@ -38,7 +34,6 @@ const easeOut = Easing.out(Easing.cubic);
 export function PeriodSwap({
   periodKey,
   dir,
-  mode,
   render,
   style,
   layerStyle,
@@ -47,7 +42,6 @@ export function PeriodSwap({
 }: {
   periodKey: string;
   dir: Dir;
-  mode: MonthAnimVariant;
   render: (key: string) => ReactNode;
   style?: StyleProp<ViewStyle>;
   layerStyle?: StyleProp<ViewStyle>;
@@ -72,20 +66,16 @@ export function PeriodSwap({
     const coming = anims.current.get(key);
     const base = [...anims.current.entries()].find(([k]) => k !== key)?.[1];
     if (!coming) return 0;
-    let total: number;
-    if (mode === 'page' && layerDir !== 0) {
+    let total = 0;
+    coming.opacity.set(1);
+    if (layerDir === 0) {
+      base?.opacity.set(0);
+    } else {
       const w = width.current || 400;
       base?.x.set(withTiming(-layerDir * w, { duration: PAGE_DURATION, easing: easeOut }));
       coming.x.set(layerDir * w);
-      coming.opacity.set(1);
       coming.x.set(withTiming(0, { duration: PAGE_DURATION, easing: easeOut }));
       total = PAGE_DURATION;
-    } else {
-      base?.opacity.set(withTiming(0, { duration: FADE_OUT }));
-      coming.x.set(layerDir * FADE_SHIFT);
-      coming.opacity.set(withDelay(FADE_OUT, withTiming(1, { duration: FADE_IN, easing: easeOut })));
-      coming.x.set(withDelay(FADE_OUT, withTiming(0, { duration: FADE_IN, easing: easeOut })));
-      total = FADE_OUT + FADE_IN;
     }
     setLayers((ls) => ls.map((l) => (l.key === key ? { ...l, shown: true } : l)));
     onShown?.(key);
@@ -101,7 +91,7 @@ export function PeriodSwap({
 
   return (
     <View
-      style={[style, mode === 'page' && styles.clip]}
+      style={[style, styles.clip]}
       onLayout={(e) => {
         width.current = e.nativeEvent.layout.width;
       }}>

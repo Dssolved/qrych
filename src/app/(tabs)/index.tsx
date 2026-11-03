@@ -23,7 +23,7 @@ import type { DaySection, Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
-import { updateSettings, useAmountsHidden, useMonthAnim, useSettings } from '@/lib/settings';
+import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
@@ -42,7 +42,6 @@ export default function TransactionsScreen() {
   const checking = useChecking();
   const { hideByTap } = useSettings();
   const hidden = useAmountsHidden();
-  const monthAnim = useMonthAnim();
 
   const changeMonth = (delta: -1 | 1) => {
     devMark('month');
@@ -91,7 +90,6 @@ export default function TransactionsScreen() {
       <PeriodSwap
         periodKey={shown.month}
         dir={shown.dir}
-        mode={monthAnim}
         style={s.fill}
         layerStyle={s.fill}
         onShown={(m) => {
