@@ -27,8 +27,8 @@ src/components/
   PeriodBar.tsx          неделя / месяц / год / свой период (системный выбор даты Material 3)
   Icon.tsx               Material Symbols / SF Symbols по имени
   ReceiptIcon.tsx        свой глиф «чек с QR-уголком» (SVG) и плитка операции по QR в списке
-  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня (варианты stack / line / tile)
-  MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает суммы (варианты card / row / bare)
+  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня (варианты stack / tile, группировка дней card / divider / sticky)
+  MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает суммы (варианты card / row)
 src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
   repo.ts                все запросы и изменения: чеки, ручные операции, правила, бэкап
@@ -55,6 +55,7 @@ src/lib/
   dates.ts, money.ts, errors.ts
 src/hooks/useCategories.tsx CategoriesProvider + useCategories: одно дерево категорий на приложение, имена, цвета
 src/hooks/useAfterFirstFrame.ts  отложить тяжёлую часть экрана на кадр
+src/hooks/useMoney.ts   formatMoney с учётом «скрыть суммы» — для всех экранов, где суммы показываются (не для ввода)
 src/hooks/useMonthSwipe.ts  свайп влево / вправо = соседний месяц или период (PanResponder, решения — lib/swipe.ts)
 src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация

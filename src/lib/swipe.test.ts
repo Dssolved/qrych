@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dragOffset, isMonthSwipe, swipeStep } from './swipe';
+import { isMonthSwipe, swipeStep } from './swipe';
 
 const W = 400;
 
@@ -30,10 +30,5 @@ describe('month swipe', () => {
     expect(swipeStep({ dx: -30, vx: -0.8 })).toBe(1);
     // flung back the other way: stay
     expect(swipeStep({ dx: -30, vx: 0.8 })).toBe(0);
-  });
-
-  it('content follows the finger a little', () => {
-    expect(dragOffset(40)).toBe(10);
-    expect(dragOffset(-1000)).toBe(-48);
   });
 });

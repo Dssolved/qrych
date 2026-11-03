@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,8 +15,8 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
+import { useMoney } from '@/hooks/useMoney';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
-import { formatMoney } from '@/lib/money';
 import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
@@ -42,7 +42,11 @@ function StatsScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const [period, setPeriod] = useState<Period>(() => periodAt('month', new Date()));
+  const money = useMoney();
+  const [picked, setPeriod] = useState<Period>(() => periodAt('month', new Date()));
+  // the period bar switches at once; the queries and charts follow in a deferred render, so a
+  // swipe or an arrow tap answers immediately instead of waiting for seven queries
+  const period = useDeferredValue(picked);
   const [kind, setKind] = useState<Kind>('expense');
   const [selected, setSelected] = useState<string | null>(null);
   // the category list, stores and products are below the fold: render them a frame later
@@ -82,10 +86,10 @@ function StatsScreen() {
     });
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]} {...swipe.handlers}>
-    <Animated.ScrollView style={swipe.follow} contentContainerStyle={[s.content, { paddingTop: 8 }]}>
+    <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
+    <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
       <PeriodBar
-        period={period}
+        period={picked}
         onChange={(p) => {
           setPeriod(p);
           setSelected(null);
@@ -113,7 +117,7 @@ function StatsScreen() {
           selectedKey={selected}
           onSelect={setSelected}>
           <Text style={[s.centerValue, { color: selectedSum != null ? c.text : moneyColor }]} numberOfLines={1} adjustsFontSizeToFit>
-            {formatMoney(selectedSum ?? total, { currency: false })}
+            {money(selectedSum ?? total, { currency: false })}
           </Text>
           <Text style={s.centerLabel} numberOfLines={1}>
             {selected === PENDING
@@ -133,7 +137,7 @@ function StatsScreen() {
             <Text style={s.heroCaption}>{change == null ? t('stats.noPrev') : t('stats.vsPrev')}</Text>
           </View>
           <View>
-            <Text style={s.heroNumber}>{formatMoney(Math.round(total / elapsedDays(period) / 100) * 100)}</Text>
+            <Text style={s.heroNumber}>{money(Math.round(total / elapsedDays(period) / 100) * 100)}</Text>
             <Text style={s.heroCaption}>{t('stats.perDay')}</Text>
           </View>
         </View>
@@ -145,7 +149,7 @@ function StatsScreen() {
           <BarChart
             bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
             color={moneyColor}
-            formatValue={(v) => formatMoney(v)}
+            formatValue={(v) => money(v)}
             activeKey={activeMonth}
             onPress={(m) => {
               setPeriod(periodAt('month', parseDay(`${m}-01`)));
@@ -177,7 +181,7 @@ function StatsScreen() {
                         {cats.name(b.id)}
                       </Text>
                       <Text style={s.rowPercent}>{percent(b.sum, total)}</Text>
-                      <Text style={s.rowSum}>{formatMoney(b.sum)}</Text>
+                      <Text style={s.rowSum}>{money(b.sum)}</Text>
                     </View>
                     <View style={s.track}>
                       <View style={[s.fill, { width: `${(b.sum / biggest) * 100}%`, backgroundColor: colorOf(b.id) }]} />
@@ -201,7 +205,7 @@ function StatsScreen() {
                       {t('stats.pending')}
                     </Text>
                     <Text style={s.rowPercent}>{percent(pending, total)}</Text>
-                    <Text style={s.rowSum}>{formatMoney(pending)}</Text>
+                    <Text style={s.rowSum}>{money(pending)}</Text>
                   </View>
                   <View style={s.track}>
                     <View style={[s.fill, { width: `${(pending / biggest) * 100}%`, backgroundColor: c.muted }]} />
@@ -226,7 +230,7 @@ function StatsScreen() {
                   </Text>
                   <Text style={s.rowCaption}>{t('stats.receipts', { count: m.receipts })}</Text>
                 </View>
-                <Text style={s.rowSum}>{formatMoney(m.sum)}</Text>
+                <Text style={s.rowSum}>{money(m.sum)}</Text>
               </View>
             ))}
           </Card>
@@ -244,13 +248,13 @@ function StatsScreen() {
                   {p.name}
                 </Text>
                 <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
-                <Text style={s.rowSum}>{formatMoney(p.sum)}</Text>
+                <Text style={s.rowSum}>{money(p.sum)}</Text>
               </View>
             ))}
           </Card>
         </Animated.View>
       )}
-    </Animated.ScrollView>
+    </ScrollView>
     </View>
   );
 }

@@ -10,8 +10,8 @@ import { categoryPurchases, categorySums, monthlyTotals, periodTotal } from '@/d
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
+import { useMoney } from '@/hooks/useMoney';
 import { formatDay } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
 import { type Period, type PeriodKind, periodLabel, trendWindow } from '@/lib/period';
 import { percent, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
@@ -24,6 +24,7 @@ export default function CategoryScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
+  const money = useMoney();
 
   const period: Period = useMemo(
     () => ({ kind: params.pk, start: params.start, end: params.end }),
@@ -57,7 +58,7 @@ export default function CategoryScreen() {
       <ScrollView contentContainerStyle={s.content}>
         <Card style={s.hero}>
           <Text style={s.period}>{periodLabel(period)}</Text>
-          <Text style={[s.total, { color: kind === 'income' ? c.income : c.expense }]}>{formatMoney(total)}</Text>
+          <Text style={[s.total, { color: kind === 'income' ? c.income : c.expense }]}>{money(total)}</Text>
           <Text style={s.caption}>
             {t(kind === 'income' ? 'stats.shareIncome' : 'stats.share', { percent: percent(total, allTotal) })}
           </Text>
@@ -75,7 +76,7 @@ export default function CategoryScreen() {
                       {x.categoryId === rootId ? cats.fullName(x.categoryId) : cats.name(x.categoryId)}
                     </Text>
                     <Text style={s.rowPercent}>{percent(x.sum, total)}</Text>
-                    <Text style={s.rowSum}>{formatMoney(x.sum)}</Text>
+                    <Text style={s.rowSum}>{money(x.sum)}</Text>
                   </View>
                   <View style={s.track}>
                     <View style={[s.fill, { width: `${(x.sum / subs[0].sum) * 100}%`, backgroundColor: color }]} />
@@ -91,7 +92,7 @@ export default function CategoryScreen() {
           <BarChart
             bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
             color={color}
-            formatValue={(v) => formatMoney(v)}
+            formatValue={(v) => money(v)}
             activeKey={activeMonth}
           />
         </Card>
@@ -115,7 +116,7 @@ export default function CategoryScreen() {
                     {[formatDay(p.occurredAt), p.storeName ?? p.note].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
-                <Text style={s.rowSum}>{formatMoney(p.sum)}</Text>
+                <Text style={s.rowSum}>{money(p.sum)}</Text>
               </Tap>
             ))}
           </Card>

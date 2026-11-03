@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DayHeader } from '@/components/DayHeader';
+import { DAY_CARD_RADIUS, DayHeader } from '@/components/DayHeader';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
 import { ReceiptTile } from '@/components/ReceiptIcon';
@@ -15,12 +15,12 @@ import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
 import { listMonthItemSums, listMonthTransactions } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
+import { useMoney } from '@/hooks/useMoney';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { monthKey, shiftMonth } from '@/lib/dates';
-import { buildSections, type Row } from '@/lib/listSections';
-import { formatMoney } from '@/lib/money';
+import { buildSections, type DaySection, type Row } from '@/lib/listSections';
 import { perfMark, usePerfMount } from '@/lib/perf';
-import { updateSettings, useSettings } from '@/lib/settings';
+import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { useVariants } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
@@ -33,19 +33,29 @@ export default function TransactionsScreen() {
   const c = usePalette();
   const s = useStyles();
   const [month, setMonth] = useState(() => monthKey(new Date()));
+  // the month switcher answers at once; the queries and the list follow in a deferred render
+  const shownMonth = useDeferredValue(month);
   const [refreshing, setRefreshing] = useState(false);
   const checking = useChecking();
-  const { hideAmounts: hidden } = useSettings();
+  const { hideByTap } = useSettings();
+  const hidden = useAmountsHidden();
   const variants = useVariants();
-  const swipe = useMonthSwipe((delta) => setMonth((m) => shiftMonth(m, delta)));
+  const list = useRef<SectionList<Row, DaySection>>(null);
+
+  const changeMonth = (delta: -1 | 1) => {
+    // a new month starts from its top, not from where the previous one was scrolled
+    list.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+    setMonth((m) => shiftMonth(m, delta));
+  };
+  const swipe = useMonthSwipe(changeMonth);
 
   const toggleHidden = () => {
     Haptics.selectionAsync();
     updateSettings({ hideAmounts: !hidden });
   };
 
-  const txs = useDbQuery(() => listMonthTransactions(month), ['transactions'], month);
-  const sums = useDbQuery(() => listMonthItemSums(month), ['transactions', 'items'], month);
+  const txs = useDbQuery(() => listMonthTransactions(shownMonth), ['transactions'], shownMonth);
+  const sums = useDbQuery(() => listMonthItemSums(shownMonth), ['transactions', 'items'], shownMonth);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -59,23 +69,26 @@ export default function TransactionsScreen() {
   );
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe.handlers}>
-      <MonthSwitcher month={month} onChange={setMonth} />
-      <Animated.View style={[{ flex: 1 }, swipe.follow]}>
+    <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
+      <MonthSwitcher month={month} onChange={(m) => changeMonth(m > month ? 1 : -1)} />
       <MonthSummary
         expense={expense}
         income={income}
         hidden={hidden}
-        onToggleHidden={toggleHidden}
+        onToggleHidden={hideByTap ? toggleHidden : null}
         variant={variants.summary}
       />
 
       <SectionList
+        ref={list}
         sections={sections}
+        // fewer rows rendered ahead: a month change re-creates every row
+        initialNumToRender={12}
+        windowSize={11}
         keyExtractor={(tx) => String(tx.id)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} />}
         contentContainerStyle={{ paddingBottom: 160 }}
-        stickySectionHeadersEnabled={false}
+        stickySectionHeadersEnabled={variants.dayGroup === 'sticky'}
         ListEmptyComponent={
           <View style={s.empty}>
             <Text style={s.emptyTitle}>{t('list.empty')}</Text>
@@ -87,13 +100,18 @@ export default function TransactionsScreen() {
             day={section.day}
             expense={section.expense}
             income={section.income}
-            hidden={hidden}
+            first={section.day === sections[0]?.day}
             variant={variants.dayHeader}
+            group={variants.dayGroup}
           />
         )}
-        renderItem={({ item }) => <TransactionRow tx={item} checking={checking.has(item.id)} hidden={hidden} />}
+        renderItem={({ item, index, section }) => {
+          const row = <TransactionRow tx={item} checking={checking.has(item.id)} />;
+          if (variants.dayGroup !== 'card') return row;
+          // card: the rows continue the header's surface; the last one rounds it off and clips its ripple
+          return <View style={[s.dayCard, index === section.data.length - 1 && s.dayCardEnd]}>{row}</View>;
+        }}
       />
-      </Animated.View>
 
       <View style={s.fabs}>
         <Tap
@@ -114,10 +132,11 @@ export default function TransactionsScreen() {
   );
 }
 
-function TransactionRow({ tx, checking, hidden }: { tx: Row; checking: boolean; hidden: boolean }) {
+function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
   const s = useStyles();
   const c = usePalette();
   const { t } = useTranslation();
+  const money = useMoney();
   const pending = tx.status !== 'ok';
   // a receipt that loads while on screen fades into its new look; rows do not animate on first show
   const [initialStatus] = useState(tx.status);
@@ -165,7 +184,7 @@ function TransactionRow({ tx, checking, hidden }: { tx: Row; checking: boolean; 
       </View>
       {/* a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted */}
       <Text style={[s.rowAmount, { color: tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
-        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income', hidden })}
+        {money(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
     </Tap>
     </Animated.View>
@@ -178,6 +197,8 @@ const useStyles = makeStyles((c, t) =>
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
     emptyTitle: { ...t.headline, color: c.text },
     emptyHint: { ...t.subhead, color: c.muted, textAlign: 'center' },
+    dayCard: { marginHorizontal: 12, backgroundColor: c.surface, overflow: 'hidden' },
+    dayCardEnd: { borderBottomLeftRadius: DAY_CARD_RADIUS, borderBottomRightRadius: DAY_CARD_RADIUS, paddingBottom: 6 },
     row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
     pendingTile: {
       width: 40,

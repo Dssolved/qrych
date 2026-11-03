@@ -28,5 +28,3 @@ export function swipeStep({ dx, vx }: { dx: number; vx: number }): -1 | 0 | 1 {
   return dx < 0 ? 1 : -1;
 }
 
-/** How far the content follows the finger: a fraction of the move, capped, so it hints without sliding away. */
-export const dragOffset = (dx: number) => Math.max(-48, Math.min(48, dx * 0.25));

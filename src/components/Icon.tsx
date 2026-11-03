@@ -27,6 +27,7 @@ const ICONS = {
   archive: { md: 'archive', sf: 'archivebox' },
   unarchive: { md: 'unarchive', sf: 'tray.and.arrow.up' },
   category: { md: 'category', sf: 'square.grid.2x2' },
+  hidden: { md: 'visibility_off', sf: 'eye.slash' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 
 export type IconName = keyof typeof ICONS;

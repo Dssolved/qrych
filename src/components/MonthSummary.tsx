@@ -1,61 +1,68 @@
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { formatMoney } from '@/lib/money';
+import { useMoney } from '@/hooks/useMoney';
 import type { SummaryVariant } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
+import { Icon } from './Icon';
 import { Tap } from './Tap';
 
 type Props = {
   expense: number;
   income: number;
+  /** amounts are hidden right now: show why there are dots */
   hidden: boolean;
-  onToggleHidden: () => void;
+  /** null when the option is off: tapping does nothing */
+  onToggleHidden: (() => void) | null;
   variant: SummaryVariant;
 };
 
 /**
  * Month totals on the main screen. The spent sum is in the plain text color (red stays in the
- * list's rows); tapping the block hides every amount on the screen as "•••• ₸" and back.
- * Three layouts are compared in QRych Dev (variants.ts).
+ * list's rows). With the option on, tapping the block hides every amount in the app as "•••• ₸";
+ * a crossed eye says so, and another tap shows them. Layouts are compared in QRych Dev (variants.ts).
  */
 export function MonthSummary({ expense, income, hidden, onToggleHidden, variant }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
+  const money = useMoney();
 
+  const label = (
+    <View style={s.labelRow}>
+      <Text style={s.label}>{t('summary.expenses')}</Text>
+      {hidden && <Icon name="hidden" size={15} color={c.muted} />}
+    </View>
+  );
   const spent = (
-    <Text
-      style={variant === 'row' ? s.amountRow : s.amount}
-      numberOfLines={1}
-      adjustsFontSizeToFit>
-      {formatMoney(expense, { hidden })}
+    <Text style={variant === 'row' ? s.amountRow : s.amount} numberOfLines={1} adjustsFontSizeToFit>
+      {money(expense)}
     </Text>
   );
   const incomeText = (
     <Text style={s.minor} numberOfLines={1}>
-      {t('summary.income')} <Text style={{ color: c.income }}>{formatMoney(income, { hidden })}</Text>
+      {t('summary.income')} <Text style={{ color: c.income }}>{money(income)}</Text>
     </Text>
   );
   const balanceText = (
     <Text style={s.minor} numberOfLines={1}>
-      {t('summary.balance')}{' '}
-      <Text style={{ color: c.text }}>{formatMoney(income - expense, { sign: true, hidden })}</Text>
+      {t('summary.balance')} <Text style={{ color: c.text }}>{money(income - expense, { sign: true })}</Text>
     </Text>
   );
 
   return (
     <Tap
-      onPress={onToggleHidden}
+      onPress={onToggleHidden ?? undefined}
+      disabled={!onToggleHidden}
       scaleTo={0.98}
-      accessibilityRole="button"
-      accessibilityLabel={hidden ? t('summary.show') : t('summary.hide')}
-      style={variant === 'bare' ? s.bare : variant === 'row' ? [s.card, s.rowCard] : s.card}>
+      accessibilityRole={onToggleHidden ? 'button' : undefined}
+      accessibilityLabel={onToggleHidden ? (hidden ? t('summary.show') : t('summary.hide')) : undefined}
+      style={variant === 'row' ? [s.card, s.rowCard] : s.card}>
       {variant === 'row' ? (
         <>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>{t('summary.expenses')}</Text>
+            {label}
             {spent}
           </View>
           <View style={s.rowSide}>
@@ -65,9 +72,9 @@ export function MonthSummary({ expense, income, hidden, onToggleHidden, variant 
         </>
       ) : (
         <>
-          <Text style={s.label}>{t('summary.expenses')}</Text>
+          {label}
           {spent}
-          <View style={[s.minorRow, variant === 'bare' && { justifyContent: 'center' }]}>
+          <View style={s.minorRow}>
             {incomeText}
             {balanceText}
           </View>
@@ -89,7 +96,7 @@ const useStyles = makeStyles((c, t) =>
     },
     rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     rowSide: { alignItems: 'flex-end', gap: 2 },
-    bare: { alignItems: 'center', marginTop: 2, paddingHorizontal: 16, paddingVertical: 6 },
+    labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     label: { ...t.footnote, color: c.muted },
     amount: { ...t.largeTitle, color: c.text, fontVariant: ['tabular-nums'] },
     amountRow: { ...t.title, color: c.text, fontVariant: ['tabular-nums'] },
