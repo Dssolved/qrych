@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { makeStyles } from '@/lib/theme';
@@ -32,11 +32,14 @@ export function ConfirmSheet({
       <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
         <View style={s.handle} />
         <Text style={s.title}>{title}</Text>
-        {lines.map((line) => (
-          <Text key={line} style={s.text}>
-            {line}
-          </Text>
-        ))}
+        {/* a long summary (an import) scrolls; the buttons stay */}
+        <ScrollView style={s.lines} contentContainerStyle={{ gap: 6 }}>
+          {lines.map((line, i) => (
+            <Text key={i} style={s.text}>
+              {line}
+            </Text>
+          ))}
+        </ScrollView>
         <View style={s.buttons}>
           <Button title={t('common.cancel')} onPress={onClose} style={s.button} />
           <Button title={confirm} variant="primary" onPress={onConfirm} style={s.button} />
@@ -52,6 +55,7 @@ const useStyles = makeStyles((c, t) =>
     sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, gap: 8 },
     handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
     title: { ...t.title, color: c.text },
+    lines: { maxHeight: 420, flexGrow: 0 },
     text: { ...t.body, color: c.muted },
     buttons: { flexDirection: 'row', gap: 8, marginTop: 12 },
     button: { flex: 1 },

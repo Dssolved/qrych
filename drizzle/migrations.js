@@ -6,6 +6,8 @@ import m0003 from './0003_category_keys_data.sql';
 import m0004 from './0004_category_management.sql';
 import m0005 from './0005_bank_notifications.sql';
 import m0006 from './0006_category_set_v2.sql';
+import m0007 from './0007_external_id.sql';
+import m0008 from './0008_categories_mm_import.sql';
 
   export default {
     journal,
@@ -16,7 +18,9 @@ m0002,
 m0003,
 m0004,
 m0005,
-m0006
+m0006,
+m0007,
+m0008
     }
   }
   

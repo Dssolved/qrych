@@ -69,7 +69,7 @@ export const CATEGORY_HUES = {
   // spare hues: only to pick for a section of one's own
   'spare.rose': 5, 'spare.coral': 30, 'spare.amber': 75, 'spare.olive': 95, 'spare.lime': 125,
   other: null,
-  'income.salary': 155, 'income.scholarship': 85, 'income.deposit': 230, 'income.other': null,
+  'income.salary': 155, 'income.scholarship': 85, 'income.family': 20, 'income.deposit': 230, 'income.other': null,
 };
 /** [L, C] of the category color (bars, charts) and of its tint (emoji tile background) */
 const CATEGORY_LC = { dark: { color: [0.74, 0.11], tint: [0.29, 0.04] }, light: { color: [0.62, 0.12], tint: [0.945, 0.03] } };

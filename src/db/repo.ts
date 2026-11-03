@@ -337,6 +337,8 @@ export function saveManual(input: ManualInput, id?: number): number {
   ];
 
   return db.transaction((t) => {
+    // an entry imported from Money Manager stays one when edited: "delete imported" and a repeated import still know it
+    const wasImported = id ? t.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, id)).get()?.source === 'mm' : false;
     const values = {
       kind: input.kind,
       total: input.amount,
@@ -344,7 +346,7 @@ export function saveManual(input: ManualInput, id?: number): number {
       storeName: input.store?.trim() || null,
       occurredAt: input.occurredAt,
       // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
-      source: 'manual' as const,
+      source: wasImported ? ('mm' as const) : ('manual' as const),
       status: 'ok' as const,
       lastError: null,
     };

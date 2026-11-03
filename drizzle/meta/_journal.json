@@ -50,6 +50,20 @@
       "when": 1793687106645,
       "tag": "0006_category_set_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1793716016300,
+      "tag": "0007_external_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1793716017212,
+      "tag": "0008_categories_mm_import",
+      "breakpoints": true
     }
   ]
 }

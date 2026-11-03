@@ -14,7 +14,8 @@ import { type Backup, type BackupError, type BackupSummary, dumpDatabase, parseB
 import { sqlite } from './client';
 import { clearMonthCache } from './monthCache';
 
-const sql: Sql = {
+/** The app database as the plain-SQL executor backup.ts and mmWrite.ts work with. */
+export const sql: Sql = {
   exec: (s) => sqlite.execSync(s),
   run: (s, params) => void sqlite.runSync(s, params as SQLiteBindParams),
   all: (s, params = []) => sqlite.getAllSync<Record<string, unknown>>(s, params as SQLiteBindParams),
@@ -51,7 +52,7 @@ export async function pickBackup(): Promise<Picked> {
   }
 }
 
-/** The data as it was before the last restore, kept to go back to. */
+/** The data as it was before the last restore or import, kept to go back to. */
 const snapshotFile = () => new File(Paths.document, 'qrych-before-restore.json');
 
 /** Summary of the snapshot, or null when there is none. */
@@ -66,18 +67,23 @@ export function snapshotSummary(): BackupSummary | null {
   }
 }
 
-/** Replaces all data with the backup; the current data goes to the snapshot first. Throws on failure, data unchanged. */
-export function restore(backup: Backup) {
+/** Keeps the current data to go back to: before a restore or an import. */
+export function writeSnapshot() {
   const snapshot = snapshotFile();
   const before = backupJson();
   if (snapshot.exists) snapshot.delete();
   snapshot.create();
   snapshot.write(before);
+}
+
+/** Replaces all data with the backup; the current data goes to the snapshot first. Throws on failure, data unchanged. */
+export function restore(backup: Backup) {
+  writeSnapshot();
   restoreBackup(sql, backup, migrationSql);
   clearMonthCache();
 }
 
-/** Puts back the data from before the last restore and forgets the snapshot. */
+/** Puts back the data from before the last restore or import and forgets the snapshot. */
 export function restoreSnapshot() {
   const file = snapshotFile();
   const parsed = parseBackup(file.textSync());

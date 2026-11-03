@@ -14,11 +14,14 @@ import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYe
 import { checkPending } from '@/db/receiptChecks';
 import { backupToFolder, exportBackup, pickBackup, pickBackupFolder, type Picked, restore, restoreSnapshot, snapshotSummary } from '@/db/backupFiles';
 import type { BackupSummary } from '@/db/backup';
+import { applyMm, countImportedMm, type MmPicked, pickMm, removeImportedMm } from '@/db/mmFiles';
 import { clearAllData, countTransactions, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
+import { useCategories } from '@/hooks/useCategories';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
 import { folderLabel } from '@/lib/backupSchedule';
+import { formatMoney } from '@/lib/money';
 import { formatDate, formatDateTime, fromLocalIso, isSameDay } from '@/lib/dates';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
@@ -198,6 +201,10 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
   const settings = useSettings();
   const [picked, setPicked] = useState<Exclude<Picked, null | { error: unknown }>>();
   const [undoAsk, setUndoAsk] = useState(false);
+  const [mm, setMm] = useState<Exclude<MmPicked, null | { error: unknown }>>();
+  const [mmDeleteAsk, setMmDeleteAsk] = useState(false);
+  const cats = useCategories();
+  const imported = useDbQuery(countImportedMm, ['transactions']);
   const [problem, setProblem] = useState<string>();
   // the snapshot appears after a restore and goes after bringing it back: re-read then
   const [snapshot, setSnapshot] = useState<BackupSummary | null>(() => snapshotSummary());
@@ -223,6 +230,51 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
       setProblem(t('settings.errRestore'));
     }
     setSnapshot(snapshotSummary());
+  };
+
+  const chooseMm = () =>
+    run(async () => {
+      setProblem(undefined);
+      const res = await pickMm();
+      if (!res) return;
+      if ('error' in res) setProblem(t('settings.mmNotMm'));
+      else if (res.transactions.length === 0) setProblem(t('settings.mmNothing'));
+      else setMm(res);
+    });
+
+  const sectionName = (key: string) => {
+    const cat = [...cats.byId.values()].find((x) => x.key === key);
+    return cat ? `${cat.icon} ${cats.name(cat.id)}` : key;
+  };
+  const mmLines = (picked: NonNullable<typeof mm>) => {
+    const { summary: m } = picked;
+    const skipped = [
+      m.skipped.adjustments && t('settings.mmSkipAdjust', { n: m.skipped.adjustments }),
+      m.skipped.afterCutoff && t('settings.mmSkipLater', { n: m.skipped.afterCutoff }),
+      m.skipped.deleted && t('settings.mmSkipDeleted', { n: m.skipped.deleted }),
+      m.skipped.service && t('settings.mmSkipService', { n: m.skipped.service }),
+      m.skipped.otherCurrency && t('settings.mmSkipCurrency', { n: m.skipped.otherCurrency, list: m.otherCurrencies.join(', ') }),
+    ].filter(Boolean);
+    return [
+      t('settings.mmPeriod', { from: backupDate(m.from ?? ''), to: backupDate(m.to ?? '') }),
+      t('settings.mmTotals', {
+        ex: m.expense.count,
+        exSum: formatMoney(m.expense.sum),
+        in: m.income.count,
+        inSum: formatMoney(m.income.sum),
+      }),
+      ...(skipped.length ? [t('settings.mmSkipped', { list: skipped.join(', ') })] : []),
+      ...(m.already ? [t('settings.mmAlready', { n: m.already })] : []),
+      t('settings.mmBySection'),
+      ...m.bySection.map((x) => `${sectionName(x.key)} — ${x.count} · ${formatMoney(x.sum)}`),
+      ...(m.unmapped.length
+        ? [
+            t('settings.mmUnmapped', { to: sectionName('other') }),
+            ...m.unmapped.map((u) => `${u.name} — ${u.count} → ${sectionName(u.key)}`),
+          ]
+        : []),
+      t('settings.mmSnapshot', { n: current }),
+    ];
   };
 
   const toggleAuto = () =>
@@ -252,6 +304,7 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
         <Text style={s.muted}>{t('settings.backupHint')}</Text>
         <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
         <Button title={t('settings.restore')} icon="unarchive" disabled={busy} onPress={choose} />
+        <Button title={t('settings.mmImport')} disabled={busy} onPress={chooseMm} />
         {problem && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
       </View>
       {snapshot && (
@@ -260,6 +313,12 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
             <Text style={s.h}>{t('settings.undoRestore')}</Text>
             <Text style={s.muted}>{t('settings.undoRestoreHint', { date: backupDate(snapshot.exportedAt), tx: snapshot.transactions })}</Text>
           </View>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      )}
+      {imported > 0 && (
+        <Tap highlight onPress={() => setMmDeleteAsk(true)} style={[s.navRow, s.navDivider]}>
+          <Text style={[s.h, { flex: 1 }]}>{t('settings.mmDelete', { n: imported })}</Text>
           <Icon name="chevronRight" size={22} color={c.faint} />
         </Tap>
       )}
@@ -316,6 +375,29 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
           const backup = picked?.backup;
           setPicked(undefined);
           if (backup) apply(() => restore(backup));
+        }}
+      />
+      <ConfirmSheet
+        visible={!!mm}
+        title={t('settings.mmTitle')}
+        lines={mm ? mmLines(mm) : []}
+        confirm={t('settings.mmConfirm')}
+        onClose={() => setMm(undefined)}
+        onConfirm={() => {
+          const txs = mm?.transactions;
+          setMm(undefined);
+          if (txs) apply(() => applyMm(txs));
+        }}
+      />
+      <ConfirmSheet
+        visible={mmDeleteAsk}
+        title={t('settings.mmDeleteTitle')}
+        lines={[t('settings.mmDeleteText', { n: imported })]}
+        confirm={t('settings.mmDeleteConfirm')}
+        onClose={() => setMmDeleteAsk(false)}
+        onConfirm={() => {
+          setMmDeleteAsk(false);
+          removeImportedMm();
         }}
       />
       <ConfirmSheet

@@ -205,6 +205,10 @@ export const CATEGORY_COLORS = {
       "color": "#CBA553",
       "tint": "#342A13"
     },
+    "income.family": {
+      "color": "#E88E8E",
+      "tint": "#3D2323"
+    },
     "income.deposit": {
       "color": "#57B8E3",
       "tint": "#142F3B"
@@ -286,6 +290,10 @@ export const CATEGORY_COLORS = {
     "income.scholarship": {
       "color": "#A77F19",
       "tint": "#F6ECD7"
+    },
+    "income.family": {
+      "color": "#C46668",
+      "tint": "#FEE6E6"
     },
     "income.deposit": {
       "color": "#1292C0",

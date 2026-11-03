@@ -14,10 +14,12 @@ import {
 // so month filters are plain string prefixes and there is no timezone shifting.
 
 export type Kind = 'expense' | 'income';
-export type TxSource = 'manual' | 'qr';
+/** mm: imported from Money Manager (DECISIONS «Импорт из Money Manager») */
+export type TxSource = 'manual' | 'qr' | 'mm';
 export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
-export type CategorySource = 'user' | 'rule' | 'store' | 'dict';
+/** import: set by the Money Manager import's mapping; never re-guessed */
+export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import';
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -60,11 +62,15 @@ export const transactions = sqliteTable(
     lastError: text('last_error'),
     attempts: integer('attempts').notNull().default(0),
     lastAttemptAt: text('last_attempt_at'),
+    // id in the source it was imported from (Money Manager's uid): a second import skips it
+    externalId: text('external_id'),
     createdAt: text('created_at').notNull().default(sql`(datetime('now', 'localtime'))`),
   },
   (t) => [
     index('transactions_occurred_at_idx').on(t.occurredAt),
     uniqueIndex('transactions_receipt_uq').on(t.kkmId, t.fiscalId),
+    // partial: only imported rows have it, and queries by source alone must not pick this index
+    uniqueIndex('transactions_external_uq').on(t.source, t.externalId).where(sql`${t.externalId} IS NOT NULL`),
   ],
 );
 
