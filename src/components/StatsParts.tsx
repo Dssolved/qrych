@@ -165,7 +165,13 @@ export function TrendCard({
       <Text style={s.head} numberOfLines={1}>
         {head || ' '}
       </Text>
-      <BarChart bars={bars} color={color} average={level} averageLabel={t('stats.avgShort')} onPress={onPickMonth} />
+      <BarChart
+        bars={bars}
+        color={color}
+        average={level}
+        averageLabel={t(kind === 'month' ? 'stats.usualShort' : 'stats.avgShort')}
+        onPress={onPickMonth}
+      />
       {/* "has just started" is said right of the donut; here only the forecast once there is one */}
       {forecast != null && <Text style={s.caption}>{t('stats.forecast', { month: monthName, value: money(roundLevel(forecast), { currency: false }) })}</Text>}
     </Card>
