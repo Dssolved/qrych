@@ -10,19 +10,16 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** Manual entry, top of the screen: big amount with a category pill, or a preview of the list row (dev-only comparison) */
-export type EntryTopVariant = 'hero' | 'row';
-/** Manual entry, details step: a card of rows, or a row of chips (dev-only comparison) */
-export type EntryDetailsVariant = 'card' | 'chips';
+/** Manual entry, the "split" button: a pill next to the category, or a line under it (dev-only comparison) */
+export type SplitVariant = 'pill' | 'link';
 
-/** design, font, entryTop and entryDetails are dev-only comparison switches; the real app ignores them */
+/** design, font and split are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  entryTop: EntryTopVariant;
-  entryDetails: EntryDetailsVariant;
+  split: SplitVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
@@ -34,8 +31,7 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  entryTop: 'hero',
-  entryDetails: 'card',
+  split: 'pill',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -77,11 +73,10 @@ export function useAmountsHidden(): boolean {
   return amountsHidden(useSettings());
 }
 
-export const ENTRY_TOP_VARIANTS: EntryTopVariant[] = ['hero', 'row'];
-export const ENTRY_DETAILS_VARIANTS: EntryDetailsVariant[] = ['card', 'chips'];
+export const SPLIT_VARIANTS: SplitVariant[] = ['pill', 'link'];
 
-/** Manual entry layouts being compared in QRych Dev; the real app uses hero + card. */
-export function useEntryVariants(): { top: EntryTopVariant; details: EntryDetailsVariant } {
-  const { entryTop, entryDetails } = useSettings();
-  return __DEV__ ? { top: entryTop, details: entryDetails } : { top: 'hero', details: 'card' };
+/** The "split" button being compared in QRych Dev; the real app uses the pill. */
+export function useSplitVariant(): SplitVariant {
+  const { split } = useSettings();
+  return __DEV__ ? split : 'pill';
 }

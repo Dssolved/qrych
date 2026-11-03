@@ -31,6 +31,8 @@ const ICONS = {
   calendar: { md: 'calendar_today', sf: 'calendar' },
   note: { md: 'chat_bubble', sf: 'text.bubble' },
   place: { md: 'location_on', sf: 'mappin' },
+  split: { md: 'call_split', sf: 'arrow.triangle.branch' },
+  done: { md: 'check_circle', sf: 'checkmark.circle.fill' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 
 export type IconName = keyof typeof ICONS;

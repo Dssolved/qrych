@@ -72,6 +72,8 @@ export const ru = {
     needCategory: 'Выбери категорию',
     frequent: 'Частые',
     split: 'Разделить по категориям',
+    splitShort: 'Разделить',
+    splitParts: 'Разделить на части',
     partOf: 'Часть покупки · осталось {{rest}}',
     partTooBig: 'Части должны быть меньше общей суммы',
     storePlaceholder: 'Где (необязательно)',

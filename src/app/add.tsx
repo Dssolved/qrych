@@ -1,22 +1,28 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
+  type AnimatedKeyboardInfo,
+  Extrapolation,
   FadeIn,
+  FadeOut,
+  interpolate,
   LinearTransition,
   useAnimatedKeyboard,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CalendarSheet } from '@/components/CalendarSheet';
-import { Icon, type IconName } from '@/components/Icon';
+import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
-import { TxRow, useRowStyles } from '@/components/TxRow';
 import { Button, EmojiTile, IconButton, Segmented } from '@/components/ui';
 import { frequentCategories, getItems, getTransaction, noteHistory, saveManual, storeUses, taggedNotes } from '@/db/repo';
 import type { Kind } from '@/db/schema';
@@ -28,7 +34,7 @@ import { tileLines } from '@/lib/labels';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
 import { usePerfMount } from '@/lib/perf';
-import { type EntryDetailsVariant, useEntryVariants } from '@/lib/settings';
+import { useSplitVariant } from '@/lib/settings';
 import { suggestStores } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -38,7 +44,8 @@ import { makeStyles, usePalette } from '@/lib/theme';
  * a tap on it goes back to that step. Save is always at the bottom, enabled once amount and category are set;
  * "+" next to it saves and starts the next entry right away (same kind and date).
  * Income has no split and no "where": salary, scholarship and interest are not bought anywhere.
- * Two layouts of the top and of the details are compared in QRych Dev (Entry top / Entry details · dev).
+ * On the details step the amount and the category sit right above the details card, under the thumb;
+ * the free space is at the top. The split button's look is compared in QRych Dev (Split · dev).
  */
 type Step = 'amount' | 'category' | 'details';
 /** a part of a split purchase: its own amount and category; the rest of the total stays in the main category */
@@ -53,6 +60,8 @@ const amountOf = (expr: string) => {
 
 /** On the other steps the amount stays big in the middle, a little smaller than while typing it. */
 const HERO_SCALE = 0.78;
+/** suggestion rows come and go: what is below them slides instead of jumping */
+const ROW_LAYOUT = LinearTransition.duration(150);
 
 function loadInitial(id?: number) {
   const tx = id ? getTransaction(id) : undefined;
@@ -76,7 +85,7 @@ export default function AddScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const variants = useEntryVariants();
+  const splitVariant = useSplitVariant();
   // "+" (save and add another) turns an edited entry into a new one
   const [editId, setEditId] = useState(() => (idParam ? Number(idParam) : undefined));
   const [init] = useState(() => loadInitial(editId));
@@ -96,7 +105,7 @@ export default function AddScreen() {
   const [openRoot, setOpenRoot] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
   // after "+": what was just saved, until the next amount is typed
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<{ text: string; at: number }>();
 
   const total = amountOf(expr);
   const partSums = parts.map((p) => amountOf(p.expr));
@@ -222,7 +231,9 @@ export default function AddScreen() {
   const saveMore = () => {
     if (!persist()) return;
     Keyboard.dismiss();
-    setNotice(t('add.saved', { amount: formatMoney(total) }));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    // a new key each time: the notice replays for every save
+    setNotice((n) => ({ text: t('add.saved', { amount: formatMoney(total) }), at: (n?.at ?? 0) + 1 }));
     setEditId(undefined);
     setExpr('');
     setCategoryId(null);
@@ -276,9 +287,22 @@ export default function AddScreen() {
             ),
           ),
         ];
-  const splitLink = canSplit && (
-    <Tap onPress={split} scaleTo={0.96} style={s.splitLink}>
-      <Text style={s.splitText}>{`+ ${t('add.split')}`}</Text>
+  const categoryPill = showCategory && !partRows && (
+    <Tap onPress={toCategory} scaleTo={0.96} style={s.pill}>
+      <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
+    </Tap>
+  );
+  // "split" by meaning, not a "+": a secondary pill next to the category, or a line under it
+  const splitPill = canSplit && splitVariant === 'pill' && (
+    <Tap onPress={split} scaleTo={0.96} style={s.splitPill} accessibilityLabel={t('add.split')}>
+      <Icon name="split" size={16} color={c.muted} />
+      <Text style={s.splitPillText}>{t('add.splitShort')}</Text>
+    </Tap>
+  );
+  const splitLine = canSplit && (splitVariant === 'link' || partRows) && (
+    <Tap onPress={split} scaleTo={0.96} style={s.splitLine}>
+      <Icon name="split" size={16} color={c.muted} />
+      <Text style={s.splitText}>{t('add.splitParts')}</Text>
     </Tap>
   );
 
@@ -306,52 +330,38 @@ export default function AddScreen() {
         />
       </View>
 
-      <View style={s.main}>
-        {step === 'amount' || variants.top === 'hero' ? (
-          <Animated.View layout={LinearTransition.duration(220)} style={s.hero}>
-            {step === 'amount' && target != null && (
-              <Text style={s.caption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
-            )}
-            {step === 'amount' && target == null && notice && !editedExpr && <Text style={s.caption}>{notice}</Text>}
-            <HeroAmount
-              text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
-              empty={step === 'amount' && !editedExpr}
-              small={step !== 'amount'}
-              onPress={step === 'amount' ? undefined : toAmount}
-            />
-            {step === 'amount' && hasOperator(editedExpr) && (
-              <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
-                = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
-              </Animated.Text>
-            )}
-            {step !== 'amount' && (
-              <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
-                {showCategory && !partRows && (
-                  <Tap onPress={toCategory} scaleTo={0.96} style={s.pill}>
-                    <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
-                  </Tap>
-                )}
-                {partRows && <View style={s.parts}>{partRows}</View>}
-                {splitLink}
-              </Animated.View>
-            )}
-          </Animated.View>
-        ) : (
-          <Animated.View entering={FadeIn.duration(180)} style={s.previewBox}>
-            <PreviewRow
-              kind={kind}
-              total={total}
-              categoryId={showCategory ? category.id : null}
-              partIds={parts.map((p) => p.categoryId)}
-              note={note}
-              store={income ? '' : store}
-              onAmount={toAmount}
-              onCategory={toCategory}
-            />
-            {partRows && <View style={s.parts}>{partRows}</View>}
-            {splitLink}
-          </Animated.View>
-        )}
+      {/* typing the amount: centered above the keypad; later: right above the details, the free space on top */}
+      <View style={[s.main, step !== 'amount' && s.mainLow]}>
+        <Animated.View layout={LinearTransition.duration(220)} style={s.hero}>
+          {step === 'amount' && target != null && (
+            <Text style={s.caption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
+          )}
+          {step === 'amount' && target == null && notice && <SavedNotice key={notice.at} text={notice.text} />}
+          <HeroAmount
+            text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
+            empty={step === 'amount' && !editedExpr}
+            small={step !== 'amount'}
+            keyboard={keyboard}
+            onPress={step === 'amount' ? undefined : toAmount}
+          />
+          {step === 'amount' && hasOperator(editedExpr) && (
+            <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
+              = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
+            </Animated.Text>
+          )}
+          {step !== 'amount' && (
+            <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
+              {(categoryPill || splitPill) && (
+                <View style={s.pillRow}>
+                  {categoryPill}
+                  {splitPill}
+                </View>
+              )}
+              {partRows && <View style={s.parts}>{partRows}</View>}
+              {splitLine}
+            </Animated.View>
+          )}
+        </Animated.View>
       </View>
 
       <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, lift]}>
@@ -360,7 +370,6 @@ export default function AddScreen() {
             value={editedExpr}
             onChange={(v) => {
               setProblem(undefined);
-              setNotice(undefined);
               if (target == null) setExpr(v);
               else updatePart(target, { expr: v });
             }}
@@ -372,7 +381,6 @@ export default function AddScreen() {
         )}
         {step === 'details' && (
           <DetailsPanel
-            variant={variants.details}
             income={income}
             note={note}
             onNote={setNote}
@@ -406,15 +414,34 @@ export default function AddScreen() {
   );
 }
 
-/** The amount in the middle: big while typed, a bit smaller on the other steps (scaled, so nothing jumps). */
-function HeroAmount({ text, empty, small, onPress }: { text: string; empty: boolean; small: boolean; onPress?: () => void }) {
+/**
+ * The amount: big while typed, a bit smaller on the other steps, smaller still while the keyboard
+ * is up (it follows the keyboard frame by frame on the UI thread, so it never ends up under it).
+ * Scaled, not resized, so nothing around it jumps.
+ */
+function HeroAmount({
+  text,
+  empty,
+  small,
+  keyboard,
+  onPress,
+}: {
+  text: string;
+  empty: boolean;
+  small: boolean;
+  keyboard: AnimatedKeyboardInfo;
+  onPress?: () => void;
+}) {
   const s = useStyles();
   const c = usePalette();
   const scale = useSharedValue(small ? HERO_SCALE : 1);
   useEffect(() => {
     scale.set(withTiming(small ? HERO_SCALE : 1, { duration: 220 }));
   }, [small, scale]);
-  const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const scaled = useAnimatedStyle(() => {
+    const kb = small ? keyboard.height.get() : 0;
+    return { transform: [{ scale: scale.get() * interpolate(kb, [0, 280], [1, 0.75], Extrapolation.CLAMP) }] };
+  });
   return (
     <Tap onPress={onPress} disabled={!onPress} scaleTo={0.97}>
       <Animated.View style={[s.amountRow, scaled]}>
@@ -428,48 +455,20 @@ function HeroAmount({ text, empty, small, onPress }: { text: string; empty: bool
   );
 }
 
-/** The entry as it will look in the list: tap the amount for the amount step, the rest for the category. */
-function PreviewRow({
-  kind,
-  total,
-  categoryId,
-  partIds,
-  note,
-  store,
-  onAmount,
-  onCategory,
-}: {
-  kind: Kind;
-  total: number;
-  categoryId: number | null;
-  partIds: (number | null)[];
-  note: string;
-  store: string;
-  onAmount: () => void;
-  onCategory: () => void;
-}) {
-  const r = useRowStyles();
+/** "✓ Сохранено · 700 ₸" after "+": fades in with a small rise, stays two seconds, fades out. */
+function SavedNotice({ text }: { text: string }) {
   const s = useStyles();
   const c = usePalette();
-  const cats = useCategories();
-  // the same title / subtitle rule as the list (lib/listSections): store, else what was bought; the note is the detail
-  const names = [categoryId, ...partIds].filter((id): id is number => id != null).map((id) => cats.fullName(id));
-  const what = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
-  const title = store.trim() || what || note;
-  const subtitle = store.trim() ? [what, note].filter(Boolean).join(' · ') : note;
+  const shown = useSharedValue(0);
+  useEffect(() => {
+    shown.set(withSequence(withTiming(1, { duration: 150 }), withDelay(2000, withTiming(0, { duration: 250 }))));
+  }, [shown]);
+  const anim = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: (1 - shown.get()) * 6 }] }));
   return (
-    <View style={s.previewCard}>
-      <TxRow
-        s={r}
-        tile={<EmojiTile emoji={cats.icon(categoryId)} colorKey={cats.colorKey(categoryId)} />}
-        title={title}
-        subtitle={subtitle}
-        amount={formatMoney(kind === 'income' ? total : -total, { sign: kind === 'income' })}
-        amountColor={kind === 'income' ? c.income : c.expense}
-        onPress={onCategory}
-        onPressAmount={onAmount}
-      />
-    </View>
+    <Animated.View style={[s.saved, anim]}>
+      <Icon name="done" size={16} color={c.income} />
+      <Text style={s.savedText}>{text}</Text>
+    </Animated.View>
   );
 }
 
@@ -633,10 +632,8 @@ function useDayLabel(iso: string) {
 /**
  * Date, comment (optional, with suggestions from past comments and #tags) and where (expenses only,
  * places of the picked category first). Nothing opens the keyboard by itself: only a tap on a field.
- * Two layouts: a card of rows (card) or a row of chips above Save (chips).
  */
 function DetailsPanel({
-  variant,
   income,
   note,
   onNote,
@@ -647,7 +644,6 @@ function DetailsPanel({
   onDate,
   onSubmit,
 }: {
-  variant: EntryDetailsVariant;
   income: boolean;
   note: string;
   onNote: (v: string) => void;
@@ -676,8 +672,6 @@ function DetailsPanel({
           .filter((n) => n !== note)
           .map((n) => ({ label: n, apply: () => onNote(n) }));
   const storeChips = suggestStores(places, { query: store, categoryId, limit: 8 }).map((n) => ({ label: n, apply: () => onStore(n) }));
-  // the comment's suggestions show from the start, the place's once its field is being typed in
-  const chips = field === 'store' ? storeChips : noteChips;
 
   const pickDay = (d: Date) => {
     const next = fromLocalIso(occurredAt);
@@ -706,26 +700,8 @@ function DetailsPanel({
     <CalendarSheet visible={calendar} value={fromLocalIso(occurredAt)} onPick={pickDay} onClose={() => setCalendar(false)} />
   );
 
-  if (variant === 'chips') {
-    // the field typed in sits above the chips; the chips show what is filled in
-    return (
-      <View style={{ gap: 8 }}>
-        {chips.length > 0 && <Suggestions chips={chips} />}
-        {field != null && input(field, true, s.note)}
-        <View style={s.detailChips}>
-          <DetailChip icon="calendar" label={dayLabel} onPress={() => setCalendar(true)} />
-          <DetailChip icon="note" label={note || t('add.notePlaceholder')} filled={!!note} active={field === 'note'} onPress={() => setField('note')} />
-          {!income && (
-            <DetailChip icon="place" label={store || t('add.where')} filled={!!store} active={field === 'store'} onPress={() => setField('store')} />
-          )}
-        </View>
-        {calendarSheet}
-      </View>
-    );
-  }
-
   return (
-    <View style={s.detailCard}>
+    <Animated.View layout={ROW_LAYOUT} style={s.detailCard}>
       <Tap highlight onPress={() => setCalendar(true)} style={s.detailRow} accessibilityLabel={t('add.date')}>
         <Icon name="calendar" size={20} color={c.muted} />
         <Text style={s.detailText} numberOfLines={1}>
@@ -739,20 +715,22 @@ function DetailsPanel({
       </View>
       {field !== 'store' && noteChips.length > 0 && <Suggestions chips={noteChips} inset />}
       {!income && (
-        <View style={[s.detailRow, s.detailDivider]}>
+        <Animated.View layout={ROW_LAYOUT} style={[s.detailRow, s.detailDivider]}>
           <Icon name="place" size={20} color={c.muted} />
           {input('store', false, s.detailInput)}
-        </View>
+        </Animated.View>
       )}
       {field === 'store' && storeChips.length > 0 && <Suggestions chips={storeChips} inset />}
       {calendarSheet}
-    </View>
+    </Animated.View>
   );
 }
 
+/** A row of suggestion chips; appears and goes with a short fade, the rows below slide (layout) instead of jumping. */
 function Suggestions({ chips, inset }: { chips: { label: string; apply: () => void }[]; inset?: boolean }) {
   const s = useStyles();
   return (
+    <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} layout={ROW_LAYOUT}>
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -766,31 +744,7 @@ function Suggestions({ chips, inset }: { chips: { label: string; apply: () => vo
         </Tap>
       ))}
     </ScrollView>
-  );
-}
-
-function DetailChip({
-  icon,
-  label,
-  filled,
-  active,
-  onPress,
-}: {
-  icon: IconName;
-  label: string;
-  filled?: boolean;
-  active?: boolean;
-  onPress: () => void;
-}) {
-  const s = useStyles();
-  const c = usePalette();
-  return (
-    <Tap onPress={onPress} scaleTo={0.95} style={[s.detailChip, active && s.detailChipActive]}>
-      <Icon name={icon} size={16} color={c.muted} />
-      <Text style={[s.detailChipText, !filled && icon !== 'calendar' && { color: c.muted }]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Tap>
+    </Animated.View>
   );
 }
 
@@ -798,7 +752,9 @@ const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     top: { paddingHorizontal: 16, paddingTop: 8 },
     // the free space between the kind switch and the bottom panel: what is filled in so far, centered
-    main: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
+    main: { flex: 1, justifyContent: 'center', paddingHorizontal: 16, overflow: 'hidden' },
+    // on the category and details steps: right above the bottom panel, under the thumb
+    mainLow: { justifyContent: 'flex-end', paddingBottom: 24 },
     hero: { alignItems: 'center' },
     heroBelow: { alignItems: 'center', gap: 10, alignSelf: 'stretch' },
     amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
@@ -806,17 +762,38 @@ const useStyles = makeStyles((c, t) =>
     currency: { ...t.largeTitle, fontWeight: '500', color: c.muted },
     preview: { ...t.lead, color: c.muted, fontVariant: ['tabular-nums'], marginTop: 2 },
     caption: { ...t.subhead, color: c.muted, marginBottom: 6 },
-    pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: c.surface, maxWidth: '100%' },
+    pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: c.surface, flexShrink: 1 },
     pillText: { ...t.callout, fontWeight: '500', color: c.text },
     parts: { alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
     partRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingRight: 4, minHeight: 44 },
     partName: { ...t.callout, color: c.text, flex: 1 },
     partSum: { ...t.callout, color: c.text, fontVariant: ['tabular-nums'] },
     partGap: { width: 40 },
-    splitLink: { paddingVertical: 6, paddingHorizontal: 8 },
+    pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, maxWidth: '100%' },
+    splitPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    splitPillText: { ...t.callout, color: c.muted },
+    splitLine: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 8 },
+    saved: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      marginBottom: 8,
+    },
+    savedText: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
     splitText: { ...t.subhead, color: c.muted },
-    previewBox: { gap: 10, alignItems: 'center' },
-    previewCard: { alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden', paddingVertical: 4 },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen
     bottomShrink: { flexShrink: 1 },
@@ -855,27 +832,6 @@ const useStyles = makeStyles((c, t) =>
     detailDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     detailText: { ...t.body, color: c.text, flex: 1 },
     detailInput: { ...t.body, color: c.text, flex: 1, paddingVertical: 12 },
-    detailChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    detailChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 999,
-      backgroundColor: c.surface,
-      maxWidth: '100%',
-    },
-    detailChipActive: { backgroundColor: c.surfaceAlt },
-    detailChipText: { ...t.subhead, fontWeight: '500', color: c.text, flexShrink: 1 },
-    note: {
-      backgroundColor: c.surface,
-      color: c.text,
-      borderRadius: 14,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      ...t.body,
-    },
     chips: { gap: 6 },
     chipsInset: { paddingHorizontal: 14, paddingBottom: 10 },
     suggestion: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surfaceAlt, maxWidth: 240 },

@@ -74,6 +74,8 @@ export const en: Resources = {
     needCategory: 'Pick a category',
     frequent: 'Frequent',
     split: 'Split by category',
+    splitShort: 'Split',
+    splitParts: 'Split into parts',
     partOf: 'Part of the purchase · {{rest}} left',
     partTooBig: 'Parts must add up to less than the total',
     storePlaceholder: 'Where (optional)',
