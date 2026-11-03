@@ -9,7 +9,7 @@ import { parseReceipt } from '@/lib/ofd';
 import { db } from './client';
 import { checkPending } from './receiptChecks';
 import { addReceiptFromQr, saveManual, saveParsedReceipt } from './repo';
-import { categories, type Kind, transactions } from './schema';
+import { categories, items, type Kind, transactions } from './schema';
 
 const MANUAL: [kind: Kind, key: string, tenge: number, daysAgo: number, note?: string][] = [
   ['expense', 'cafe.fastfood', 2490, 0, 'Шаурма'],
@@ -103,4 +103,116 @@ export async function addDemoLoadingReceipt() {
     })
     .run();
   await checkPending();
+}
+
+// ---------- three years, for measuring on volume ----------
+
+const STORES = ['Magnum', 'Small', 'Galmart', 'Anvar', 'Toimart', 'Arzan', 'Fix Price', 'Sulpak', 'Technodom', 'Kaspi Магазин'];
+const PRODUCTS = [
+  'Молоко 2,5% 1 л', 'Хлеб Бородинский', 'Яйца С1 10 шт', 'Куриное филе', 'Гречка 900 г', 'Помидоры', 'Огурцы',
+  'Бананы', 'Яблоки Гала', 'Сыр Российский', 'Кефир 1%', 'Масло сливочное', 'Макароны', 'Рис басмати', 'Чай зелёный',
+  'Шоколад', 'Вода 1,5 л', 'Пакет', 'Средство для посуды', 'Зубная паста', 'Сок яблочный', 'Творог 5%', 'Колбаса',
+];
+const MANUAL_KEYS: [key: string, minTenge: number, maxTenge: number][] = [
+  ['cafe.fastfood', 1200, 4500], ['cafe.restaurants', 4000, 18000], ['cafe.narxoz', 800, 2500], ['transport.taxi', 900, 4000],
+  ['transport.public', 200, 400], ['health.medicine', 1500, 9000], ['fun.games', 2000, 15000], ['things.clothes', 6000, 40000],
+  ['household.chemicals', 900, 5000], ['gifts', 5000, 30000],
+];
+
+/** Small deterministic random generator, so a reseed gives the same data. */
+function rng(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    return s / 2147483648;
+  };
+}
+
+/**
+ * About 150 transactions a month for 36 months: receipts (5–15 items over grocery categories),
+ * manual expenses, rent, salary and scholarship. Bulk-inserted in one SQLite transaction, for
+ * measuring the list and stats on the volume a Money Manager import would bring.
+ */
+export function seedThreeYears() {
+  const byKey = new Map(
+    db
+      .select({ id: categories.id, key: categories.key })
+      .from(categories)
+      .all()
+      .map((c) => [c.key, c.id]),
+  );
+  const food = [...byKey.entries()].filter(([k]) => k?.startsWith('food.')).map(([, id]) => id);
+  const rand = rng(42);
+  const pick = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
+  const now = new Date();
+  const runId = Date.now();
+
+  db.transaction((t) => {
+    for (let monthsAgo = 0; monthsAgo < 36; monthsAgo++) {
+      const year = now.getFullYear();
+      const month = now.getMonth() - monthsAgo;
+      const days = new Date(year, month + 1, 0).getDate();
+      const lastDay = monthsAgo === 0 ? now.getDate() : days;
+      const at = (day: number) =>
+        toLocalIso(new Date(year, month, day, 8 + Math.floor(rand() * 14), Math.floor(rand() * 60)));
+
+      // monthly ones
+      const fixed: [Kind, string, number, number][] = [
+        ['expense', 'housing.rent', 150000, 1],
+        ['expense', 'housing.utilities', 12000 + Math.floor(rand() * 6000), 5],
+        ['expense', 'subs.youtube', 1990, 3],
+        ['income', 'income.salary', 350000, 5],
+        ['income', 'income.scholarship', 42000, 10],
+        ['income', 'income.deposit', 5000 + Math.floor(rand() * 5000), 28],
+      ];
+      for (const [kind, key, tenge, day] of fixed) {
+        if (day > lastDay) continue;
+        const total = tenge * 100;
+        const tx = t
+          .insert(transactions)
+          .values({ kind, source: 'manual', occurredAt: at(day), total })
+          .returning({ id: transactions.id })
+          .get();
+        t.insert(items).values({ transactionId: tx.id, name: '', price: total, sum: total, categoryId: byKey.get(key) ?? null, categorySource: 'user' }).run();
+      }
+
+      // ~144 everyday ones: about half receipts with 5–15 items, half manual
+      const count = Math.round((144 * lastDay) / days);
+      for (let i = 0; i < count; i++) {
+        const day = 1 + Math.floor(rand() * lastDay);
+        if (rand() < 0.5) {
+          const n = 5 + Math.floor(rand() * 11);
+          const rows = Array.from({ length: n }, (_, position) => {
+            const price = (200 + Math.floor(rand() * 2800)) * 100;
+            const quantity = rand() < 0.8 ? 1 : 2;
+            return { position, name: pick(PRODUCTS), price, quantity, sum: price * quantity, categoryId: pick(food) ?? null, categorySource: 'dict' as const };
+          });
+          const total = rows.reduce((a, r) => a + r.sum, 0);
+          const tx = t
+            .insert(transactions)
+            .values({
+              kind: 'expense',
+              source: 'qr',
+              occurredAt: at(day),
+              total,
+              storeName: pick(STORES),
+              kkmId: 'demo3y',
+              fiscalId: `${runId}-${monthsAgo}-${i}`,
+            })
+            .returning({ id: transactions.id })
+            .get();
+          t.insert(items).values(rows.map((r) => ({ ...r, transactionId: tx.id }))).run();
+        } else {
+          const [key, min, max] = pick(MANUAL_KEYS);
+          const total = (min + Math.floor(rand() * (max - min))) * 100;
+          const tx = t
+            .insert(transactions)
+            .values({ kind: 'expense', source: 'manual', occurredAt: at(day), total })
+            .returning({ id: transactions.id })
+            .get();
+          t.insert(items).values({ transactionId: tx.id, name: '', price: total, sum: total, categoryId: byKey.get(key) ?? null, categorySource: 'user' }).run();
+        }
+      }
+    }
+  });
 }

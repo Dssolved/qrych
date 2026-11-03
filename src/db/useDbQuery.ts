@@ -20,6 +20,17 @@ addDatabaseChangeListener(({ tableName }) => {
   }
 });
 
+/** Sum of the change counters of `tables`: changes whenever any of them is written. */
+export const getTablesVersion = (tables: readonly TableName[]) =>
+  tables.reduce((acc, t) => acc + (versions.get(t) ?? 0), 0);
+
+/** Re-renders when any of `tables` changes; returns their version (see getTablesVersion). */
+export function useTablesVersion(tables: readonly TableName[]): number {
+  const key = tables.join();
+  const get = useCallback(() => getTablesVersion(key.split(',') as TableName[]), [key]);
+  return useSyncExternalStore(subscribe, get);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);

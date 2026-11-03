@@ -35,7 +35,8 @@ src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
   repo.ts                все запросы и изменения: чеки, ручные операции, правила, бэкап
   receiptChecks.ts       перепроверка ожидающих чеков (при открытии, раз в 2 мин, 30 с на экране чека, 3 дня), «Проверяем…», плашка «чек разобран»
-  analytics.ts           агрегаты для статистики: по категориям, месяцам, магазинам, топ товаров
+  analytics.ts           чтения по месяцу и периоду (диапазоны дат — через индекс): месяц главной, агрегаты статистики по категориям, месяцам, магазинам, топ товаров
+  monthCache.ts          месяц главной (запросы + дни + элементы списка) в кэше; соседние месяцы считаются заранее; запись в transactions/items сбрасывает кэш
   useDbQuery.ts          реактивный запрос: перечитывает при изменении указанных таблиц
   demo.ts                демо-данные для QRych Dev
 src/lib/
@@ -68,7 +69,8 @@ scripts/                 сборка/установка APK, dev-сервер, 
 ```
 
 ## Соглашения
-- Реактивность данных: `useDbQuery(() => query(), ['tables'], param)` — Drizzle `useLiveQuery` следит только за основной таблицей и пропускает join.
+- Реактивность данных: `useDbQuery(() => query(), ['tables'], param)` — Drizzle `useLiveQuery` следит только за основной таблицей и пропускает join. `useTablesVersion(tables)` — версия таблиц для своих кэшей (как `monthCache`).
+- Запросы по датам — только диапазоном `occurred_at >= start AND occurred_at < end` (`LIKE 'YYYY-MM%'` индекс не использует); `src/db/analytics.test.ts` проверяет планы запросов на мигрированной базе.
 - Ключи переводов категорий: в БД `food.meat`, в ресурсах i18n `food/meat` (точка в i18next означает вложенность).
 - Ошибки ОФД хранятся кодом `code|detail` и переводятся при показе (`lib/errors.ts`).
 - Анимации — Reanimated 4: layout-анимации `FadeIn/FadeOut/LinearTransition`, shared values только через `.get()/.set()` (требование линтера React Compiler).
@@ -126,7 +128,7 @@ QRych (настоящий) пересобирается пачкой, когда
 npm run apk          # release APK (prebuild + gradle, arm64)
 npm run apk:install  # поставить release на телефон
 npm run apk:dev      # собрать и поставить QRych Dev
-npm test             # парсер чеков, словарь, калькулятор, переводы
+npm test             # парсер чеков, словарь, калькулятор, переводы, планы запросов (vitest, алиас @/ — vitest.config.ts)
 npm run typecheck
 npm run lint
 ```

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { dayParts } from '@/lib/dates';
@@ -19,7 +20,7 @@ type Props = {
  * the day's total in the column of their amounts (CONTENT_INSET on both sides): a small tag
  * centered on the date, spent in the text color; income green in a second tag under it.
  */
-export function DayHeader({ day, expense, income }: Props) {
+export const DayHeader = memo(function DayHeader({ day, expense, income }: Props) {
   const s = useStyles();
   const c = usePalette();
   const p = dayParts(day);
@@ -54,7 +55,7 @@ export function DayHeader({ day, expense, income }: Props) {
       </View>
     </View>
   );
-}
+});
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({

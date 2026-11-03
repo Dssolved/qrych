@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -14,17 +14,17 @@ import { ReceiptTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
 import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
-import { listMonthItemSums, listMonthTransactions } from '@/db/repo';
-import { useDbQuery } from '@/db/useDbQuery';
+import { MONTH_TABLES, monthView } from '@/db/monthCache';
+import { useTablesVersion } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { monthKey, shiftMonth } from '@/lib/dates';
-import { buildSections, type DaySection, listItems, type Row } from '@/lib/listSections';
+import type { DaySection, Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
-import { perfMark, usePerfMount } from '@/lib/perf';
+import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 export default function TransactionsScreen() {
@@ -43,7 +43,10 @@ export default function TransactionsScreen() {
   const { hideByTap } = useSettings();
   const hidden = useAmountsHidden();
 
-  const changeMonth = (delta: -1 | 1) => setNav((n) => ({ month: shiftMonth(n.month, delta), dir: delta }));
+  const changeMonth = (delta: -1 | 1) => {
+    devMark('month');
+    setNav((n) => ({ month: shiftMonth(n.month, delta), dir: delta }));
+  };
   const swipe = useMonthSwipe(changeMonth);
   
 
@@ -52,8 +55,31 @@ export default function TransactionsScreen() {
     updateSettings({ hideAmounts: !hidden });
   };
 
-  const txs = useDbQuery(() => listMonthTransactions(shown.month), ['transactions'], shown.month);
-  const sums = useDbQuery(() => listMonthItemSums(shown.month), ['transactions', 'items'], shown.month);
+  // the month's data comes from a cache; neighbours are prefetched once the current one is shown
+  const version = useTablesVersion(MONTH_TABLES);
+  const receiptLabel = t('list.receipt');
+  const view = useMemo(() => monthView(shown.month, cats, receiptLabel, version), [shown.month, cats, receiptLabel, version]);
+  const { expense, income, items, sticky } = view;
+
+  useEffect(() => {
+    // the new month is committed: log how long the change took, to the commit and to its frame
+    devReport('month change → commit', 'month');
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        devReport('month change → frame', 'month');
+        devForget('month');
+      }),
+    );
+    // neighbours after the enter animation, so prefetching never competes with it
+    const prefetch = setTimeout(() => {
+      monthView(shiftMonth(shown.month, -1), cats, receiptLabel, version);
+      monthView(shiftMonth(shown.month, 1), cats, receiptLabel, version);
+    }, 300);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(prefetch);
+    };
+  }, [shown.month, cats, receiptLabel, version]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -61,11 +87,6 @@ export default function TransactionsScreen() {
     setRefreshing(false);
   };
 
-  const { sections, expense, income } = useMemo(
-    () => buildSections(txs, sums, cats, t('list.receipt')),
-    [txs, sums, cats, t],
-  );
-  const { items, sticky } = useMemo(() => listItems(sections), [sections]);
 
   return (
     <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
@@ -90,8 +111,11 @@ export default function TransactionsScreen() {
           stickyHeaderIndices={sticky}
           // clipped subviews and sticky headers do not mix on Android: a pinned header can vanish
           removeClippedSubviews={false}
-          initialNumToRender={12}
-          windowSize={9}
+          // items are days (header + card): 8 cover the first screens; render ahead in small batches
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={40}
+          windowSize={7}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -139,25 +163,33 @@ export default function TransactionsScreen() {
   );
 }
 
+type Styles = ReturnType<typeof useStyles>;
+type T = ReturnType<typeof useTranslation>['t'];
+
 /**
  * A day's rows in one card with a thin border, below its sticky header. One view per day, so the
  * card has no seams between rows; the overflow clip keeps the rows' ripple inside the corners.
+ * Memoized: it re-renders only when its day changes or one of its receipts starts / stops being
+ * checked (the checking set changes for the whole list). Rows get styles, palette and t from here
+ * instead of subscribing to them one by one.
  */
-function DayCard({ day, checking }: { day: DaySection; checking: ReadonlySet<number> }) {
-  const s = useStyles();
-  return (
-    <View style={s.dayCard}>
-      {day.data.map((tx) => (
-        <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} />
-      ))}
-    </View>
-  );
-}
+const DayCard = memo(
+  function DayCard({ day, checking }: { day: DaySection; checking: ReadonlySet<number> }) {
+    const s = useStyles();
+    const c = usePalette();
+    const { t } = useTranslation();
+    return (
+      <View style={s.dayCard}>
+        {day.data.map((tx) => (
+          <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} s={s} c={c} t={t} />
+        ))}
+      </View>
+    );
+  },
+  (a, b) => a.day === b.day && a.day.data.every((tx) => a.checking.has(tx.id) === b.checking.has(tx.id)),
+);
 
-function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
-  const s = useStyles();
-  const c = usePalette();
-  const { t } = useTranslation();
+function TransactionRow({ tx, checking, s, c, t }: { tx: Row; checking: boolean; s: Styles; c: Palette; t: T }) {
   const pending = tx.status !== 'ok';
   // a receipt that loads while on screen fades into its new look; rows do not animate on first show
   const [initialStatus] = useState(tx.status);
@@ -170,15 +202,13 @@ function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
         : isStale(tx.occurredAt)
           ? t('list.stale')
           : t('list.waiting');
-  return (
-    <Animated.View key={tx.status} entering={tx.status !== initialStatus ? FadeIn.duration(350) : undefined}>
+  const row = (
     <Tap
       onPress={() => {
         perfMark('tx');
         openScreen(`/transaction/${tx.id}`);
       }}
       highlight
-      scaleTo={0.99}
       style={s.row}>
       {pending ? (
         <View style={s.pendingTile}>
@@ -193,7 +223,7 @@ function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
       ) : (
         <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
       )}
-      <View style={{ flex: 1 }}>
+      <View style={s.rowText}>
         <Text style={s.rowTitle} numberOfLines={1}>
           {tx.title}
         </Text>
@@ -208,6 +238,11 @@ function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
         {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
     </Tap>
+  );
+  // only a row whose status changed on screen gets the animated wrapper
+  return tx.status === initialStatus ? row : (
+    <Animated.View key={tx.status} entering={FadeIn.duration(350)}>
+      {row}
     </Animated.View>
   );
 }
@@ -237,6 +272,7 @@ const useStyles = makeStyles((c, t) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    rowText: { flex: 1 },
     rowTitle: { ...t.body, fontWeight: '500', color: c.text },
     rowSub: { ...t.footnote, color: c.muted, marginTop: 2 },
     rowAmount: { ...t.body, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },

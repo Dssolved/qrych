@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
-import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData } from '@/db/demo';
+import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { checkPending } from '@/db/receiptChecks';
 import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -108,6 +108,7 @@ function SettingsScreen() {
               options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
+            <Button title="Fill with 3 years" onPress={() => run(async () => seedThreeYears())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
           </View>

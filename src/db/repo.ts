@@ -506,28 +506,6 @@ export const getTransaction = (id: number) =>
 export const getItems = (txId: number) =>
   db.select().from(items).where(eq(items.transactionId, txId)).orderBy(asc(items.position)).all();
 
-export const listMonthTransactions = (month: string): Transaction[] =>
-  db
-    .select()
-    .from(transactions)
-    .where(like(transactions.occurredAt, `${month}%`))
-    .orderBy(desc(transactions.occurredAt), desc(transactions.id))
-    .all();
-
-/** Item sums of a month with their transaction kind, for lists and stats. */
-export const listMonthItemSums = (month: string) =>
-  db
-    .select({
-      transactionId: items.transactionId,
-      categoryId: items.categoryId,
-      sum: items.sum,
-      kind: transactions.kind,
-    })
-    .from(items)
-    .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(like(transactions.occurredAt, `${month}%`), eq(transactions.status, 'ok')))
-    .all();
-
 // ---------- backup ----------
 
 export async function exportBackup() {

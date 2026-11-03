@@ -1,3 +1,7 @@
+// Reads by month and period: the main list's month and the Stats tab's aggregates. Every range is
+// `occurred_at >= start AND occurred_at < end` on local "YYYY-MM-DD…" strings, so SQLite searches
+// transactions_occurred_at_idx instead of scanning the table (a LIKE 'YYYY-MM%' prefix cannot use
+// the index: SQLite's LIKE is case-insensitive by default). analytics.test.ts checks the plans.
 // Aggregates for the Stats tab. Category breakdowns are summed over items (not transactions),
 // so a receipt split across categories counts in each of them. Totals are summed over what was
 // paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
@@ -7,7 +11,44 @@ import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Period } from '@/lib/period';
 
 import { db } from './client';
-import { items, type Kind, transactions } from './schema';
+import { items, type Kind, type Transaction, transactions } from './schema';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "2026-11" → the half-open day range ["2026-11-01", "2026-12-01") */
+export function monthRange(month: string): { start: string; end: string } {
+  const [y, m] = month.split('-').map(Number);
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
+  return { start: `${month}-01`, end: `${next}-01` };
+}
+
+const inMonth = (month: string) => {
+  const { start, end } = monthRange(month);
+  return and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end));
+};
+
+/** The month's transactions for the main list, newest first. */
+export const listMonthTransactions = (month: string): Transaction[] =>
+  db
+    .select()
+    .from(transactions)
+    .where(inMonth(month))
+    .orderBy(desc(transactions.occurredAt), desc(transactions.id))
+    .all();
+
+/** Item sums of a month's loaded transactions, for the list's category lines. */
+export const listMonthItemSums = (month: string) =>
+  db
+    .select({
+      transactionId: items.transactionId,
+      categoryId: items.categoryId,
+      sum: items.sum,
+      kind: transactions.kind,
+    })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(inMonth(month), eq(transactions.status, 'ok')))
+    .all();
 
 /** null = items without a category */
 const inCategories = (ids: number[] | null) => (ids === null ? isNull(items.categoryId) : inArray(items.categoryId, ids));
