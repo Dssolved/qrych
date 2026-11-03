@@ -251,7 +251,7 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
         <Text style={s.h}>{t('settings.backup')}</Text>
         <Text style={s.muted}>{t('settings.backupHint')}</Text>
         <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
-        <Button title={t('settings.restore')} icon="refresh" disabled={busy} onPress={choose} />
+        <Button title={t('settings.restore')} icon="unarchive" disabled={busy} onPress={choose} />
         {problem && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
       </View>
       {snapshot && (
