@@ -46,3 +46,6 @@ yarn-error.*
 # native build output of local modules
 modules/*/android/build/
 modules/*/android/.cxx/
+
+# personal Claude instructions
+CLAUDE.local.md
