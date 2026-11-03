@@ -39,3 +39,6 @@ export function monthView(month: string, cats: Cats, receiptLabel: string, versi
   while (cache.size > LIMIT) cache.delete(cache.keys().next().value as string);
   return view;
 }
+
+/** Forget every cached month (after a backup replaced the data). */
+export const clearMonthCache = () => cache.clear();

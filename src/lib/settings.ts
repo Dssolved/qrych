@@ -18,6 +18,14 @@ type Settings = {
   font: FontChoice;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
+  /** daily backup into a folder on the phone (Storage Access Framework); see db/backupFiles.ts */
+  autoBackup: boolean;
+  /** the picked folder's URI, kept with a persistable permission */
+  backupDir: string | null;
+  /** local time of the last automatic or "save now" backup, "YYYY-MM-DDTHH:mm:ss" */
+  lastBackupAt: string | null;
+  /** the folder became unreachable: auto backup was turned off, settings ask to pick it again */
+  backupDirLost: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
   hideAmounts: boolean;
 };
@@ -29,6 +37,10 @@ const DEFAULTS: Settings = {
   font: 'onest',
   hideByTap: true,
   hideAmounts: false,
+  autoBackup: false,
+  backupDir: null,
+  lastBackupAt: null,
+  backupDirLost: false,
 };
 const listeners = new Set<() => void>();
 
