@@ -3,6 +3,7 @@ import { type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewS
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
+import { useMonthAnim } from '@/lib/settings';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon, type IconName } from './Icon';
@@ -19,12 +20,13 @@ export function MonthSwitcher({
   onChange: (m: MonthKey) => void;
   dir?: -1 | 0 | 1;
 }) {
+  const mode = useMonthAnim();
   const s = useStyles();
   const c = usePalette();
   return (
     <View style={s.monthRow}>
       <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftMonth(month, -1))} />
-      <PeriodSwap periodKey={month} dir={dir} render={(m) => <Text style={s.monthText}>{formatMonth(m)}</Text>} />
+      <PeriodSwap periodKey={month} dir={dir} mode={mode} render={(m) => <Text style={s.monthText}>{formatMonth(m)}</Text>} />
       <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftMonth(month, 1))} />
     </View>
   );

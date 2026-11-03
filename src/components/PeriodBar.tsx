@@ -14,6 +14,7 @@ import {
   periodLabel,
   shiftPeriod,
 } from '@/lib/period';
+import { useMonthAnim } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { PeriodSwap } from './PeriodSwap';
@@ -51,6 +52,7 @@ export function PeriodBar({
 }) {
   const { t } = useTranslation();
   const s = useStyles();
+  const mode = useMonthAnim();
   const c = usePalette();
 
   const pickCustom = async () => {
@@ -88,6 +90,7 @@ export function PeriodBar({
           <PeriodSwap
             periodKey={periodKey(period)}
             dir={dir}
+            mode={mode}
             render={(key) => (
               <Text style={s.label} numberOfLines={1}>
                 {periodLabel(fromPeriodKey(key))}

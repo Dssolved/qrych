@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
@@ -21,6 +21,7 @@ import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { elapsedDays, fromPeriodKey, parseDay, type Period, periodAt, periodKey, shiftPeriod, trendWindow } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
+import { useMonthAnim } from '@/lib/settings';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
@@ -51,6 +52,7 @@ function StatsScreen() {
   const [label, setLabel] = useState(() => ({ key: periodKey(nav.period), dir: 0 as -1 | 0 | 1 }));
   const setPeriod = (p: Period) => setNav((n) => ({ period: p, dir: direction(n.period.start, p.start) }));
   const [kind, setKind] = useState<Kind>('expense');
+  const monthAnim = useMonthAnim();
   const [selected, setSelected] = useState<string | null>(null);
   // the category list, stores and products are below the fold: render them a frame later
   const restReady = useAfterFirstFrame();
@@ -88,6 +90,7 @@ function StatsScreen() {
       <PeriodSwap
         periodKey={periodKey(period)}
         dir={shown.dir}
+        mode={monthAnim}
         layerStyle={s.periodContent}
         onShown={(key) => setLabel((prev) => ({ key, dir: direction(prev.key.split('|')[1], key.split('|')[1]) }))}
         render={(key) => (
@@ -109,8 +112,11 @@ function StatsScreen() {
   );
 }
 
-/** One period's numbers: hero, trend, categories, stores, products. Old and new periods are separate layers while they swap. */
-function PeriodStats({
+/**
+ * One period's numbers: hero, trend, categories, stores, products. Old and new periods are
+ * separate layers while they swap; memoized, so the switch itself does not re-render them.
+ */
+const PeriodStats = memo(function PeriodStats({
   period,
   kind,
   selected,
@@ -306,7 +312,7 @@ function PeriodStats({
       )}
     </>
   );
-}
+});
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
