@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart, DonutChart } from '@/components/charts';
 import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
-import { PeriodEnter } from '@/components/PeriodEnter';
+import { PeriodSwap } from '@/components/PeriodSwap';
 import { Tap } from '@/components/Tap';
 import { Icon } from '@/components/Icon';
 import { Card, EmojiTile, Segmented } from '@/components/ui';
@@ -19,7 +19,7 @@ import { useCategories } from '@/hooks/useCategories';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
-import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
+import { elapsedDays, fromPeriodKey, parseDay, type Period, periodAt, periodKey, shiftPeriod, trendWindow } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
@@ -41,14 +41,14 @@ function StatsScreen() {
   usePerfMount('stats tab', 'tab');
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const cats = useCategories();
-  const c = usePalette();
   const s = useStyles();
   const [nav, setNav] = useState(() => ({ period: periodAt('month', new Date()), dir: 0 as -1 | 0 | 1 }));
   // the new period is rendered in a deferred (interruptible) render and shown whole when ready:
   // its label and charts switch together, then slide in on the UI thread
   const shown = useDeferredValue(nav);
   const period = shown.period;
+  // the label switches when the new period starts to show, not when it is requested
+  const [label, setLabel] = useState(() => ({ key: periodKey(nav.period), dir: 0 as -1 | 0 | 1 }));
   const setPeriod = (p: Period) => setNav((n) => ({ period: p, dir: direction(n.period.start, p.start) }));
   const [kind, setKind] = useState<Kind>('expense');
   const [selected, setSelected] = useState<string | null>(null);
@@ -60,6 +60,76 @@ function StatsScreen() {
     setSelected(null);
   });
 
+  return (
+    <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
+    <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
+      <PeriodBar
+        period={fromPeriodKey(label.key)}
+        dir={label.dir}
+        onChange={(p) => {
+          setPeriod(p);
+          setSelected(null);
+        }}
+      />
+      <Segmented<Kind>
+        value={kind}
+        onChange={(k) => {
+          setKind(k);
+          setSelected(null);
+        }}
+        options={[
+          { value: 'expense', label: t('summary.expenses') },
+          { value: 'income', label: t('summary.income') },
+        ]}
+      />
+
+      {/* the period on screen stays until the new one is laid out, then they swap with a slide + fade;
+          switching kind does not swap */}
+      <PeriodSwap
+        periodKey={periodKey(period)}
+        dir={shown.dir}
+        layerStyle={s.periodContent}
+        onShown={(key) => setLabel((prev) => ({ key, dir: direction(prev.key.split('|')[1], key.split('|')[1]) }))}
+        render={(key) => (
+          <PeriodStats
+            period={fromPeriodKey(key)}
+            kind={kind}
+            selected={selected}
+            onSelect={setSelected}
+            onPickMonth={(m) => {
+              setPeriod(periodAt('month', parseDay(`${m}-01`)));
+              setSelected(null);
+            }}
+            restReady={restReady}
+          />
+        )}
+      />
+    </ScrollView>
+    </View>
+  );
+}
+
+/** One period's numbers: hero, trend, categories, stores, products. Old and new periods are separate layers while they swap. */
+function PeriodStats({
+  period,
+  kind,
+  selected,
+  onSelect,
+  onPickMonth,
+  restReady,
+}: {
+  period: Period;
+  kind: Kind;
+  selected: string | null;
+  onSelect: (key: string | null) => void;
+  onPickMonth: (month: string) => void;
+  /** the blocks below the fold are drawn a frame after the tab opens */
+  restReady: boolean;
+}) {
+  const { t } = useTranslation();
+  const cats = useCategories();
+  const c = usePalette();
+  const s = useStyles();
   const key = `${period.start}|${period.end}|${kind}`;
   const tables = ['transactions', 'items'] as const;
   const sums = useDbQuery(() => categorySums(period, kind), [...tables], key);
@@ -89,30 +159,7 @@ function StatsScreen() {
     });
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
-    <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
-      <PeriodBar
-        period={period}
-        dir={shown.dir}
-        onChange={(p) => {
-          setPeriod(p);
-          setSelected(null);
-        }}
-      />
-      <Segmented<Kind>
-        value={kind}
-        onChange={(k) => {
-          setKind(k);
-          setSelected(null);
-        }}
-        options={[
-          { value: 'expense', label: t('summary.expenses') },
-          { value: 'income', label: t('summary.income') },
-        ]}
-      />
-
-      {/* keyed by period: a new one enters with a short slide + fade; switching kind does not animate */}
-      <PeriodEnter key={`${period.start}|${period.end}`} dir={shown.dir} style={s.periodContent}>
+    <>
       <Card style={s.hero}>
         <DonutChart
           size={148}
@@ -121,7 +168,7 @@ function StatsScreen() {
             ...(pending > 0 ? [{ key: PENDING, value: pending, color: c.muted }] : []),
           ]}
           selectedKey={selected}
-          onSelect={setSelected}>
+          onSelect={onSelect}>
           <Text style={[s.centerValue, { color: selectedSum != null ? c.text : moneyColor }]} numberOfLines={1} adjustsFontSizeToFit>
             {formatMoney(selectedSum ?? total, { currency: false })}
           </Text>
@@ -157,10 +204,7 @@ function StatsScreen() {
             color={moneyColor}
             formatValue={(v) => formatMoney(v)}
             activeKey={activeMonth}
-            onPress={(m) => {
-              setPeriod(periodAt('month', parseDay(`${m}-01`)));
-              setSelected(null);
-            }}
+            onPress={onPickMonth}
           />
         </Card>
       </Animated.View>
@@ -178,7 +222,7 @@ function StatsScreen() {
                   highlight
                   scaleTo={1}
                   onPress={() => openCategory(b.id)}
-                  onLongPress={() => setSelected(active ? null : String(b.id))}
+                  onLongPress={() => onSelect(active ? null : String(b.id))}
                   style={[s.row, i > 0 && s.rowBorder, selected != null && !active && { opacity: 0.45 }]}>
                   <EmojiTile emoji={cats.icon(b.id)} colorKey={cats.colorKey(b.id)} size={36} />
                   <View style={{ flex: 1, gap: 6 }}>
@@ -200,7 +244,7 @@ function StatsScreen() {
               <Tap
                 highlight
                 scaleTo={1}
-                onPress={() => setSelected(selected === PENDING ? null : PENDING)}
+                onPress={() => onSelect(selected === PENDING ? null : PENDING)}
                 style={[s.row, buckets.length > 0 && s.rowBorder, selected != null && selected !== PENDING && { opacity: 0.45 }]}>
                 <View style={s.pendingTile}>
                   <Icon name="pending" size={20} color={c.muted} />
@@ -260,9 +304,7 @@ function StatsScreen() {
           </Card>
         </Animated.View>
       )}
-      </PeriodEnter>
-    </ScrollView>
-    </View>
+    </>
   );
 }
 

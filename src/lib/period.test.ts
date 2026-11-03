@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // period.ts formats labels through i18n; the locale is all it needs
 vi.mock('@/i18n', () => ({ locale: () => 'ru-RU' }));
 
-const { customPeriod, elapsedDays, lengthInDays, monthsEndingAt, periodAt, shiftPeriod, trendWindow } = await import('./period');
+const { customPeriod, elapsedDays, fromPeriodKey, lengthInDays, periodKey, monthsEndingAt, periodAt, shiftPeriod, trendWindow } = await import('./period');
 
 const d = (s: string) => {
   const [y, m, day] = s.split('-').map(Number);
@@ -53,5 +53,10 @@ describe('periods', () => {
 
   it('months for the trend chart', () => {
     expect(monthsEndingAt(periodAt('month', d('2026-02-01')), 4)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+  });
+
+  it('a period survives a round trip through its key', () => {
+    const p = periodAt('week', d('2026-10-31'));
+    expect(fromPeriodKey(periodKey(p))).toEqual(p);
   });
 });

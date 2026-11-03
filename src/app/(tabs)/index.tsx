@@ -9,7 +9,7 @@ import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, LIST_INSET, ROW_PADDING } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
-import { PeriodEnter } from '@/components/PeriodEnter';
+import { PeriodSwap } from '@/components/PeriodSwap';
 import { ReceiptTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
@@ -58,31 +58,19 @@ export default function TransactionsScreen() {
   // the month's data comes from a cache; neighbours are prefetched once the current one is shown
   const version = useTablesVersion(MONTH_TABLES);
   const receiptLabel = t('list.receipt');
-  // the shown month has finished entering: render the rest of it
+  // the month that finished entering renders the rest of its list
   const [settledMonth, setSettledMonth] = useState<string | null>(null);
-  const settled = settledMonth === shown.month;
-  const extraData = useMemo(() => ({ checking, settled }), [checking, settled]);
-  const view = useMemo(() => monthView(shown.month, cats, receiptLabel, version), [shown.month, cats, receiptLabel, version]);
-  const { expense, income, items, sticky } = view;
+  // the title switches when the new month starts to show, not when it is requested
+  const [title, setTitle] = useState(() => ({ month: nav.month, dir: 0 as -1 | 0 | 1 }));
 
   useEffect(() => {
-    // the new month is committed: log how long the change took, to the commit and to its frame
     devReport('month change → commit', 'month');
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        devReport('month change → frame', 'month');
-        devForget('month');
-      }),
-    );
-    // neighbours after the enter animation, so prefetching never competes with it
+    // neighbours after the transition, so prefetching never competes with it
     const prefetch = setTimeout(() => {
       monthView(shiftMonth(shown.month, -1), cats, receiptLabel, version);
       monthView(shiftMonth(shown.month, 1), cats, receiptLabel, version);
-    }, 300);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(prefetch);
-    };
+    }, 400);
+    return () => clearTimeout(prefetch);
   }, [shown.month, cats, receiptLabel, version]);
 
   const onRefresh = async () => {
@@ -91,68 +79,39 @@ export default function TransactionsScreen() {
     setRefreshing(false);
   };
 
-
   return (
     <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
       <MonthSwitcher
-        month={shown.month}
-        onChange={(m) => changeMonth(direction(shown.month, m) === 1 ? 1 : -1)}
-        dir={shown.dir}
+        month={title.month}
+        dir={title.dir}
+        onChange={(m) => changeMonth(direction(title.month, m) === 1 ? 1 : -1)}
       />
-      {/* keyed by month: the new month starts from its top and enters with a short slide + fade */}
-      <PeriodEnter
-        key={shown.month}
+      {/* the month on screen stays until the new one is laid out, then they swap with a slide + fade */}
+      <PeriodSwap
+        periodKey={shown.month}
         dir={shown.dir}
-        style={{ flex: 1 }}
-        onEntered={() => setSettledMonth(shown.month)}>
-        <MonthSummary
-          expense={expense}
-          income={income}
-          hidden={hidden}
-          onToggleHidden={hideByTap ? toggleHidden : null}
-        />
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.key}
-          // a day is two items: its header, pinned while the day scrolls (opaque, full width), and
-          // its card, drawn whole so there are no seams between rows
-          stickyHeaderIndices={sticky}
-          // clipped subviews and sticky headers do not mix on Android: a pinned header can vanish
-          removeClippedSubviews={false}
-          // items are days (header + card, ~2–3 days a screen). The first mount is one screen, so the
-          // enter animation starts soon; once it is over the window opens to the whole month (a
-          // month is ≤ ~60 items), rendered in the background in batches, so a fling never outruns
-          // the rendered rows (with a small window only the sticky headers kept up).
-          initialNumToRender={6}
-          maxToRenderPerBatch={10}
-          windowSize={settled ? 101 : 1}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={c.text}
-              colors={[c.text]}
-              progressBackgroundColor={c.pressed}
-            />
-          }
-          contentContainerStyle={{ paddingTop: 8, paddingBottom: 160 }}
-          ListEmptyComponent={
-            <View style={s.empty}>
-              <Text style={s.emptyTitle}>{t('list.empty')}</Text>
-              <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
-            </View>
-          }
-          // rows also depend on which receipts are being checked; settled re-runs the window
-          extraData={extraData}
-          renderItem={({ item }) =>
-            item.kind === 'header' ? (
-              <DayHeader day={item.day.day} expense={item.day.expense} income={item.day.income} />
-            ) : (
-              <DayCard day={item.day} checking={checking} />
-            )
-          }
-        />
-      </PeriodEnter>
+        style={s.fill}
+        layerStyle={s.fill}
+        onShown={(m) => {
+          devReport('month change → shown', 'month');
+          devForget('month');
+          setTitle((prev) => ({ month: m, dir: direction(prev.month, m) }));
+        }}
+        onEntered={setSettledMonth}
+        render={(m) => (
+          <MonthLayer
+            month={m}
+            settled={settledMonth === m}
+            version={version}
+            receiptLabel={receiptLabel}
+            checking={checking}
+            hidden={hidden}
+            onToggleHidden={hideByTap ? toggleHidden : null}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+          />
+        )}
+      />
 
       <View style={s.fabs}>
         <Tap
@@ -170,6 +129,86 @@ export default function TransactionsScreen() {
         </Tap>
       </View>
     </View>
+  );
+}
+
+/** One month: its summary and its list of days. Old and new months are separate layers while they swap. */
+function MonthLayer({
+  month,
+  settled,
+  version,
+  receiptLabel,
+  checking,
+  hidden,
+  onToggleHidden,
+  refreshing,
+  onRefresh,
+}: {
+  month: string;
+  /** finished entering: render the whole month, not only the first screen */
+  settled: boolean;
+  version: number;
+  receiptLabel: string;
+  checking: ReadonlySet<number>;
+  hidden: boolean;
+  onToggleHidden: (() => void) | null;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const s = useStyles();
+  const c = usePalette();
+  const { t } = useTranslation();
+  const cats = useCategories();
+  const { expense, income, items, sticky } = useMemo(
+    () => monthView(month, cats, receiptLabel, version),
+    [month, cats, receiptLabel, version],
+  );
+  const extraData = useMemo(() => ({ checking, settled }), [checking, settled]);
+  return (
+    <>
+      <MonthSummary expense={expense} income={income} hidden={hidden} onToggleHidden={onToggleHidden} />
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.key}
+        // a day is two items: its header, pinned while the day scrolls (opaque, full width), and
+        // its card, drawn whole so there are no seams between rows
+        stickyHeaderIndices={sticky}
+        // clipped subviews and sticky headers do not mix on Android: a pinned header can vanish
+        removeClippedSubviews={false}
+        // items are days (header + card, ~2–3 days a screen). The first mount is one screen, so the
+        // month swaps in soon; once it is in, the window opens to the whole month (a month is
+        // ≤ ~60 items), rendered in the background in batches, so a fling never outruns the
+        // rendered rows (with a small window only the sticky headers kept up).
+        initialNumToRender={6}
+        maxToRenderPerBatch={10}
+        windowSize={settled ? 101 : 1}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={c.text}
+            colors={[c.text]}
+            progressBackgroundColor={c.pressed}
+          />
+        }
+        contentContainerStyle={s.listContent}
+        ListEmptyComponent={
+          <View style={s.empty}>
+            <Text style={s.emptyTitle}>{t('list.empty')}</Text>
+            <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
+          </View>
+        }
+        // rows also depend on which receipts are being checked; settled re-runs the window
+        extraData={extraData}
+        renderItem={({ item }) =>
+          item.kind === 'header' ? (
+            <DayHeader day={item.day.day} expense={item.day.expense} income={item.day.income} />
+          ) : (
+            <DayCard day={item.day} checking={checking} />
+          )
+        }
+      />
+    </>
   );
 }
 
@@ -260,6 +299,8 @@ function TransactionRow({ tx, checking, s, c, t }: { tx: Row; checking: boolean;
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
+    fill: { flex: 1 },
+    listContent: { paddingTop: 8, paddingBottom: 160 },
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
     emptyTitle: { ...t.headline, color: c.text },
     emptyHint: { ...t.subhead, color: c.muted, textAlign: 'center' },

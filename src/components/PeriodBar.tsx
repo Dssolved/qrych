@@ -9,12 +9,14 @@ import {
   type Period,
   periodAt,
   type PeriodKind,
+  periodKey,
+  fromPeriodKey,
   periodLabel,
   shiftPeriod,
 } from '@/lib/period';
 import { makeStyles, usePalette } from '@/lib/theme';
 
-import { PeriodEnter } from './PeriodEnter';
+import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 import { IconButton, Segmented } from './ui';
 
@@ -44,7 +46,7 @@ export function PeriodBar({
 }: {
   period: Period;
   onChange: (p: Period) => void;
-  /** the label enters with the same animation as the period's content (see PeriodEnter) */
+  /** the label swaps with the same slide + fade as the period's content (see PeriodSwap) */
   dir?: -1 | 0 | 1;
 }) {
   const { t } = useTranslation();
@@ -83,11 +85,15 @@ export function PeriodBar({
       <View style={s.row}>
         <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftPeriod(period, -1))} />
         <Tap disabled={period.kind !== 'custom'} onPress={pickCustom} scaleTo={0.97} style={s.labelWrap}>
-          <PeriodEnter key={`${period.start}|${period.end}`} dir={dir}>
-            <Text style={s.label} numberOfLines={1}>
-              {periodLabel(period)}
-            </Text>
-          </PeriodEnter>
+          <PeriodSwap
+            periodKey={periodKey(period)}
+            dir={dir}
+            render={(key) => (
+              <Text style={s.label} numberOfLines={1}>
+                {periodLabel(fromPeriodKey(key))}
+              </Text>
+            )}
+          />
         </Tap>
         <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftPeriod(period, 1))} />
       </View>

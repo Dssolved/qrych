@@ -55,6 +55,13 @@ export function shiftPeriod(p: Period, delta: number): Period {
   return { kind: 'custom', start: dayKey(addDays(start, len * delta)), end: dayKey(addDays(parseDay(p.end), len * delta)) };
 }
 
+/** A period as one string ("month|2026-10-01|2026-11-01"), for keys; fromPeriodKey reads it back. */
+export const periodKey = (p: Period) => `${p.kind}|${p.start}|${p.end}`;
+export function fromPeriodKey(key: string): Period {
+  const [kind, start, end] = key.split('|');
+  return { kind: kind as PeriodKind, start, end };
+}
+
 /** Days of the period that already happened (for "per day" averages); at least 1. */
 export function elapsedDays(p: Period, today = new Date()): number {
   const todayKey = dayKey(addDays(today, 1));

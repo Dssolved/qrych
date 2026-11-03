@@ -6,10 +6,10 @@ import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon, type IconName } from './Icon';
-import { PeriodEnter } from './PeriodEnter';
+import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 
-/** ‹ month ›; the label enters with the same animation as the month's content (dir, see PeriodEnter). */
+/** ‹ month ›; the label swaps with the same slide + fade as the month's content (dir, see PeriodSwap). */
 export function MonthSwitcher({
   month,
   onChange,
@@ -24,9 +24,7 @@ export function MonthSwitcher({
   return (
     <View style={s.monthRow}>
       <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftMonth(month, -1))} />
-      <PeriodEnter key={month} dir={dir}>
-        <Text style={s.monthText}>{formatMonth(month)}</Text>
-      </PeriodEnter>
+      <PeriodSwap periodKey={month} dir={dir} render={(m) => <Text style={s.monthText}>{formatMonth(m)}</Text>} />
       <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftMonth(month, 1))} />
     </View>
   );
