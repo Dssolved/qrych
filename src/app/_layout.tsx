@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
 import { ResolvedBanner } from '@/components/ResolvedBanner';
+import { autoBackupIfDue } from '@/db/backupFiles';
 import { db } from '@/db/client';
 import { checkPending } from '@/db/receiptChecks';
 import { importCollectedNotifications, recheckMismatches, reguessReceiptItems } from '@/db/repo';
@@ -62,6 +63,21 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (success) perfReport('migrations done', 'app');
+  }, [success]);
+
+  // daily backup into the picked folder: when the app opens or comes to the front, a few seconds
+  // after the main screen is up, so it never slows the start (no background task of the OS)
+  useEffect(() => {
+    if (!success) return;
+    let timer = setTimeout(autoBackupIfDue, 4000);
+    const sub = AppState.addEventListener('change', (state) => {
+      clearTimeout(timer);
+      if (state === 'active') timer = setTimeout(autoBackupIfDue, 2000);
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
   }, [success]);
 
   // notifications collected while the app was closed move into the database when it comes to the front

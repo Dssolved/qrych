@@ -8,13 +8,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { checkPending } from '@/db/receiptChecks';
-import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
+import { backupToFolder, exportBackup, pickBackup, pickBackupFolder, type Picked, restore, restoreSnapshot, snapshotSummary } from '@/db/backupFiles';
+import type { BackupSummary } from '@/db/backup';
+import { clearAllData, countTransactions, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
+import { folderLabel } from '@/lib/backupSchedule';
+import { formatDate, formatDateTime, fromLocalIso, isSameDay } from '@/lib/dates';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
@@ -145,11 +150,7 @@ function SettingsScreen() {
 
       {collectorAvailable && <CollectorCard />}
 
-      <Card style={{ gap: 10 }}>
-        <Text style={s.h}>{t('settings.backup')}</Text>
-        <Text style={s.muted}>{t('settings.backupHint')}</Text>
-        <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
-      </Card>
+      <BackupCard busy={busy} run={run} />
 
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.receipts')}</Text>
@@ -180,6 +181,155 @@ function SettingsScreen() {
       </Text>
     </ScrollView>
     </View>
+  );
+}
+
+/** "30 октября 2026" from a backup's local "YYYY-MM-DDTHH:mm:ss" */
+const backupDate = (iso: string) => (iso ? formatDate(fromLocalIso(iso), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+
+/**
+ * Backup: share one, restore one from a file (full replacement, after a summary; the data before it
+ * can be brought back), and the daily auto backup into a folder on the phone.
+ */
+function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const c = usePalette();
+  const settings = useSettings();
+  const [picked, setPicked] = useState<Exclude<Picked, null | { error: unknown }>>();
+  const [undoAsk, setUndoAsk] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  // the snapshot appears after a restore and goes after bringing it back: re-read then
+  const [snapshot, setSnapshot] = useState<BackupSummary | null>(() => snapshotSummary());
+  const current = useDbQuery(countTransactions, ['transactions']);
+
+  const errorText = (e: 'notBackup' | 'broken' | 'newer') =>
+    e === 'newer' ? t('settings.errNewer') : e === 'broken' ? t('settings.errBroken') : t('settings.errNotBackup');
+
+  const choose = () =>
+    run(async () => {
+      setProblem(undefined);
+      const res = await pickBackup();
+      if (!res) return;
+      if ('error' in res) setProblem(errorText(res.error));
+      else setPicked(res);
+    });
+
+  const apply = (fn: () => void) => {
+    try {
+      fn();
+      setProblem(undefined);
+    } catch {
+      setProblem(t('settings.errRestore'));
+    }
+    setSnapshot(snapshotSummary());
+  };
+
+  const toggleAuto = () =>
+    run(async () => {
+      if (settings.autoBackup) return updateSettings({ autoBackup: false });
+      // turning it on needs a folder: ask for one when there is none (or it was lost)
+      if (!settings.backupDir || settings.backupDirLost) {
+        if (!(await pickBackupFolder())) return;
+      }
+      updateSettings({ autoBackup: true, backupDirLost: false });
+      backupToFolder();
+    });
+
+  const last = settings.lastBackupAt;
+  const lastText = !last
+    ? t('settings.lastNever')
+    : t('settings.lastBackup', {
+        when: isSameDay(fromLocalIso(last), new Date())
+          ? t('settings.todayAt', { time: last.slice(11, 16) })
+          : formatDateTime(last),
+      });
+
+  return (
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
+      <View style={s.cardBody}>
+        <Text style={s.h}>{t('settings.backup')}</Text>
+        <Text style={s.muted}>{t('settings.backupHint')}</Text>
+        <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
+        <Button title={t('settings.restore')} icon="refresh" disabled={busy} onPress={choose} />
+        {problem && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
+      </View>
+      {snapshot && (
+        <Tap highlight onPress={() => setUndoAsk(true)} style={[s.navRow, s.navDivider]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.h}>{t('settings.undoRestore')}</Text>
+            <Text style={s.muted}>{t('settings.undoRestoreHint', { date: backupDate(snapshot.exportedAt), tx: snapshot.transactions })}</Text>
+          </View>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      )}
+      <Tap
+        highlight
+        onPress={toggleAuto}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: settings.autoBackup }}
+        style={[s.navRow, s.navDivider]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.h}>{t('settings.autoBackup')}</Text>
+          <Text style={s.muted}>{t('settings.autoBackupHint')}</Text>
+        </View>
+        <Toggle value={settings.autoBackup} />
+      </Tap>
+      <Tap highlight onPress={() => run(pickBackupFolder)} style={[s.navRow, s.navDivider]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          {settings.backupDirLost ? (
+            <Text style={[s.h, { color: c.warning }]}>{t('settings.folderLost')}</Text>
+          ) : (
+            <Text style={s.h} numberOfLines={1}>
+              {settings.backupDir ? t('settings.folder', { name: folderLabel(settings.backupDir) }) : t('settings.folderPick')}
+            </Text>
+          )}
+          {settings.backupDir && <Text style={s.muted}>{lastText}</Text>}
+        </View>
+        <Icon name="chevronRight" size={22} color={c.faint} />
+      </Tap>
+      {settings.backupDir && !settings.backupDirLost && (
+        <View style={[s.cardBody, s.navDivider]}>
+          <Button title={t('settings.saveNow')} disabled={busy} onPress={() => run(async () => backupToFolder())} />
+        </View>
+      )}
+
+      <ConfirmSheet
+        visible={!!picked}
+        title={t('settings.restoreTitle')}
+        lines={
+          picked
+            ? [
+                t('settings.restoreSummary', {
+                  date: backupDate(picked.summary.exportedAt),
+                  tx: picked.summary.transactions,
+                  items: picked.summary.items,
+                  cats: picked.summary.categories,
+                }),
+                t('settings.restoreReplace', { current }),
+              ]
+            : []
+        }
+        confirm={t('settings.restoreConfirm')}
+        onClose={() => setPicked(undefined)}
+        onConfirm={() => {
+          const backup = picked?.backup;
+          setPicked(undefined);
+          if (backup) apply(() => restore(backup));
+        }}
+      />
+      <ConfirmSheet
+        visible={undoAsk}
+        title={t('settings.undoTitle')}
+        lines={[t('settings.undoText')]}
+        confirm={t('settings.undoConfirm')}
+        onClose={() => setUndoAsk(false)}
+        onConfirm={() => {
+          setUndoAsk(false);
+          apply(restoreSnapshot);
+        }}
+      />
+    </Card>
   );
 }
 
@@ -225,6 +375,7 @@ const useStyles = makeStyles((c, t) =>
     title: { ...t.largeTitle, color: c.text, marginBottom: 4 },
     h: { ...t.headline, color: c.text },
     muted: { ...t.subhead, color: c.muted },
+    cardBody: { padding: 16, gap: 10 },
     navRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
     navDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
   }),

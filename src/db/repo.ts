@@ -501,32 +501,13 @@ export function clearAllData() {
 
 // ---------- reads ----------
 
+export const countTransactions = () => db.select({ n: count() }).from(transactions).get()?.n ?? 0;
+
 export const getTransaction = (id: number) =>
   db.select().from(transactions).where(eq(transactions.id, id)).get();
 
 export const getItems = (txId: number) =>
   db.select().from(items).where(eq(items.transactionId, txId)).orderBy(asc(items.position)).all();
-
-// ---------- backup ----------
-
-export async function exportBackup() {
-  const dump = {
-    app: 'qrych',
-    version: 1,
-    exportedAt: toLocalIso(new Date()),
-    categories: db.select().from(categories).all(),
-    transactions: db.select().from(transactions).all(),
-    items: db.select().from(items).all(),
-    categoryRules: db.select().from(categoryRules).all(),
-    merchants: db.select().from(merchants).all(),
-    bankNotifications: db.select().from(bankNotifications).all(),
-  };
-  const file = new File(Paths.cache, `qrych-backup-${dump.exportedAt.slice(0, 10)}.json`);
-  if (file.exists) file.delete();
-  file.create();
-  file.write(JSON.stringify(dump));
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Бэкап Кьюарыча' });
-}
 
 // ---------- bank notifications (collector) ----------
 
