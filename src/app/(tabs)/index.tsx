@@ -1,11 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DAY_CARD_RADIUS, DayHeader } from '@/components/DayHeader';
+import { DayHeader } from '@/components/DayHeader';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
 import { ReceiptTile } from '@/components/ReceiptIcon';
@@ -15,14 +15,15 @@ import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
 import { listMonthItemSums, listMonthTransactions } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
-import { useMoney } from '@/hooks/useMoney';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { monthKey, shiftMonth } from '@/lib/dates';
 import { buildSections, type DaySection, type Row } from '@/lib/listSections';
+import { formatMoney } from '@/lib/money';
+import { direction, periodEnter } from '@/lib/motion';
 import { perfMark, usePerfMount } from '@/lib/perf';
-import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
+import { type DayCardVariant, updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
-import { useVariants } from '@/lib/variants';
+import { useDayCard } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
 
 export default function TransactionsScreen() {
@@ -32,30 +33,27 @@ export default function TransactionsScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const [month, setMonth] = useState(() => monthKey(new Date()));
-  // the month switcher answers at once; the queries and the list follow in a deferred render
-  const shownMonth = useDeferredValue(month);
+  const [nav, setNav] = useState(() => ({ month: monthKey(new Date()), dir: 0 as -1 | 0 | 1 }));
+  // the new month is rendered in a deferred (interruptible) render and shown whole when ready:
+  // its title, summary and list switch together, then slide in on the UI thread
+  const shown = useDeferredValue(nav);
   const [refreshing, setRefreshing] = useState(false);
   const checking = useChecking();
   const { hideByTap } = useSettings();
   const hidden = useAmountsHidden();
-  const variants = useVariants();
-  const list = useRef<SectionList<Row, DaySection>>(null);
+  const dayCard = useDayCard();
 
-  const changeMonth = (delta: -1 | 1) => {
-    // a new month starts from its top, not from where the previous one was scrolled
-    list.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
-    setMonth((m) => shiftMonth(m, delta));
-  };
+  const changeMonth = (delta: -1 | 1) => setNav((n) => ({ month: shiftMonth(n.month, delta), dir: delta }));
   const swipe = useMonthSwipe(changeMonth);
+  const extraData = useMemo(() => ({ checking, dayCard }), [checking, dayCard]);
 
   const toggleHidden = () => {
     Haptics.selectionAsync();
     updateSettings({ hideAmounts: !hidden });
   };
 
-  const txs = useDbQuery(() => listMonthTransactions(shownMonth), ['transactions'], shownMonth);
-  const sums = useDbQuery(() => listMonthItemSums(shownMonth), ['transactions', 'items'], shownMonth);
+  const txs = useDbQuery(() => listMonthTransactions(shown.month), ['transactions'], shown.month);
+  const sums = useDbQuery(() => listMonthItemSums(shown.month), ['transactions', 'items'], shown.month);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -70,48 +68,46 @@ export default function TransactionsScreen() {
 
   return (
     <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
-      <MonthSwitcher month={month} onChange={(m) => changeMonth(m > month ? 1 : -1)} />
-      <MonthSummary
-        expense={expense}
-        income={income}
-        hidden={hidden}
-        onToggleHidden={hideByTap ? toggleHidden : null}
-        variant={variants.summary}
+      <MonthSwitcher
+        month={shown.month}
+        onChange={(m) => changeMonth(direction(shown.month, m) === 1 ? 1 : -1)}
+        entering={periodEnter(shown.dir)}
       />
-
-      <SectionList
-        ref={list}
-        sections={sections}
-        // fewer rows rendered ahead: a month change re-creates every row
-        initialNumToRender={12}
-        windowSize={11}
-        keyExtractor={(tx) => String(tx.id)}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} />}
-        contentContainerStyle={{ paddingBottom: 160 }}
-        stickySectionHeadersEnabled={variants.dayGroup === 'sticky'}
-        ListEmptyComponent={
-          <View style={s.empty}>
-            <Text style={s.emptyTitle}>{t('list.empty')}</Text>
-            <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
-          </View>
-        }
-        renderSectionHeader={({ section }) => (
-          <DayHeader
-            day={section.day}
-            expense={section.expense}
-            income={section.income}
-            first={section.day === sections[0]?.day}
-            variant={variants.dayHeader}
-            group={variants.dayGroup}
-          />
-        )}
-        renderItem={({ item, index, section }) => {
-          const row = <TransactionRow tx={item} checking={checking.has(item.id)} />;
-          if (variants.dayGroup !== 'card') return row;
-          // card: the rows continue the header's surface; the last one rounds it off and clips its ripple
-          return <View style={[s.dayCard, index === section.data.length - 1 && s.dayCardEnd]}>{row}</View>;
-        }}
-      />
+      {/* keyed by month: the new month starts from its top and enters with a short slide + fade */}
+      <Animated.View key={shown.month} entering={periodEnter(shown.dir)} style={{ flex: 1 }}>
+        <MonthSummary
+          expense={expense}
+          income={income}
+          hidden={hidden}
+          onToggleHidden={hideByTap ? toggleHidden : null}
+        />
+        <FlatList
+          data={sections}
+          keyExtractor={(day) => day.day}
+          // a day is one item: its card is drawn whole, so no seams between rows
+          initialNumToRender={6}
+          windowSize={9}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={c.text}
+              colors={[c.text]}
+              progressBackgroundColor={c.pressed}
+            />
+          }
+          contentContainerStyle={{ paddingBottom: 160 }}
+          ListEmptyComponent={
+            <View style={s.empty}>
+              <Text style={s.emptyTitle}>{t('list.empty')}</Text>
+              <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
+            </View>
+          }
+          // rows also depend on these, not only on the day's data
+          extraData={extraData}
+          renderItem={({ item }) => <DayCard day={item} checking={checking} variant={dayCard} />}
+        />
+      </Animated.View>
 
       <View style={s.fabs}>
         <Tap
@@ -132,11 +128,35 @@ export default function TransactionsScreen() {
   );
 }
 
+/**
+ * A day: header and its rows as one card. Variants (dev): inset — header on the background, rows
+ * on a surface card; outline — header and rows inside a thin border, no fill; tone — header and
+ * rows on a surfaceAlt fill. All differ from the month summary's surface card on purpose.
+ */
+function DayCard({ day, checking, variant }: { day: DaySection; checking: ReadonlySet<number>; variant: DayCardVariant }) {
+  const s = useStyles();
+  const header = <DayHeader day={day.day} expense={day.expense} income={day.income} style={variant === 'inset' && s.insetHeader} />;
+  const rows = day.data.map((tx) => <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} />);
+  if (variant === 'inset') {
+    return (
+      <View style={s.day}>
+        {header}
+        <View style={[s.dayCard, s.insetCard]}>{rows}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={[s.day, s.dayCard, variant === 'outline' ? s.outlineCard : s.toneCard]}>
+      {header}
+      {rows}
+    </View>
+  );
+}
+
 function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
   const s = useStyles();
   const c = usePalette();
   const { t } = useTranslation();
-  const money = useMoney();
   const pending = tx.status !== 'ok';
   // a receipt that loads while on screen fades into its new look; rows do not animate on first show
   const [initialStatus] = useState(tx.status);
@@ -184,7 +204,7 @@ function TransactionRow({ tx, checking }: { tx: Row; checking: boolean }) {
       </View>
       {/* a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted */}
       <Text style={[s.rowAmount, { color: tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense }]}>
-        {money(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
+        {formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
       </Text>
     </Tap>
     </Animated.View>
@@ -197,8 +217,14 @@ const useStyles = makeStyles((c, t) =>
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
     emptyTitle: { ...t.headline, color: c.text },
     emptyHint: { ...t.subhead, color: c.muted, textAlign: 'center' },
-    dayCard: { marginHorizontal: 12, backgroundColor: c.surface, overflow: 'hidden' },
-    dayCardEnd: { borderBottomLeftRadius: DAY_CARD_RADIUS, borderBottomRightRadius: DAY_CARD_RADIUS, paddingBottom: 6 },
+    // days sit on the same 16-dp grid as the month summary
+    day: { marginHorizontal: 16, marginTop: 14 },
+    // overflow hidden: the rows' ripple stays inside the rounded corners
+    dayCard: { borderRadius: 14, overflow: 'hidden', paddingBottom: 4 },
+    insetHeader: { paddingTop: 0, paddingBottom: 8 },
+    insetCard: { backgroundColor: c.surface, paddingTop: 4 },
+    outlineCard: { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: c.border },
+    toneCard: { backgroundColor: c.surfaceAlt },
     row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
     pendingTile: {
       width: 40,

@@ -1,6 +1,8 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import type { ComponentProps } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import {
   customPeriod,
@@ -36,7 +38,16 @@ function pickDate(value: Date): Promise<Date | null> {
 }
 
 /** Period kind tabs + ‹ label › navigation; "custom" asks for a start and an end day. */
-export function PeriodBar({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
+export function PeriodBar({
+  period,
+  onChange,
+  entering,
+}: {
+  period: Period;
+  onChange: (p: Period) => void;
+  /** the label enters with the same animation as the period's content */
+  entering?: ComponentProps<typeof Animated.Text>['entering'];
+}) {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
@@ -73,9 +84,9 @@ export function PeriodBar({ period, onChange }: { period: Period; onChange: (p: 
       <View style={s.row}>
         <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftPeriod(period, -1))} />
         <Tap disabled={period.kind !== 'custom'} onPress={pickCustom} scaleTo={0.97} style={s.labelWrap}>
-          <Text style={s.label} numberOfLines={1}>
+          <Animated.Text key={`${period.start}|${period.end}`} entering={entering} style={s.label} numberOfLines={1}>
             {periodLabel(period)}
-          </Text>
+          </Animated.Text>
         </Tap>
         <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftPeriod(period, 1))} />
       </View>

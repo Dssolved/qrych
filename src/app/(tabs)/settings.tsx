@@ -2,23 +2,23 @@ import Constants from 'expo-constants';
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, AppState, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
-import { Button, Card, Segmented } from '@/components/ui';
+import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData } from '@/db/demo';
 import { checkPending } from '@/db/receiptChecks';
 import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
-import { type DayGroupVariant, type DayHeaderVariant, type LangPref, type SummaryVariant, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { type DayCardVariant, type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
-import { DAY_GROUP_VARIANTS, DAY_HEADER_VARIANTS, SUMMARY_VARIANTS } from '@/lib/variants';
+import { DAY_CARD_VARIANTS } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
 
 export default function SettingsTab() {
@@ -108,23 +108,11 @@ function SettingsScreen() {
               onChange={(font) => updateSettings({ font })}
               options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
             />
-            <Text style={s.h}>Day header · dev</Text>
-            <Segmented<DayHeaderVariant>
-              value={settings.dayHeader}
-              onChange={(dayHeader) => updateSettings({ dayHeader })}
-              options={DAY_HEADER_VARIANTS.map((v) => ({ value: v, label: v }))}
-            />
-            <Text style={s.h}>Day group · dev</Text>
-            <Segmented<DayGroupVariant>
-              value={settings.dayGroup}
-              onChange={(dayGroup) => updateSettings({ dayGroup })}
-              options={DAY_GROUP_VARIANTS.map((v) => ({ value: v, label: v }))}
-            />
-            <Text style={s.h}>Summary · dev</Text>
-            <Segmented<SummaryVariant>
-              value={settings.summary}
-              onChange={(summary) => updateSettings({ summary })}
-              options={SUMMARY_VARIANTS.map((v) => ({ value: v, label: v }))}
+            <Text style={s.h}>Day card · dev</Text>
+            <Segmented<DayCardVariant>
+              value={settings.dayCard}
+              onChange={(dayCard) => updateSettings({ dayCard })}
+              options={DAY_CARD_VARIANTS.map((v) => ({ value: v, label: v }))}
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
@@ -138,18 +126,15 @@ function SettingsScreen() {
         <Tap
           highlight
           onPress={() => updateSettings({ hideByTap: !settings.hideByTap, hideAmounts: false })}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: settings.hideByTap }}
           style={s.navRow}>
           <Icon name="hidden" size={24} color={c.text} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={s.h}>{t('settings.hideAmounts')}</Text>
             <Text style={s.muted}>{t('settings.hideAmountsHint')}</Text>
           </View>
-          <Switch
-            value={settings.hideByTap}
-            onValueChange={(hideByTap) => updateSettings({ hideByTap, hideAmounts: false })}
-            trackColor={{ false: c.surfaceAlt, true: c.accent }}
-            thumbColor={c.surface}
-          />
+          <Toggle value={settings.hideByTap} />
         </Tap>
       </Card>
 

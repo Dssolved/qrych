@@ -1,8 +1,9 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, type TextStyle, View } from 'react-native';
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { useMoney } from '@/hooks/useMoney';
-import type { SummaryVariant } from '@/lib/settings';
+import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
@@ -11,96 +12,87 @@ import { Tap } from './Tap';
 type Props = {
   expense: number;
   income: number;
-  /** amounts are hidden right now: show why there are dots */
+  /** amounts are hidden right now */
   hidden: boolean;
   /** null when the option is off: tapping does nothing */
   onToggleHidden: (() => void) | null;
-  variant: SummaryVariant;
 };
+
+const FADE = 140;
 
 /**
  * Month totals on the main screen. The spent sum is in the plain text color (red stays in the
- * list's rows). With the option on, tapping the block hides every amount in the app as "•••• ₸";
- * a crossed eye says so, and another tap shows them. Layouts are compared in QRych Dev (variants.ts).
+ * list's rows). With the option on, tapping hides the three amounts as "•••• ₸": only the numbers
+ * crossfade, the card itself does not move; a crossed eye says why there are dots.
  */
-export function MonthSummary({ expense, income, hidden, onToggleHidden, variant }: Props) {
+export function MonthSummary({ expense, income, hidden, onToggleHidden }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
-  const money = useMoney();
-
-  const label = (
-    <View style={s.labelRow}>
-      <Text style={s.label}>{t('summary.expenses')}</Text>
-      {hidden && <Icon name="hidden" size={15} color={c.muted} />}
-    </View>
-  );
-  const spent = (
-    <Text style={variant === 'row' ? s.amountRow : s.amount} numberOfLines={1} adjustsFontSizeToFit>
-      {money(expense)}
-    </Text>
-  );
-  const incomeText = (
-    <Text style={s.minor} numberOfLines={1}>
-      {t('summary.income')} <Text style={{ color: c.income }}>{money(income)}</Text>
-    </Text>
-  );
-  const balanceText = (
-    <Text style={s.minor} numberOfLines={1}>
-      {t('summary.balance')} <Text style={{ color: c.text }}>{money(income - expense, { sign: true })}</Text>
-    </Text>
-  );
+  // 0 = amounts, 1 = dots; starts in place, animates only on a change
+  const mask = useSharedValue(hidden ? 1 : 0);
+  useEffect(() => {
+    mask.set(withTiming(hidden ? 1 : 0, { duration: FADE }));
+  }, [hidden, mask]);
+  const eye = useAnimatedStyle(() => ({ opacity: mask.get() }));
 
   return (
-    <Tap
-      onPress={onToggleHidden ?? undefined}
-      disabled={!onToggleHidden}
-      scaleTo={0.98}
-      accessibilityRole={onToggleHidden ? 'button' : undefined}
-      accessibilityLabel={onToggleHidden ? (hidden ? t('summary.show') : t('summary.hide')) : undefined}
-      style={variant === 'row' ? [s.card, s.rowCard] : s.card}>
-      {variant === 'row' ? (
-        <>
-          <View style={{ flex: 1 }}>
-            {label}
-            {spent}
+    <View style={s.card}>
+      <Tap
+        highlight
+        onPress={onToggleHidden ?? undefined}
+        disabled={!onToggleHidden}
+        accessibilityRole={onToggleHidden ? 'button' : undefined}
+        accessibilityLabel={onToggleHidden ? (hidden ? t('summary.show') : t('summary.hide')) : undefined}
+        style={s.inner}>
+        <View style={s.labelRow}>
+          <Text style={s.label}>{t('summary.expenses')}</Text>
+          <Animated.View style={eye}>
+            <Icon name="hidden" size={15} color={c.muted} />
+          </Animated.View>
+        </View>
+        <Amount text={formatMoney(expense)} mask={mask} style={s.amount} fit />
+        <View style={s.minorRow}>
+          <View style={s.minorItem}>
+            <Text style={s.minor}>{t('summary.income')}</Text>
+            <Amount text={formatMoney(income)} mask={mask} style={[s.minor, { color: c.income }]} />
           </View>
-          <View style={s.rowSide}>
-            {incomeText}
-            {balanceText}
+          <View style={s.minorItem}>
+            <Text style={s.minor}>{t('summary.balance')}</Text>
+            <Amount text={formatMoney(income - expense, { sign: true })} mask={mask} style={[s.minor, { color: c.text }]} />
           </View>
-        </>
-      ) : (
-        <>
-          {label}
-          {spent}
-          <View style={s.minorRow}>
-            {incomeText}
-            {balanceText}
-          </View>
-        </>
-      )}
-    </Tap>
+        </View>
+      </Tap>
+    </View>
+  );
+}
+
+/** The amount and its dots on top of each other; the amount keeps the size, so nothing moves. */
+function Amount({ text, mask, style, fit }: { text: string; mask: SharedValue<number>; style: TextStyle | TextStyle[]; fit?: boolean }) {
+  const shown = useAnimatedStyle(() => ({ opacity: 1 - mask.get() }));
+  const dots = useAnimatedStyle(() => ({ opacity: mask.get() }));
+  return (
+    <View>
+      <Animated.Text style={[style, shown]} numberOfLines={1} adjustsFontSizeToFit={fit}>
+        {text}
+      </Animated.Text>
+      <Animated.Text style={[style, StyleSheet.absoluteFill, dots]} numberOfLines={1}>
+        {formatMoney(0, { hidden: true })}
+      </Animated.Text>
+    </View>
   );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    card: {
-      marginHorizontal: 16,
-      marginTop: 6,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      backgroundColor: c.surface,
-      borderRadius: 18,
-    },
-    rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    rowSide: { alignItems: 'flex-end', gap: 2 },
+    // the ripple stays inside the rounded card
+    card: { marginHorizontal: 16, marginTop: 6, backgroundColor: c.surface, borderRadius: 18, overflow: 'hidden' },
+    inner: { paddingHorizontal: 16, paddingVertical: 12 },
     labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     label: { ...t.footnote, color: c.muted },
     amount: { ...t.largeTitle, color: c.text, fontVariant: ['tabular-nums'] },
-    amountRow: { ...t.title, color: c.text, fontVariant: ['tabular-nums'] },
     minorRow: { flexDirection: 'row', gap: 16, marginTop: 4 },
+    minorItem: { flexDirection: 'row', gap: 4 },
     minor: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
   }),
 );

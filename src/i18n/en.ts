@@ -170,7 +170,7 @@ export const en: Resources = {
   settings: {
     title: 'Settings',
     hideAmounts: 'Hide amounts with a tap',
-    hideAmountsHint: 'Tapping the month total on the main screen hides amounts across the app — •••• ₸. Tap again to show them.',
+    hideAmountsHint: 'Tapping the month summary on the main screen hides spent, income and balance — •••• ₸. Tap again to show them.',
     language: 'Language',
     theme: 'Theme',
     system: 'System',

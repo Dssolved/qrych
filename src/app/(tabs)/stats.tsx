@@ -15,8 +15,9 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
-import { useMoney } from '@/hooks/useMoney';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
+import { formatMoney } from '@/lib/money';
+import { direction, periodEnter } from '@/lib/motion';
 import { elapsedDays, parseDay, type Period, periodAt, shiftPeriod, trendWindow } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
 import { percent, rollUp, shortMonth } from '@/lib/stats';
@@ -42,18 +43,19 @@ function StatsScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const money = useMoney();
-  const [picked, setPeriod] = useState<Period>(() => periodAt('month', new Date()));
-  // the period bar switches at once; the queries and charts follow in a deferred render, so a
-  // swipe or an arrow tap answers immediately instead of waiting for seven queries
-  const period = useDeferredValue(picked);
+  const [nav, setNav] = useState(() => ({ period: periodAt('month', new Date()), dir: 0 as -1 | 0 | 1 }));
+  // the new period is rendered in a deferred (interruptible) render and shown whole when ready:
+  // its label and charts switch together, then slide in on the UI thread
+  const shown = useDeferredValue(nav);
+  const period = shown.period;
+  const setPeriod = (p: Period) => setNav((n) => ({ period: p, dir: direction(n.period.start, p.start) }));
   const [kind, setKind] = useState<Kind>('expense');
   const [selected, setSelected] = useState<string | null>(null);
   // the category list, stores and products are below the fold: render them a frame later
   const restReady = useAfterFirstFrame();
   // swipe steps the period of whatever kind is picked: month by month, week by week...
   const swipe = useMonthSwipe((delta) => {
-    setPeriod((p) => shiftPeriod(p, delta));
+    setNav((n) => ({ period: shiftPeriod(n.period, delta), dir: delta }));
     setSelected(null);
   });
 
@@ -89,7 +91,8 @@ function StatsScreen() {
     <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
     <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
       <PeriodBar
-        period={picked}
+        period={period}
+        entering={periodEnter(shown.dir)}
         onChange={(p) => {
           setPeriod(p);
           setSelected(null);
@@ -107,6 +110,8 @@ function StatsScreen() {
         ]}
       />
 
+      {/* keyed by period: a new one enters with a short slide + fade; switching kind does not animate */}
+      <Animated.View key={`${period.start}|${period.end}`} entering={periodEnter(shown.dir)} style={s.periodContent}>
       <Card style={s.hero}>
         <DonutChart
           size={148}
@@ -117,7 +122,7 @@ function StatsScreen() {
           selectedKey={selected}
           onSelect={setSelected}>
           <Text style={[s.centerValue, { color: selectedSum != null ? c.text : moneyColor }]} numberOfLines={1} adjustsFontSizeToFit>
-            {money(selectedSum ?? total, { currency: false })}
+            {formatMoney(selectedSum ?? total, { currency: false })}
           </Text>
           <Text style={s.centerLabel} numberOfLines={1}>
             {selected === PENDING
@@ -137,7 +142,7 @@ function StatsScreen() {
             <Text style={s.heroCaption}>{change == null ? t('stats.noPrev') : t('stats.vsPrev')}</Text>
           </View>
           <View>
-            <Text style={s.heroNumber}>{money(Math.round(total / elapsedDays(period) / 100) * 100)}</Text>
+            <Text style={s.heroNumber}>{formatMoney(Math.round(total / elapsedDays(period) / 100) * 100)}</Text>
             <Text style={s.heroCaption}>{t('stats.perDay')}</Text>
           </View>
         </View>
@@ -149,7 +154,7 @@ function StatsScreen() {
           <BarChart
             bars={trend.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.sum }))}
             color={moneyColor}
-            formatValue={(v) => money(v)}
+            formatValue={(v) => formatMoney(v)}
             activeKey={activeMonth}
             onPress={(m) => {
               setPeriod(periodAt('month', parseDay(`${m}-01`)));
@@ -181,7 +186,7 @@ function StatsScreen() {
                         {cats.name(b.id)}
                       </Text>
                       <Text style={s.rowPercent}>{percent(b.sum, total)}</Text>
-                      <Text style={s.rowSum}>{money(b.sum)}</Text>
+                      <Text style={s.rowSum}>{formatMoney(b.sum)}</Text>
                     </View>
                     <View style={s.track}>
                       <View style={[s.fill, { width: `${(b.sum / biggest) * 100}%`, backgroundColor: colorOf(b.id) }]} />
@@ -205,7 +210,7 @@ function StatsScreen() {
                       {t('stats.pending')}
                     </Text>
                     <Text style={s.rowPercent}>{percent(pending, total)}</Text>
-                    <Text style={s.rowSum}>{money(pending)}</Text>
+                    <Text style={s.rowSum}>{formatMoney(pending)}</Text>
                   </View>
                   <View style={s.track}>
                     <View style={[s.fill, { width: `${(pending / biggest) * 100}%`, backgroundColor: c.muted }]} />
@@ -230,7 +235,7 @@ function StatsScreen() {
                   </Text>
                   <Text style={s.rowCaption}>{t('stats.receipts', { count: m.receipts })}</Text>
                 </View>
-                <Text style={s.rowSum}>{money(m.sum)}</Text>
+                <Text style={s.rowSum}>{formatMoney(m.sum)}</Text>
               </View>
             ))}
           </Card>
@@ -248,12 +253,13 @@ function StatsScreen() {
                   {p.name}
                 </Text>
                 <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
-                <Text style={s.rowSum}>{money(p.sum)}</Text>
+                <Text style={s.rowSum}>{formatMoney(p.sum)}</Text>
               </View>
             ))}
           </Card>
         </Animated.View>
       )}
+      </Animated.View>
     </ScrollView>
     </View>
   );
@@ -263,6 +269,7 @@ const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
     content: { padding: 16, gap: 12, paddingBottom: 40 },
+    periodContent: { gap: 12 },
     hero: { flexDirection: 'row', alignItems: 'center', gap: 18 },
     heroSide: { flex: 1, gap: 16 },
     heroNumber: { ...t.title, color: c.text, fontVariant: ['tabular-nums'] },

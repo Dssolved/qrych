@@ -21,9 +21,9 @@ import {
 import type { Item, Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
-import { useMoney } from '@/hooks/useMoney';
 import { formatDateTime } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
+import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -39,7 +39,6 @@ export default function TransactionScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const money = useMoney();
   const tx = useDbQuery(() => getTransaction(id), ['transactions'], id);
   const items = useDbQuery(() => getItems(id), ['items'], id);
   const [picking, setPicking] = useState<Picking>();
@@ -132,7 +131,7 @@ export default function TransactionScreen() {
           ) : (
             !!tx.note && <Text style={[s.muted, { color: c.text }]}>{tx.note}</Text>
           )}
-          <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{money(tx.total)}</Text>
+          <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
         )}
 
@@ -224,7 +223,7 @@ export default function TransactionScreen() {
         visible={!!picking}
         kind={tx.kind}
         title={pickedItem ? pickedItem.name : t('tx.allOneTitle')}
-        subtitle={pickedItem ? [pickedItem.brand, money(pickedItem.sum)].filter(Boolean).join(' · ') : undefined}
+        subtitle={pickedItem ? [pickedItem.brand, formatMoney(pickedItem.sum)].filter(Boolean).join(' · ') : undefined}
         selectedId={pickedItem?.categoryId}
         onClose={() => setPicking(undefined)}
         onPick={onPick}
@@ -247,9 +246,8 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const money = useMoney();
   const auto = item.categorySource === 'dict' || item.categorySource === 'store';
-  const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${money(item.price)}` : null;
+  const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
     <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
       <EmojiTile emoji={cats.icon(item.categoryId)} colorKey={cats.colorKey(item.categoryId)} size={36} />
@@ -272,7 +270,7 @@ function ItemRow({ item, first, isReceipt, onPress }: { item: Item; first: boole
         </View>
         )}
       </View>
-      <Text style={s.itemSum}>{money(item.sum)}</Text>
+      <Text style={s.itemSum}>{formatMoney(item.sum)}</Text>
     </Tap>
   );
 }
@@ -294,13 +292,12 @@ function ManualSummary({
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const money = useMoney();
   const only = items.length === 1 ? items[0] : undefined;
   return (
     <>
       <Card style={{ gap: 2 }}>
         <Text style={[s.total, { marginTop: 0, color: tx.kind === 'income' ? c.income : c.expense }]}>
-          {money(tx.total)}
+          {formatMoney(tx.total)}
         </Text>
         {tx.storeName && <Text style={s.store}>{tx.storeName}</Text>}
         <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>

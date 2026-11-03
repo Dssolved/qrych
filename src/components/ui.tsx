@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
 import { type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -8,13 +8,26 @@ import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { Icon, type IconName } from './Icon';
 import { Tap } from './Tap';
 
-export function MonthSwitcher({ month, onChange }: { month: MonthKey; onChange: (m: MonthKey) => void }) {
+type Entering = ComponentProps<typeof Animated.Text>['entering'];
+
+/** ‹ month ›; the label can enter with the same animation as the month's content. */
+export function MonthSwitcher({
+  month,
+  onChange,
+  entering,
+}: {
+  month: MonthKey;
+  onChange: (m: MonthKey) => void;
+  entering?: Entering;
+}) {
   const s = useStyles();
   const c = usePalette();
   return (
     <View style={s.monthRow}>
       <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftMonth(month, -1))} />
-      <Text style={s.monthText}>{formatMonth(month)}</Text>
+      <Animated.Text key={month} entering={entering} style={s.monthText}>
+        {formatMonth(month)}
+      </Animated.Text>
       <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftMonth(month, 1))} />
     </View>
   );
@@ -118,6 +131,27 @@ export function Segmented<T extends string>({
   );
 }
 
+/**
+ * On / off switch in the palette: off — an outlined track with a muted knob, on — the accent
+ * track with the onAccent knob, so both states read clearly in both themes (the system Switch's
+ * track almost vanished on the dark background). Display only: the whole row it sits in is the
+ * Tap, and that row carries the accessibility role.
+ */
+export function Toggle({ value }: { value: boolean }) {
+  const s = useStyles();
+  const c = usePalette();
+  const on = useSharedValue(value ? 1 : 0);
+  useEffect(() => {
+    on.set(withTiming(value ? 1 : 0, { duration: 150, easing: Easing.out(Easing.cubic) }));
+  }, [value, on]);
+  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: on.get() * 20 }] }));
+  return (
+    <View style={[s.toggle, value ? { backgroundColor: c.accent, borderColor: c.accent } : { borderColor: c.muted }]}>
+      <Animated.View style={[s.knob, { backgroundColor: value ? c.onAccent : c.muted }, knob]} />
+    </View>
+  );
+}
+
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const s = useStyles();
   return <View style={[s.card, style]}>{children}</View>;
@@ -161,5 +195,7 @@ const useStyles = makeStyles((c, t) =>
     segmentItem: { flex: 1, paddingVertical: 8, alignItems: 'center' },
     segmentText: { ...t.callout, fontWeight: '600', color: c.muted },
     card: { backgroundColor: c.surface, borderRadius: 16, padding: 16 },
+    toggle: { width: 52, height: 32, borderRadius: 16, borderWidth: 2, justifyContent: 'center', paddingHorizontal: 4 },
+    knob: { width: 20, height: 20, borderRadius: 10 },
   }),
 );

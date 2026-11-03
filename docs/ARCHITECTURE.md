@@ -18,7 +18,7 @@ src/app/                 экраны (Expo Router: файл = экран)
 src/components/
   Tap.tsx                нажатие: пружинка (кнопки) или нативный ripple (highlight: строки, клавиши, плитки)
   LazyTab.tsx            вкладка рендерится только после первого открытия
-  ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Card, EmojiTile, MonthSwitcher
+  ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Toggle, Card, EmojiTile, MonthSwitcher
   Keypad.tsx             клавиатура с калькулятором (логика в lib/calc.ts)
   CategoryPicker.tsx     нижнее меню выбора категории (в чеке)
   CategoryRow.tsx        строка категории для управления (эмодзи, имя, число подкатегорий, ручка)
@@ -27,8 +27,8 @@ src/components/
   PeriodBar.tsx          неделя / месяц / год / свой период (системный выбор даты Material 3)
   Icon.tsx               Material Symbols / SF Symbols по имени
   ReceiptIcon.tsx        свой глиф «чек с QR-уголком» (SVG) и плитка операции по QR в списке
-  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня (варианты stack / tile, группировка дней card / divider / sticky)
-  MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает суммы (варианты card / row)
+  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня; день в списке — карточка (вид — dev-переключатель Day card)
+  MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает её суммы (crossfade)
 src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
   repo.ts                все запросы и изменения: чеки, ручные операции, правила, бэкап
@@ -48,14 +48,14 @@ src/lib/
   theme.ts               палитра, makeStyles, useTypography; palette.generated.ts — сгенерированные цвета
   typography.ts          шрифты и шкала текста
   settings.ts            настройки (язык, тема, скрытие сумм, dev-переключатели) в expo-sqlite/kv-store
-  variants.ts            дизайн-варианты, которые ещё сравниваются в QRych Dev; в релизе — выбранные по умолчанию
+  variants.ts            дизайн-варианты, которые ещё сравниваются в QRych Dev (вид карточки дня); в релизе — выбранный по умолчанию
+  motion.ts              входная анимация нового месяца / периода (сдвиг + fade на UI-потоке)
   listSections.ts        группировка операций месяца по дням для главной, итоги дня и месяца
   swipe.ts               когда горизонтальный жест — свайп по месяцам и куда он листает
   scanLog.ts             журнал сканов (время камеры, поиска кода, ОФД) в kv-store, последние 50
   dates.ts, money.ts, errors.ts
 src/hooks/useCategories.tsx CategoriesProvider + useCategories: одно дерево категорий на приложение, имена, цвета
 src/hooks/useAfterFirstFrame.ts  отложить тяжёлую часть экрана на кадр
-src/hooks/useMoney.ts   formatMoney с учётом «скрыть суммы» — для всех экранов, где суммы показываются (не для ввода)
 src/hooks/useMonthSwipe.ts  свайп влево / вправо = соседний месяц или период (PanResponder, решения — lib/swipe.ts)
 src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация

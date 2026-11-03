@@ -10,25 +10,19 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** Day header in the list: big day number over weekday and month (dev-only comparison, see variants.ts) */
-export type DayHeaderVariant = 'stack' | 'tile';
-/** Month summary on the main screen (dev-only comparison, see variants.ts) */
-export type SummaryVariant = 'card' | 'row';
-/** How days are set apart in the list (dev-only comparison, see variants.ts) */
-export type DayGroupVariant = 'card' | 'divider' | 'sticky';
+/** Look of a day's card in the list (dev-only comparison, see variants.ts) */
+export type DayCardVariant = 'inset' | 'outline' | 'tone';
 
-/** design, font, dayHeader, dayGroup and summary are dev-only comparison switches; the real app ignores them */
+/** design, font and dayCard are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  dayHeader: DayHeaderVariant;
-  dayGroup: DayGroupVariant;
-  summary: SummaryVariant;
-  /** the option: tapping the month summary hides amounts */
+  dayCard: DayCardVariant;
+  /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
-  /** amounts hidden right now (only while hideByTap is on), see amountsHidden */
+  /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
   hideAmounts: boolean;
 };
 
@@ -37,9 +31,7 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  dayHeader: 'stack',
-  dayGroup: 'card',
-  summary: 'card',
+  dayCard: 'inset',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -47,9 +39,7 @@ const listeners = new Set<() => void>();
 
 // variants dropped after a comparison fall back to the default
 const KNOWN: Partial<Record<keyof Settings, readonly string[]>> = {
-  dayHeader: ['stack', 'tile'],
-  dayGroup: ['card', 'divider', 'sticky'],
-  summary: ['card', 'row'],
+  dayCard: ['inset', 'outline', 'tone'],
 };
 
 function read(): Settings {
@@ -84,7 +74,7 @@ export function useSettings(): Settings {
   );
 }
 
-/** Whether amounts are shown as "•••• ₸" across the app right now. */
+/** Whether the month summary on the main screen shows "•••• ₸" right now. */
 export function useAmountsHidden(): boolean {
   return amountsHidden(useSettings());
 }
