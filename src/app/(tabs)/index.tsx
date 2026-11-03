@@ -58,6 +58,10 @@ export default function TransactionsScreen() {
   // the month's data comes from a cache; neighbours are prefetched once the current one is shown
   const version = useTablesVersion(MONTH_TABLES);
   const receiptLabel = t('list.receipt');
+  // the shown month has finished entering: render the rest of it
+  const [settledMonth, setSettledMonth] = useState<string | null>(null);
+  const settled = settledMonth === shown.month;
+  const extraData = useMemo(() => ({ checking, settled }), [checking, settled]);
   const view = useMemo(() => monthView(shown.month, cats, receiptLabel, version), [shown.month, cats, receiptLabel, version]);
   const { expense, income, items, sticky } = view;
 
@@ -96,7 +100,11 @@ export default function TransactionsScreen() {
         dir={shown.dir}
       />
       {/* keyed by month: the new month starts from its top and enters with a short slide + fade */}
-      <PeriodEnter key={shown.month} dir={shown.dir} style={{ flex: 1 }}>
+      <PeriodEnter
+        key={shown.month}
+        dir={shown.dir}
+        style={{ flex: 1 }}
+        onEntered={() => setSettledMonth(shown.month)}>
         <MonthSummary
           expense={expense}
           income={income}
@@ -111,11 +119,13 @@ export default function TransactionsScreen() {
           stickyHeaderIndices={sticky}
           // clipped subviews and sticky headers do not mix on Android: a pinned header can vanish
           removeClippedSubviews={false}
-          // items are days (header + card): 8 cover the first screens; render ahead in small batches
-          initialNumToRender={8}
-          maxToRenderPerBatch={6}
-          updateCellsBatchingPeriod={40}
-          windowSize={7}
+          // items are days (header + card, ~2–3 days a screen). The first mount is one screen, so the
+          // enter animation starts soon; once it is over the window opens to the whole month (a
+          // month is ≤ ~60 items), rendered in the background in batches, so a fling never outruns
+          // the rendered rows (with a small window only the sticky headers kept up).
+          initialNumToRender={6}
+          maxToRenderPerBatch={10}
+          windowSize={settled ? 101 : 1}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -132,8 +142,8 @@ export default function TransactionsScreen() {
               <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
             </View>
           }
-          // rows also depend on which receipts are being checked, not only on the day's data
-          extraData={checking}
+          // rows also depend on which receipts are being checked; settled re-runs the window
+          extraData={extraData}
           renderItem={({ item }) =>
             item.kind === 'header' ? (
               <DayHeader day={item.day.day} expense={item.day.expense} income={item.day.income} />
