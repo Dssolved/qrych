@@ -10,16 +10,16 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** Manual entry, the "split" button: a pill next to the category, or a line under it (dev-only comparison) */
-export type SplitVariant = 'pill' | 'link';
+/** Manual entry, where the amount sits after its step: where it was typed, or centered in the free space (dev-only comparison) */
+export type EntryPosVariant = 'steady' | 'center';
 
-/** design, font and split are dev-only comparison switches; the real app ignores them */
+/** design, font and entryPos are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  split: SplitVariant;
+  entryPos: EntryPosVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
@@ -31,7 +31,7 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  split: 'pill',
+  entryPos: 'steady',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -73,10 +73,10 @@ export function useAmountsHidden(): boolean {
   return amountsHidden(useSettings());
 }
 
-export const SPLIT_VARIANTS: SplitVariant[] = ['pill', 'link'];
+export const ENTRY_POS_VARIANTS: EntryPosVariant[] = ['steady', 'center'];
 
-/** The "split" button being compared in QRych Dev; the real app uses the pill. */
-export function useSplitVariant(): SplitVariant {
-  const { split } = useSettings();
-  return __DEV__ ? split : 'pill';
+/** Where the manual entry's amount sits, compared in QRych Dev; the real app keeps it steady. */
+export function useEntryPos(): EntryPosVariant {
+  const { entryPos } = useSettings();
+  return __DEV__ ? entryPos : 'steady';
 }

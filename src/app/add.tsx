@@ -2,9 +2,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, type LayoutChangeEvent, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
-  type AnimatedKeyboardInfo,
   Extrapolation,
   FadeIn,
   FadeOut,
@@ -12,6 +11,7 @@ import Animated, {
   LinearTransition,
   useAnimatedKeyboard,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withDelay,
   withSequence,
@@ -34,7 +34,7 @@ import { tileLines } from '@/lib/labels';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
 import { usePerfMount } from '@/lib/perf';
-import { useSplitVariant } from '@/lib/settings';
+import { useEntryPos } from '@/lib/settings';
 import { suggestStores } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -45,7 +45,8 @@ import { makeStyles, usePalette } from '@/lib/theme';
  * "+" next to it saves and starts the next entry right away (same kind and date).
  * Income has no split and no "where": salary, scholarship and interest are not bought anywhere.
  * On the details step the amount and the category sit right above the details card, under the thumb;
- * the free space is at the top. The split button's look is compared in QRych Dev (Split · dev).
+ * Where the amount sits after its step is compared in QRych Dev (Entry pos · dev): where it was
+ * typed, same size (steady), or centered in the free space, a bit smaller (center).
  */
 type Step = 'amount' | 'category' | 'details';
 /** a part of a split purchase: its own amount and category; the rest of the total stays in the main category */
@@ -85,7 +86,9 @@ export default function AddScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const splitVariant = useSplitVariant();
+  const entryPos = useEntryPos();
+  // where the amount row stood on the amount step (y in the main area): 'steady' keeps it there
+  const [amountTop, setAmountTop] = useState<number | null>(null);
   // "+" (save and add another) turns an edited entry into a new one
   const [editId, setEditId] = useState(() => (idParam ? Number(idParam) : undefined));
   const [init] = useState(() => loadInitial(editId));
@@ -248,16 +251,36 @@ export default function AddScreen() {
     });
   };
 
-  // the bottom panel rides above the system keyboard, only on the details step: the keyboard's height can
-  // come in stale from a screen that closed with the keyboard open, and the keypad must stay at the bottom
-  const keyboard = useAnimatedKeyboard();
+  // The bottom panel rides above the system keyboard, only on the details step (the keyboard's height can
+  // come in stale from a screen that closed with the keyboard open, and the keypad must stay at the bottom).
+  // Transforms only, on the UI thread: nothing is laid out again while the keyboard moves, so the amount
+  // never drops out for a frame. The app is edge-to-edge: the translucent flags keep Reanimated from
+  // changing the window's margins, which re-laid the whole screen out when the keyboard opened.
+  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
   const bottomPad = insets.bottom + 8;
   const typing = step === 'details';
-  const lift = useAnimatedStyle(() => {
+  /** how far the bottom panel goes up: the keyboard's height minus the bottom padding it already had */
+  const lift = useDerivedValue(() => {
     const kb = typing ? keyboard.height.get() : 0;
-    return { paddingBottom: kb > 0 ? kb + 8 : bottomPad };
+    return kb > 0 ? Math.max(0, kb + 8 - bottomPad) : 0;
+  });
+  const panelLift = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }));
+  // main area height and the hero's bottom, measured with the keyboard closed
+  const mainHeight = useSharedValue(0);
+  const heroBottom = useSharedValue(0);
+  // while the keyboard is up the hero (amount + pills) shrinks from its bottom and moves just above the panel
+  const heroLift = useAnimatedStyle(() => {
+    const l = lift.get();
+    const room = mainHeight.get() - l - 16;
+    const over = heroBottom.get() > 0 ? Math.max(0, heroBottom.get() - room) : 0;
+    return {
+      transform: [{ translateY: -over }, { scale: interpolate(l, [0, 260], [1, 0.8], Extrapolation.CLAMP) }],
+    };
   });
 
+  // steady needs to know where the amount stood; opened straight on the details (editing), it centers
+  const steady = entryPos === 'steady' && amountTop != null;
+  const heroY = useRef(0);
   const pickedFor = target == null ? categoryId : (parts[target]?.categoryId ?? null);
   const showCategory = !!category && category.kind === kind;
   const canSplit = !income && step === 'details' && showCategory && total > 0;
@@ -293,16 +316,17 @@ export default function AddScreen() {
     </Tap>
   );
   // "split" by meaning, not a "+": a secondary pill next to the category, or a line under it
-  const splitPill = canSplit && splitVariant === 'pill' && (
+  const splitPill = canSplit && !partRows && (
     <Tap onPress={split} scaleTo={0.96} style={s.splitPill} accessibilityLabel={t('add.split')}>
       <Icon name="split" size={16} color={c.muted} />
       <Text style={s.splitPillText}>{t('add.splitShort')}</Text>
     </Tap>
   );
-  const splitLine = canSplit && (splitVariant === 'link' || partRows) && (
+  // a split purchase has no category pill to sit next to: another part is added from under the list
+  const splitLine = canSplit && partRows && (
     <Tap onPress={split} scaleTo={0.96} style={s.splitLine}>
       <Icon name="split" size={16} color={c.muted} />
-      <Text style={s.splitText}>{t('add.splitParts')}</Text>
+      <Text style={s.splitText}>{t('add.split')}</Text>
     </Tap>
   );
 
@@ -330,41 +354,56 @@ export default function AddScreen() {
         />
       </View>
 
-      {/* typing the amount: centered above the keypad; later: right above the details, the free space on top */}
-      <View style={[s.main, step !== 'amount' && s.mainLow]}>
-        <Animated.View layout={LinearTransition.duration(220)} style={s.hero}>
-          {step === 'amount' && target != null && (
-            <Text style={s.caption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
-          )}
-          {step === 'amount' && target == null && notice && <SavedNotice key={notice.at} text={notice.text} />}
-          <HeroAmount
-            text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
-            empty={step === 'amount' && !editedExpr}
-            small={step !== 'amount'}
-            keyboard={keyboard}
-            onPress={step === 'amount' ? undefined : toAmount}
-          />
-          {step === 'amount' && hasOperator(editedExpr) && (
-            <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
-              = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
-            </Animated.Text>
-          )}
-          {step !== 'amount' && (
-            <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
-              {(categoryPill || splitPill) && (
-                <View style={s.pillRow}>
-                  {categoryPill}
-                  {splitPill}
-                </View>
-              )}
-              {partRows && <View style={s.parts}>{partRows}</View>}
-              {splitLine}
-            </Animated.View>
-          )}
+      {/* typing the amount: centered above the keypad; later: where it was typed (steady) or centered (center) */}
+      <View
+        style={s.main}
+        onLayout={(e) => {
+          if (!Keyboard.isVisible()) mainHeight.set(e.nativeEvent.layout.height);
+        }}>
+        <Animated.View
+          layout={LinearTransition.duration(220)}
+          style={step !== 'amount' && steady ? [s.heroAt, { top: amountTop }] : s.hero}
+          onLayout={(e: LayoutChangeEvent) => {
+            const { y, height } = e.nativeEvent.layout;
+            if (!Keyboard.isVisible()) heroBottom.set(y + height);
+            if (step === 'amount') heroY.current = y;
+          }}>
+          <Animated.View style={[s.heroInner, heroLift]}>
+            {step === 'amount' && target != null && (
+              <Text style={s.caption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
+            )}
+            <HeroAmount
+              text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
+              empty={step === 'amount' && !editedExpr}
+              small={step !== 'amount' && !steady}
+              onPress={step === 'amount' ? undefined : toAmount}
+              notice={step === 'amount' && target == null ? notice : undefined}
+              onRowLayout={(y) => {
+                if (step === 'amount') setAmountTop(heroY.current + y);
+              }}
+            />
+            {step === 'amount' && hasOperator(editedExpr) && (
+              <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
+                = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
+              </Animated.Text>
+            )}
+            {step !== 'amount' && (
+              <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
+                {(categoryPill || splitPill) && (
+                  <View style={s.pillRow}>
+                    {categoryPill}
+                    {splitPill}
+                  </View>
+                )}
+                {partRows && <View style={s.parts}>{partRows}</View>}
+                {splitLine}
+              </Animated.View>
+            )}
+          </Animated.View>
         </Animated.View>
       </View>
 
-      <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, lift]}>
+      <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
         {step === 'amount' && (
           <Keypad
             value={editedExpr}
@@ -415,22 +454,24 @@ export default function AddScreen() {
 }
 
 /**
- * The amount: big while typed, a bit smaller on the other steps, smaller still while the keyboard
- * is up (it follows the keyboard frame by frame on the UI thread, so it never ends up under it).
- * Scaled, not resized, so nothing around it jumps.
+ * The amount: big while typed; on the other steps the same (steady) or a bit smaller (center).
+ * Scaled, not resized, so nothing around it jumps. The "saved" notice floats above it, outside
+ * the layout, so it never pushes the amount.
  */
 function HeroAmount({
   text,
   empty,
   small,
-  keyboard,
+  notice,
   onPress,
+  onRowLayout,
 }: {
   text: string;
   empty: boolean;
   small: boolean;
-  keyboard: AnimatedKeyboardInfo;
+  notice?: { text: string; at: number };
   onPress?: () => void;
+  onRowLayout: (y: number) => void;
 }) {
   const s = useStyles();
   const c = usePalette();
@@ -438,36 +479,38 @@ function HeroAmount({
   useEffect(() => {
     scale.set(withTiming(small ? HERO_SCALE : 1, { duration: 220 }));
   }, [small, scale]);
-  const scaled = useAnimatedStyle(() => {
-    const kb = small ? keyboard.height.get() : 0;
-    return { transform: [{ scale: scale.get() * interpolate(kb, [0, 280], [1, 0.75], Extrapolation.CLAMP) }] };
-  });
+  const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
-    <Tap onPress={onPress} disabled={!onPress} scaleTo={0.97}>
-      <Animated.View style={[s.amountRow, scaled]}>
-        {/* neutral while typing: red and green are for the list */}
-        <Text style={[s.amount, { color: empty ? c.faint : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
-          {text}
-        </Text>
-        <Text style={s.currency}>₸</Text>
-      </Animated.View>
-    </Tap>
+    <View onLayout={(e) => onRowLayout(e.nativeEvent.layout.y)}>
+      {notice && <SavedNotice key={notice.at} text={notice.text} />}
+      <Tap onPress={onPress} disabled={!onPress} scaleTo={0.97}>
+        <Animated.View style={[s.amountRow, scaled]}>
+          {/* neutral while typing: red and green are for the list */}
+          <Text style={[s.amount, { color: empty ? c.faint : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+            {text}
+          </Text>
+          <Text style={s.currency}>₸</Text>
+        </Animated.View>
+      </Tap>
+    </View>
   );
 }
 
-/** "✓ Сохранено · 700 ₸" after "+": fades in with a small rise, stays two seconds, fades out. */
+/** "✓ Сохранено · 700 ₸" after "+": fades in with a small rise, stays 3.5 s (also while the next amount is typed), fades out. */
 function SavedNotice({ text }: { text: string }) {
   const s = useStyles();
   const c = usePalette();
   const shown = useSharedValue(0);
   useEffect(() => {
-    shown.set(withSequence(withTiming(1, { duration: 150 }), withDelay(2000, withTiming(0, { duration: 250 }))));
+    shown.set(withSequence(withTiming(1, { duration: 150 }), withDelay(3500, withTiming(0, { duration: 250 }))));
   }, [shown]);
   const anim = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: (1 - shown.get()) * 6 }] }));
   return (
-    <Animated.View style={[s.saved, anim]}>
+    <Animated.View style={[s.savedWrap, anim]} pointerEvents="none">
+      <View style={s.saved}>
       <Icon name="done" size={16} color={c.income} />
       <Text style={s.savedText}>{text}</Text>
+      </View>
     </Animated.View>
   );
 }
@@ -752,10 +795,12 @@ const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     top: { paddingHorizontal: 16, paddingTop: 8 },
     // the free space between the kind switch and the bottom panel: what is filled in so far, centered
-    main: { flex: 1, justifyContent: 'center', paddingHorizontal: 16, overflow: 'hidden' },
-    // on the category and details steps: right above the bottom panel, under the thumb
-    mainLow: { justifyContent: 'flex-end', paddingBottom: 24 },
+    main: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
     hero: { alignItems: 'center' },
+    // steady: the amount row stays exactly where it was typed
+    heroAt: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+    // shrinks towards its bottom while the keyboard is up
+    heroInner: { alignItems: 'center', alignSelf: 'stretch', transformOrigin: 'center bottom' },
     heroBelow: { alignItems: 'center', gap: 10, alignSelf: 'stretch' },
     amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
     amount: { ...t.amount, fontVariant: ['tabular-nums'], flexShrink: 1 },
@@ -782,6 +827,8 @@ const useStyles = makeStyles((c, t) =>
     },
     splitPillText: { ...t.callout, color: c.muted },
     splitLine: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 8 },
+    // above the amount, out of the layout
+    savedWrap: { position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', marginBottom: 8 },
     saved: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -790,7 +837,6 @@ const useStyles = makeStyles((c, t) =>
       paddingVertical: 5,
       borderRadius: 999,
       backgroundColor: c.surface,
-      marginBottom: 8,
     },
     savedText: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
     splitText: { ...t.subhead, color: c.muted },
