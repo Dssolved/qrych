@@ -181,3 +181,84 @@ export function categoryPurchases(p: Period, categoryIds: number[] | null, kind:
     .limit(200)
     .all();
 }
+
+// ---------- stats: usual level, fixed vs everyday, long periods ----------
+
+/** Unit of a breakdown over time: a month ("YYYY-MM") or a day ("YYYY-MM-DD", for weeks). */
+export type Unit = 'month' | 'day';
+const unitOf = (unit: Unit) => sql<string>`substr(${transactions.occurredAt}, 1, ${unit === 'month' ? 7 : 10})`;
+
+/** What was paid per month or day in [start, end): the same totals as periodTotal, by unit. */
+export function unitTotals(start: string, end: string, kind: Kind, unit: Unit) {
+  const u = unitOf(unit);
+  return db
+    .select({ unit: u, sum: sql<number>`sum(${transactions.total})` })
+    .from(transactions)
+    .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end), counted, eq(transactions.kind, kind)))
+    .groupBy(u)
+    .all();
+}
+
+/**
+ * Item sums per month or day and category in [start, end), optionally only for some categories:
+ * the usual level of each category and the fixed part of every month come from these rows.
+ */
+export function unitCategorySums(start: string, end: string, kind: Kind, unit: Unit, categoryIds?: number[] | null) {
+  if (categoryIds?.length === 0) return [];
+  const u = unitOf(unit);
+  return db
+    .select({ unit: u, categoryId: items.categoryId, sum: sql<number>`sum(${items.sum})` })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(
+      and(
+        gte(transactions.occurredAt, start),
+        lt(transactions.occurredAt, end),
+        eq(transactions.status, 'ok'),
+        eq(transactions.kind, kind),
+        categoryIds === undefined ? undefined : inCategories(categoryIds),
+      ),
+    )
+    .groupBy(u, items.categoryId)
+    .all();
+}
+
+/** How many receipts by QR the period has (the stores and products cards stand on them). */
+export function receiptCount(p: Period): number {
+  const row = db
+    .select({ n: sql<number>`count(*)` })
+    .from(transactions)
+    .where(and(inPeriod(p), eq(transactions.kind, 'expense'), eq(transactions.source, 'qr')))
+    .get();
+  return row?.n ?? 0;
+}
+
+/** Day ("YYYY-MM-DD") of the first operation, or of the first QR receipt; null when there is none. */
+export function firstDay(source?: 'qr'): string | null {
+  const row = db
+    .select({ at: transactions.occurredAt })
+    .from(transactions)
+    .where(source ? and(eq(transactions.source, source), counted) : counted)
+    .orderBy(transactions.occurredAt)
+    .limit(1)
+    .get();
+  return row ? row.at.slice(0, 10) : null;
+}
+
+/** Where a category's money went: store of a receipt or "Где" of a manual entry, by sum. */
+export function placeSums(p: Period, categoryIds: number[] | null, kind: Kind, limit = 5) {
+  if (categoryIds?.length === 0) return [];
+  return db
+    .select({
+      name: transactions.storeName,
+      sum: sql<number>`sum(${items.sum})`,
+      times: sql<number>`count(distinct ${transactions.id})`,
+    })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds), sql`coalesce(${transactions.storeName}, '') <> ''`))
+    .groupBy(transactions.storeName)
+    .orderBy(desc(sql`sum(${items.sum})`))
+    .limit(limit)
+    .all();
+}

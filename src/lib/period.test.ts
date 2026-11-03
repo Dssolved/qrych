@@ -41,11 +41,11 @@ describe('periods', () => {
     const today = d('2026-10-31');
     const may = periodAt('month', d('2026-05-01'));
     expect(trendWindow(may, today)).toEqual({
-      months: ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'],
+      months: ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'],
       active: '2026-05',
     });
     // older than the window: the window follows the selection
-    expect(trendWindow(periodAt('month', d('2026-01-01')), today).months.at(-1)).toBe('2026-01');
+    expect(trendWindow(periodAt('month', d('2025-09-01')), today).months.at(-1)).toBe('2025-09');
     expect(trendWindow(periodAt('year', d('2025-03-01')), today)).toEqual({
       months: ['2025-01', '2025-02', '2025-03', '2025-04', '2025-05', '2025-06', '2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12'],
     });

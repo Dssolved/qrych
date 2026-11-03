@@ -7,10 +7,12 @@ import { exportBankNotifications, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { formatDateTime } from '@/lib/dates';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { useLocale } from '@/i18n';
 
 /** The raw Kaspi notifications collected so far: samples for writing the parsers. */
 export default function BankNotificationsScreen() {
   const { t } = useTranslation();
+  const loc = useLocale();
   const c = usePalette();
   const s = useStyles();
   const rows = useDbQuery(listBankNotifications, ['bank_notifications']);
@@ -32,7 +34,7 @@ export default function BankNotificationsScreen() {
           const body = n.bigText ?? (lines.length ? lines.join('\n') : n.text);
           return (
             <Card key={n.id} style={{ gap: 4 }}>
-              <Text style={s.meta}>{formatDateTime(n.postedAt)}</Text>
+              <Text style={s.meta}>{formatDateTime(n.postedAt, loc)}</Text>
               {!!n.title && <Text style={s.title}>{n.title}</Text>}
               {!!body && <Text style={s.body}>{body}</Text>}
               {!!n.subText && <Text style={s.meta}>{n.subText}</Text>}

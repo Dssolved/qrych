@@ -23,7 +23,7 @@ const SCHEMA_WITHOUT_FIELD = 5;
  * after loading; the structural ones (ALTER / CREATE) are already in the live database, and a column
  * a backup lacks takes its default.
  */
-export const DATA_MIGRATIONS = [3, 6, 8];
+export const DATA_MIGRATIONS = [3, 6, 8, 10];
 
 // table key in the file → table; the order is the insert order (parents first)
 const TABLES = {
@@ -114,8 +114,10 @@ export function restoreBackup(sql: Sql, backup: Backup, migrationSql: Record<num
     for (const key of TABLE_KEYS) {
       const columns = Object.entries(getTableColumns(TABLES[key]));
       for (const row of backup[key]) {
-        // a field the backup does not have keeps the column's default
-        const present = columns.filter(([field]) => row[field] !== undefined);
+        // a field the backup does not have (or has as null where null is not allowed) keeps the column's default
+        const present = columns.filter(
+          ([field, col]) => row[field] !== undefined && !(row[field] === null && col.notNull && col.hasDefault),
+        );
         if (!present.length) continue;
         sql.run(
           `INSERT INTO ${q(getTableName(TABLES[key]))} (${present.map(([, c]) => q(c.name)).join(', ')}) VALUES (${present.map(() => '?').join(', ')})`,

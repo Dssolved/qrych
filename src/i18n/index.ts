@@ -1,7 +1,7 @@
 import { getLocales } from 'expo-localization';
 import i18n from 'i18next';
 import { useEffect } from 'react';
-import { initReactI18next } from 'react-i18next';
+import { initReactI18next, useTranslation } from 'react-i18next';
 
 import { getSettings, type LangPref, useSettings } from '@/lib/settings';
 
@@ -36,5 +36,14 @@ export function useLanguageSync() {
 }
 
 export const locale = () => (i18n.language === 'en' ? 'en-US' : 'ru-RU');
+
+/**
+ * The locale for date formatters, as a value the component re-renders with: pass it to formatDate
+ * and friends so React Compiler recomputes dates when the language changes.
+ */
+export function useLocale(): string {
+  const { i18n: instance } = useTranslation();
+  return instance.language === 'en' ? 'en-US' : 'ru-RU';
+}
 
 export default i18n;

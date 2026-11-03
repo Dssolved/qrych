@@ -75,7 +75,7 @@ export function createCategory(input: CategoryInput & { kind: Kind; parentId: nu
  * name: the new name, or null to go back to the built-in (translated) one.
  * A built-in category keeps its key when renamed, so the keyword dictionary still finds it.
  */
-export function updateCategory(id: number, patch: { name?: string | null; icon?: string; color?: string | null }) {
+export function updateCategory(id: number, patch: { name?: string | null; icon?: string; color?: string | null; fixed?: boolean }) {
   const set: Partial<typeof categories.$inferInsert> = {};
   if (patch.name === null) set.renamed = false;
   else if (patch.name !== undefined && patch.name.trim()) {
@@ -84,6 +84,7 @@ export function updateCategory(id: number, patch: { name?: string | null; icon?:
   }
   if (patch.icon !== undefined) set.icon = patch.icon;
   if (patch.color !== undefined) set.color = patch.color;
+  if (patch.fixed !== undefined) set.fixed = patch.fixed;
   if (Object.keys(set).length) db.update(categories).set(set).where(eq(categories.id, id)).run();
 }
 

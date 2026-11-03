@@ -98,6 +98,32 @@ describe('backup restore', () => {
     expect(keyOf('спорт')).toBe('things.gear');
   });
 
+  it('a backup from before fixed spending gets Housing and Subscriptions as fixed', () => {
+    const old = fresh(8);
+    fill(old);
+    const backup = dumpDatabase(sqlOf(old), '2026-11-02T10:00:00');
+    backup.schema = 8;
+    // the old app had no such field at all
+    for (const row of backup.categories) delete row.fixed;
+
+    const target = fresh();
+    target.exec("UPDATE categories SET fixed = 1 WHERE key = 'food'");
+    restoreBackup(sqlOf(target), backup, migrationSql);
+
+    const fixed = target.prepare('SELECT key FROM categories WHERE fixed = 1 ORDER BY key').all().map((r) => r.key);
+    expect(fixed).toEqual(['housing', 'subs']);
+    expect((target.prepare('SELECT count(*) n FROM items').get() as { n: number }).n).toBe(3);
+  });
+
+  it('a current backup keeps what the user marked as fixed', () => {
+    const a = fresh();
+    a.exec("UPDATE categories SET fixed = CASE key WHEN 'food' THEN 1 ELSE 0 END WHERE parent_id IS NULL");
+    const backup = dumpDatabase(sqlOf(a), '2026-11-03T12:00:00');
+    const b = fresh();
+    restoreBackup(sqlOf(b), backup, migrationSql);
+    expect(b.prepare('SELECT key FROM categories WHERE fixed = 1').all().map((r) => r.key)).toEqual(['food']);
+  });
+
   it('a foreign or broken file is refused', () => {
     expect(parseBackup('not json')).toEqual({ error: 'notBackup' });
     expect(parseBackup(JSON.stringify({ app: 'other' }))).toEqual({ error: 'notBackup' });

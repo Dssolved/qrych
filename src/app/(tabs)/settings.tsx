@@ -27,6 +27,7 @@ import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/li
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
 import { openScreen } from '@/lib/nav';
+import { useLocale } from '@/i18n';
 
 export default function SettingsTab() {
   return (
@@ -188,7 +189,8 @@ function SettingsScreen() {
 }
 
 /** "30 октября 2026" from a backup's local "YYYY-MM-DDTHH:mm:ss" */
-const backupDate = (iso: string) => (iso ? formatDate(fromLocalIso(iso), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+const backupDate = (iso: string, loc: string) =>
+  iso ? formatDate(fromLocalIso(iso), { day: 'numeric', month: 'long', year: 'numeric' }, loc) : '—';
 
 /**
  * Backup: share one, restore one from a file (full replacement, after a summary; the data before it
@@ -196,6 +198,7 @@ const backupDate = (iso: string) => (iso ? formatDate(fromLocalIso(iso), { day: 
  */
 function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unknown>) => Promise<void> }) {
   const { t } = useTranslation();
+  const loc = useLocale();
   const s = useStyles();
   const c = usePalette();
   const settings = useSettings();
@@ -256,7 +259,7 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
       m.skipped.otherCurrency && t('settings.mmSkipCurrency', { n: m.skipped.otherCurrency, list: m.otherCurrencies.join(', ') }),
     ].filter(Boolean);
     return [
-      t('settings.mmPeriod', { from: backupDate(m.from ?? ''), to: backupDate(m.to ?? '') }),
+      t('settings.mmPeriod', { from: backupDate(m.from ?? '', loc), to: backupDate(m.to ?? '', loc) }),
       t('settings.mmTotals', {
         ex: m.expense.count,
         exSum: formatMoney(m.expense.sum),
@@ -294,7 +297,7 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
     : t('settings.lastBackup', {
         when: isSameDay(fromLocalIso(last), new Date())
           ? t('settings.todayAt', { time: last.slice(11, 16) })
-          : formatDateTime(last),
+          : formatDateTime(last, loc),
       });
 
   return (
@@ -311,7 +314,7 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
         <Tap highlight onPress={() => setUndoAsk(true)} style={[s.navRow, s.navDivider]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={s.h}>{t('settings.undoRestore')}</Text>
-            <Text style={s.muted}>{t('settings.undoRestoreHint', { date: backupDate(snapshot.exportedAt), tx: snapshot.transactions })}</Text>
+            <Text style={s.muted}>{t('settings.undoRestoreHint', { date: backupDate(snapshot.exportedAt, loc), tx: snapshot.transactions })}</Text>
           </View>
           <Icon name="chevronRight" size={22} color={c.faint} />
         </Tap>
@@ -360,7 +363,7 @@ function BackupCard({ busy, run }: { busy: boolean; run: (fn: () => Promise<unkn
           picked
             ? [
                 t('settings.restoreSummary', {
-                  date: backupDate(picked.summary.exportedAt),
+                  date: backupDate(picked.summary.exportedAt, loc),
                   tx: picked.summary.transactions,
                   items: picked.summary.items,
                   cats: picked.summary.categories,

@@ -6,7 +6,7 @@ import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-nati
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
 import { SortableList } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
-import { Button, Card, EmojiTile } from '@/components/ui';
+import { Button, Card, EmojiTile, Toggle } from '@/components/ui';
 import {
   categoryUsage,
   createCategory,
@@ -211,6 +211,18 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
           </>
         )}
 
+        {isRoot && kind === 'expense' && cat && (
+          <Card style={s.list}>
+            <Tap highlight onPress={() => updateCategory(cat.id, { fixed: !cat.fixed })} style={s.toggleRow} accessibilityRole="switch" accessibilityState={{ checked: cat.fixed }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.toggleTitle}>{t('categories.fixed')}</Text>
+                <Text style={s.hint}>{t('categories.fixedHint')}</Text>
+              </View>
+              <Toggle value={cat.fixed} />
+            </Tap>
+          </Card>
+        )}
+
         {id == null ? (
           <Button title={t('categories.create')} variant="primary" onPress={create} style={{ marginTop: 8 }} />
         ) : (
@@ -343,5 +355,7 @@ const useStyles = makeStyles((c, t) =>
     list: { padding: 0, overflow: 'hidden' },
     actions: { gap: 10, marginTop: 16 },
     hint: { ...t.footnote, color: c.muted },
+    toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+    toggleTitle: { ...t.body, fontWeight: '500', color: c.text },
   }),
 );

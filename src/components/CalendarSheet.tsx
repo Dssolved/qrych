@@ -9,6 +9,7 @@ import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Tap } from './Tap';
 import { IconButton } from './ui';
+import { useLocale } from '@/i18n';
 
 type Props = {
   visible: boolean;
@@ -33,6 +34,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  */
 function Sheet({ value, onPick, onClose }: Props) {
   const { t } = useTranslation();
+  const loc = useLocale();
   const c = usePalette();
   const s = useStyles();
   const insets = useSafeAreaInsets();
@@ -67,14 +69,14 @@ function Sheet({ value, onPick, onClose }: Props) {
         <View style={s.monthRow}>
           <IconButton icon="chevronLeft" color={c.muted} onPress={() => page(-1)} />
           <Text style={s.monthText}>
-            {capitalize(formatDate(new Date(shown.year, shown.month, 1), { month: 'long', year: 'numeric' }))}
+            {capitalize(formatDate(new Date(shown.year, shown.month, 1), { month: 'long', year: 'numeric' }, loc))}
           </Text>
           {atToday ? <View style={s.arrowGap} /> : <IconButton icon="chevronRight" color={c.muted} onPress={() => page(1)} />}
         </View>
         <View style={s.week}>
           {WEEK.map((d) => (
             <Text key={d.getDay()} style={s.weekday}>
-              {formatDate(d, { weekday: 'short' })}
+              {formatDate(d, { weekday: 'short' }, loc)}
             </Text>
           ))}
         </View>
