@@ -3,7 +3,7 @@
 // unfinished period and the months for the charts. Four indexed queries; the rest is plain JS.
 import { useMemo } from 'react';
 
-import { categorySums, monthRange, periodTotal, unitCategorySums, unitTotals } from '@/db/analytics';
+import { categorySums, firstDay, monthRange, periodTotal, unitCategorySums, unitTotals } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { getTablesVersion, type TableName, useDbQuery } from '@/db/useDbQuery';
 import {
@@ -22,7 +22,17 @@ import {
   shiftPeriod,
   trendWindow,
 } from '@/lib/period';
-import { FORECAST_FROM_DAY, fixedByUnit, forecast, MIN_USUAL_UNITS, USUAL_UNITS, type Usual, usualLevel, type UnitSums } from '@/lib/stats';
+import {
+  FORECAST_FROM_DAY,
+  fixedByUnit,
+  forecast,
+  MIN_USUAL_UNITS,
+  partialFirstMonth,
+  USUAL_UNITS,
+  type Usual,
+  usualLevel,
+  type UnitSums,
+} from '@/lib/stats';
 
 import { useCategories } from './useCategories';
 
@@ -57,7 +67,9 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
   const scopeKey = ids === undefined ? 'all' : ids === null ? 'none' : ids.join(',');
   const key = `${period.kind}|${period.start}|${period.end}|${kind}|${scopeKey}`;
 
-  const plan = useMemo(() => timelinePlan(period, today), [period, today]);
+  // the first month of history, begun late, is not a usual month: averages skip it
+  const first = useDbQuery(() => firstDay(), ['transactions']);
+  const plan = useMemo(() => timelinePlan(period, today, first), [period, today, first]);
 
   // the period itself: category sums and what was paid
   const allSums = useDbQuery(() => categorySums(period, kind), [...TABLES], key);
@@ -175,12 +187,13 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
       monthSums,
       currentMonth: monthOf(dayKey(today)),
       fullMonths: plan.full,
+      partialMonth: plan.partial,
     };
   }, [cats, allSums, paid, monthSums, monthPaid, daySums, dayPaid, period, plan, today, scoped, ids]);
 }
 
 /** Which months and days to read for a period, and which of them make the usual level. */
-export function timelinePlan(period: Period, today: Date) {
+export function timelinePlan(period: Period, today: Date, first: string | null = null) {
   let trend: string[];
   let strong: string[];
   let baseline: string[] = [];
@@ -200,16 +213,22 @@ export function timelinePlan(period: Period, today: Date) {
     baseline = weeks.map((w) => w.start);
     dayStart = weeks[0].start;
   }
-  const first = [trend[0], baseline[0]].filter(Boolean).sort()[0];
+  const earliest = [trend[0], baseline[0]].filter(Boolean).sort()[0];
   const lastEnd = monthRange(trend.at(-1)!).end;
+  const partial = partialFirstMonth(first);
+  // an incomplete first month (or week) of history counts as one without data
+  const usable =
+    period.kind === 'week' ? baseline.filter((w) => first == null || w >= first) : baseline.filter((m) => m !== partial);
   return {
     trend,
     strong,
-    baseline,
-    monthStart: period.kind === 'custom' ? period.start : `${first}-01`,
+    baseline: usable,
+    /** the incomplete first month of history, if any: left out of averages */
+    partial,
+    monthStart: period.kind === 'custom' ? period.start : `${earliest}-01`,
     monthEnd: lastEnd > period.end ? lastEnd : period.end,
     dayStart,
-    full: fullMonths(period, today),
+    full: fullMonths(period, today).filter((m) => m !== partial),
   };
 }
 

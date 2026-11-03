@@ -24,6 +24,21 @@ export const percent = (part: number, total: number) => {
 /** Stats show whole tenge (exact amounts are in the operations): tiyn rounded to a tenge. */
 export const wholeTenge = (tiyn: number) => Math.round(tiyn / 100) * 100;
 
+/**
+ * Levels (usual, averages, "~X a month") are estimates: to 1 000 ₸ from 10 000 ₸, to 100 ₸ below.
+ * Sums actually spent stay exact to the tenge.
+ */
+export function roundLevel(tiyn: number): number {
+  const step = Math.abs(tiyn) >= 1_000_000 ? 100_000 : 10_000;
+  return Math.round(tiyn / step) * step;
+}
+
+/** The first day of history after the 5th leaves its month incomplete: averages skip that month. */
+export const PARTIAL_FIRST_MONTH_AFTER_DAY = 5;
+/** The month of the first operation if it is incomplete ("YYYY-MM"), else null. */
+export const partialFirstMonth = (firstDay: string | null) =>
+  firstDay && Number(firstDay.slice(8, 10)) > PARTIAL_FIRST_MONTH_AFTER_DAY ? firstDay.slice(0, 7) : null;
+
 /** Millions are shortened: 956_234_500 tiyn → "9,56" (with the locale's decimal mark); null below a million tenge. */
 export function millions(tiyn: number, loc: string): string | null {
   const tenge = Math.abs(tiyn) / 100;
@@ -116,16 +131,16 @@ export function fixedByUnit(sums: UnitSums, rootOf: (id: number) => number | nul
 /** Relative change against the usual level: −0.04 = 4% less; null when there is no usual level. */
 export const change = (current: number, usual: number | null | undefined) => (usual && usual > 0 ? (current - usual) / usual : null);
 
-/** Deviation badges of categories: only a big enough change of a category big enough to matter. */
-export const BADGE_MIN_CHANGE = 0.15;
-/** 2 000 ₸ in tiyn */
-export const BADGE_MIN_USUAL = 200_000;
+/** Deviation badges of categories: only a big enough change by a big enough amount. */
+export const BADGE_MIN_CHANGE = 0.25;
+/** 5 000 ₸ in tiyn: a smaller difference is noise however big the percent */
+export const BADGE_MIN_DIFF = 500_000;
 
 /** A category's change worth a badge (↑ 38%, ↓ 45%), or null. */
-export function badge(current: number, usual: number | null | undefined, minChange = BADGE_MIN_CHANGE, minUsual = BADGE_MIN_USUAL) {
-  if (usual == null || usual < minUsual) return null;
+export function badge(current: number, usual: number | null | undefined, minChange = BADGE_MIN_CHANGE, minDiff = BADGE_MIN_DIFF) {
+  if (usual == null || usual <= 0) return null;
   const d = change(current, usual);
-  return d != null && Math.abs(d) >= minChange ? d : null;
+  return d != null && Math.abs(d) >= minChange && Math.abs(current - usual) >= minDiff ? d : null;
 }
 
 /**
@@ -266,6 +281,9 @@ export function monthlyAverage(months: string[], totals: Map<string, number>): n
 
 export type YearAverage = { year: string; avg: number; months: number; full: boolean };
 
+/** A year with fewer full months with data says little about its average month: left out. */
+export const MIN_YEAR_MONTHS = 3;
+
 /**
  * Average month of each year, over its full months that have data. full: all twelve months of the
  * year are full months of the period (a year cut by the period or still going is not).
@@ -278,6 +296,7 @@ export function yearlyAverages(fullMonthKeys: string[], totals: Map<string, numb
     const avg = monthlyAverage(months, totals);
     if (avg == null) continue;
     const withData = months.filter((m) => (totals.get(m) ?? 0) > 0).length;
+    if (withData < MIN_YEAR_MONTHS) continue;
     out.push({ year, avg, months: withData, full: months.length === 12 });
   }
   return out.sort((a, b) => a.year.localeCompare(b.year));
@@ -304,3 +323,10 @@ export function shades(count: number): number[] {
   if (count <= 1) return [1];
   return Array.from({ length: count }, (_, i) => 1 - (i / (count - 1)) * 0.65);
 }
+
+/** A year under a group too narrow for it (the first, short year of history): "’22". */
+export function groupLabel(name: string, groupBars: number, allBars: number): string {
+  const share = groupBars / Math.max(1, allBars);
+  return /^\d{4}$/.test(name) && share < 0.12 && groupBars < 3 ? `’${name.slice(2)}` : name;
+}
+

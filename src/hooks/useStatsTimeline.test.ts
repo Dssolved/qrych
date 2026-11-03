@@ -52,4 +52,19 @@ describe('what the stats read for a period', () => {
     expect(plan.full[0]).toBe('2023-01');
     expect(plan.full.at(-1)).toBe('2026-10');
   });
+
+  it('an incomplete first month of history is left out of the usual level and the averages', () => {
+    const plan = timelinePlan(periodAt('month', new Date(2023, 3, 1)), today, '2022-12-26');
+    expect(plan.partial).toBe('2022-12');
+    expect(plan.baseline).toEqual(['2022-10', '2022-11', '2023-01', '2023-02', '2023-03']);
+    const all = timelinePlan(customPeriod(new Date(2022, 11, 26), today), today, '2022-12-26');
+    expect(all.full[0]).toBe('2023-01');
+    // begun on the 3rd: the month counts
+    expect(timelinePlan(periodAt('month', new Date(2023, 3, 1)), today, '2022-12-03').baseline).toContain('2022-12');
+  });
+
+  it('a week baseline skips weeks begun before the history', () => {
+    const plan = timelinePlan(periodAt('week', today), today, '2026-09-30');
+    expect(plan.baseline[0]).toBe('2026-10-05');
+  });
 });

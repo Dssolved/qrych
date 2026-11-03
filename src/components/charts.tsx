@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Line } from 'react-native-svg';
 
+import { groupLabel } from '@/lib/stats';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Tap } from './Tap';
@@ -165,6 +166,8 @@ export type Bar = {
   forecast?: number;
   /** bars of a group (a year) sit together, a small gap between groups, the group's name under them */
   group?: string;
+  /** a month still ahead: no bar, only a muted label */
+  future?: boolean;
 };
 
 type BarProps = {
@@ -204,7 +207,7 @@ export function BarChart({ bars, height = 110, color, average, averageLabel, onP
                 {b.forecast != null && b.forecast > b.value && (
                   <View style={[s.forecast, { height: (b.forecast / max) * height, borderColor: color, borderRadius: dense ? 3 : 6 }]} />
                 )}
-                <GrowingBar ratio={b.value / max} height={height} color={color} opacity={b.strong ? 1 : MUTED} radius={dense ? 3 : 6} />
+                {!b.future && <GrowingBar ratio={b.value / max} height={height} color={color} opacity={b.strong ? 1 : MUTED} radius={dense ? 3 : 6} />}
               </Tap>
             ))}
           </View>
@@ -223,7 +226,7 @@ export function BarChart({ bars, height = 110, color, average, averageLabel, onP
           {groups.map((g) => (
             <View key={g.name} style={[s.group, { flex: g.bars.length, gap }]}>
               {g.bars.map((b) => (
-                <Text key={b.key} style={[s.label, b.strong && { color: c.text }]} numberOfLines={1}>
+                <Text key={b.key} style={[s.label, b.strong && !b.future && { color: c.text }, b.future && { color: c.faint }]} numberOfLines={1}>
                   {b.label}
                 </Text>
               ))}
@@ -234,8 +237,8 @@ export function BarChart({ bars, height = 110, color, average, averageLabel, onP
       {named && (
         <View style={s.groups}>
           {groups.map((g) => (
-            <Text key={g.name} style={[s.groupLabel, { flex: g.bars.length }]} numberOfLines={1}>
-              {g.name}
+            <Text key={g.name} style={[s.groupLabel, { flex: g.bars.length }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {groupLabel(g.name, g.bars.length, bars.length)}
             </Text>
           ))}
         </View>

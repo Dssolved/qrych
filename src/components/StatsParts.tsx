@@ -12,6 +12,7 @@ import {
   chartStep,
   millions,
   monthForecast,
+  roundLevel,
   monthlyAverage,
   type Step,
   stepBars,
@@ -74,24 +75,35 @@ type TrendData = {
   monthTotals: Map<string, number>;
   monthFixed: Map<string, number>;
   currentMonth: string;
+  /** the usual level of the selected month or week (total and its fixed part) */
+  usual: { total: number; fixed: number } | null;
+  /** the incomplete first month of history: not part of any average */
+  partialMonth: string | null;
 };
 
 /**
- * "By month": twelve months, the selected one in full color, the rest a muted shade of it, a dashed
- * average, the current month as an outline up to its forecast. everydayToggle: "All / Everyday" in
- * the header (spending of everything only; a category is fixed or not as a whole).
+ * "By month": twelve months, the selected one in full color, the rest a muted shade of it, months
+ * still ahead only labeled. The dashed line is the one "usual" number of the hero (a month), or the
+ * selected year's average month; the forecast shows only for the current month itself.
+ * everydayToggle: "All / Everyday" in the header (spending of everything only).
  */
 export function TrendCard({
   data,
+  kind,
   color,
   today,
   everydayToggle,
+  showForecast,
   onPickMonth,
 }: {
   data: TrendData;
+  /** kind of the selected period */
+  kind: 'week' | 'month' | 'year';
   color: string;
   today: Date;
   everydayToggle: boolean;
+  /** the selected period is the current month: outline + "at this pace" under the chart */
+  showForecast: boolean;
   onPickMonth?: (month: string) => void;
 }) {
   const { t } = useTranslation();
@@ -105,27 +117,34 @@ export function TrendCard({
     return everyday ? Math.max(0, total - (data.monthFixed.get(m) ?? 0)) : total;
   };
   const values = new Map(data.months.map((m) => [m, value(m)]));
-  const hasCurrent = data.months.includes(data.currentMonth);
-  const forecast = hasCurrent ? monthForecast(data.currentMonth, data.monthTotals, data.monthFixed, today, everyday) : null;
-  // the average stands on finished months with data
-  const average = monthlyAverage(
-    data.months.filter((m) => m < data.currentMonth),
-    values,
-  );
+  const forecast = showForecast ? monthForecast(data.currentMonth, data.monthTotals, data.monthFixed, today, everyday) : null;
+  // one level, the same as the hero's: the usual month; a year shows its own average month; a week
+  // (its usual level is a week's, not a month's) shows none
+  let level: number | null = null;
+  let levelText: string | null = null;
+  if (kind === 'month' && data.usual) {
+    level = roundLevel(everyday ? Math.max(0, data.usual.total - data.usual.fixed) : data.usual.total);
+    levelText = t('stats.usually', { value: money(level, { currency: false }) });
+  } else if (kind === 'year') {
+    const avg = monthlyAverage(
+      data.months.filter((m) => m < data.currentMonth && m !== data.partialMonth),
+      values,
+    );
+    if (avg != null) {
+      level = roundLevel(avg);
+      levelText = t('stats.onAverage', { value: money(level, { currency: false }) });
+    }
+  }
   const bars: Bar[] = data.months.map((m) => ({
     key: m,
     label: shortMonth(m, loc),
     value: value(m),
     strong: data.strong.includes(m),
+    future: m > data.currentMonth,
     forecast: m === data.currentMonth && forecast != null ? forecast : undefined,
   }));
   const focus = data.strong.length === 1 ? data.strong[0] : null;
-  const head = [
-    focus ? `${shortMonth(focus, loc)} · ${money(value(focus))}` : null,
-    average != null ? t('stats.average', { value: money(average, { currency: false }) }) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const head = [focus ? `${shortMonth(focus, loc)} · ${money(value(focus))}` : null, levelText].filter(Boolean).join(' · ');
   const monthName = capitalize(formatDate(parseDay(`${data.currentMonth}-01`), { month: 'long' }, loc));
 
   return (
@@ -146,14 +165,9 @@ export function TrendCard({
       <Text style={s.head} numberOfLines={1}>
         {head || ' '}
       </Text>
-      <BarChart bars={bars} color={color} average={average} averageLabel={t('stats.avgShort')} onPress={onPickMonth} />
-      {hasCurrent && (
-        <Text style={s.caption}>
-          {forecast == null
-            ? t('stats.monthStarted', { month: monthName })
-            : t('stats.forecast', { month: monthName, value: money(forecast, { currency: false }) })}
-        </Text>
-      )}
+      <BarChart bars={bars} color={color} average={level} averageLabel={t('stats.avgShort')} onPress={onPickMonth} />
+      {/* "has just started" is said right of the donut; here only the forecast once there is one */}
+      {forecast != null && <Text style={s.caption}>{t('stats.forecast', { month: monthName, value: money(roundLevel(forecast), { currency: false }) })}</Text>}
     </Card>
   );
 }
@@ -239,7 +253,7 @@ export function YearAveragesCard({ years, color }: { years: YearAverage[]; color
           <View style={s.track}>
             <View style={[s.fill, { width: `${(y.avg / max) * 100}%`, backgroundColor: color }]} />
           </View>
-          <Text style={s.yearSum}>{money(y.avg)}</Text>
+          <Text style={s.yearSum}>{money(roundLevel(y.avg))}</Text>
         </View>
       ))}
     </Card>

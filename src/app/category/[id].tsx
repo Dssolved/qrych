@@ -16,7 +16,7 @@ import { useLocale } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 import { openScreen } from '@/lib/nav';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
-import { BADGE_MIN_CHANGE, badge, biggestMover, change, monthlyAverage, percent, type Step, stepRange, yearlyAverages } from '@/lib/stats';
+import { BADGE_MIN_CHANGE, badge, biggestMover, change, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 /** One top-level category (or "uncategorized") within a period: against its usual level, trend, subcategories, places, purchases. */
@@ -65,8 +65,8 @@ export default function CategoryScreen() {
     else {
       const caption =
         period.kind === 'year'
-          ? `${t('stats.usualYear')} · ${t('stats.lastYear', { value: money(usual.total, { currency: false }) })}`
-          : `${t(period.kind === 'week' ? 'stats.usualWeek' : 'stats.usualMonth')} — ${t('stats.usually', { value: money(usual.total, { currency: false }) })}`;
+          ? `${t('stats.usualYear')} · ${t('stats.lastYear', { value: money(roundLevel(usual.total), { currency: false }) })}`
+          : `${t(period.kind === 'week' ? 'stats.usualWeek' : 'stats.usualMonth')} — ${t('stats.usually', { value: money(roundLevel(usual.total), { currency: false }) })}`;
       plate = `${delta > 0 ? '↑' : '↓'} ${Math.round(Math.abs(delta) * 100)}% ${caption}`;
       if (children.length > 0) {
         const comparable = subs.map((x) => ({ categoryId: x.categoryId, sum: tl.comparable(x.sum, fixed, usual.byCategory.get(x.categoryId)) }));
@@ -103,7 +103,7 @@ export default function CategoryScreen() {
               perDay: money(total / tl.elapsed),
             })}
           </Text>
-          {avgMonth != null && <Text style={s.caption}>{t('stats.catPerMonth', { value: money(avgMonth) })}</Text>}
+          {avgMonth != null && <Text style={s.caption}>{t('stats.catPerMonth', { value: money(roundLevel(avgMonth)) })}</Text>}
           {plate && (
             <View style={[s.plate, { borderColor: plateColor }]}>
               <Text style={[s.plateText, { color: plateColor }]}>{plate}</Text>
@@ -114,7 +114,14 @@ export default function CategoryScreen() {
         {long ? (
           <LongTrendCard start={period.start} end={period.end} data={tl} color={color} today={today} onOpen={openStep} />
         ) : (
-          <TrendCard data={tl} color={color} today={today} everydayToggle={false} onPickMonth={(m) => setPeriod(periodAt('month', parseDay(`${m}-01`)))} />
+          <TrendCard
+            data={tl}
+            kind={period.kind === 'custom' ? 'month' : period.kind}
+            color={color}
+            today={today}
+            everydayToggle={false}
+            showForecast={period.kind === 'month' && tl.current}
+            onPickMonth={(m) => setPeriod(periodAt('month', parseDay(`${m}-01`)))} />
         )}
 
         {long && years.length > 1 && <YearAveragesCard years={years} color={color} />}
@@ -140,7 +147,7 @@ export default function CategoryScreen() {
                     <View style={s.track}>
                       <View style={[s.fill, { width: `${(x.sum / subs[0].sum) * 100}%`, backgroundColor: color }]} />
                     </View>
-                    {long && fullCount > 0 && <Text style={s.caption}>{t('stats.catPerMonth', { value: money(x.sum / fullCount, { currency: false }) })}</Text>}
+                    {long && fullCount > 0 && <Text style={s.caption}>{t('stats.catPerMonth', { value: money(roundLevel(x.sum / fullCount), { currency: false }) })}</Text>}
                   </View>
                 </View>
               );

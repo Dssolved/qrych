@@ -191,6 +191,7 @@ export const en: Resources = {
     ofExpenses: '{{percent}} of spending',
     ofIncome: '{{percent}} of income',
     average: 'average {{value}}',
+    onAverage: 'on average {{value}}',
     avgShort: 'avg',
     forecast: '{{month}}: at this pace ~{{value}}',
     open: 'Open “{{name}}”',

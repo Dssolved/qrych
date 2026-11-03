@@ -157,18 +157,22 @@ describe('"the rest" of the donut', () => {
 });
 
 describe('category badges', () => {
-  it('shows a change of 15% or more', () => {
-    expect(s.badge(138 * T * 100, 100 * T * 100)).toBeCloseTo(0.38);
-    expect(s.badge(55 * T * 100, 100 * T * 100)).toBeCloseTo(-0.45);
-    expect(s.badge(115 * T * 100, 100 * T * 100)).toBeCloseTo(0.15);
+  it('shows a change of 25% or more by at least 5 000 ₸', () => {
+    // usually 37 000, now 51 060: +38%, +14 060 ₸
+    expect(s.badge(51_060 * T, 37_000 * T)).toBeCloseTo(0.38);
+    expect(s.badge(20_350 * T, 37_000 * T)).toBeCloseTo(-0.45);
+    expect(s.badge(25_000 * T, 20_000 * T)).toBeCloseTo(0.25);
   });
 
-  it('nothing for a small change or a small category', () => {
-    expect(s.badge(110 * T * 100, 100 * T * 100)).toBeNull();
-    // usually 1 500 ₸: below 2 000 ₸
-    expect(s.badge(5_000 * T, 1_500 * T)).toBeNull();
-    expect(s.badge(5_000 * T, 2_000 * T)).toBeCloseTo(1.5);
+  it('nothing for a small change or a small difference', () => {
+    // +20%: under the percent threshold
+    expect(s.badge(120_000 * T, 100_000 * T)).toBeNull();
+    // −93% of an irregular 4 000 ₸: only 3 720 ₸ of difference
+    expect(s.badge(280 * T, 4_000 * T)).toBeNull();
+    // +150% but only +3 000 ₸
+    expect(s.badge(5_000 * T, 2_000 * T)).toBeNull();
     expect(s.badge(5_000 * T, null)).toBeNull();
+    expect(s.badge(5_000 * T, 0)).toBeNull();
   });
 
   it('the subcategory that grew most in tenge', () => {
@@ -196,8 +200,8 @@ describe('average month by year', () => {
 
   it('averages the months with data of each year', () => {
     const years = s.yearlyAverages(months, totals);
+    // 2022 has a single month: too little for an average month
     expect(years.map((y) => [y.year, y.avg, y.months, y.full])).toEqual([
-      ['2022', 50, 1, false],
       ['2023', 100, 12, true],
       ['2024', 150, 11, true],
       ['2026', 200, 10, false],
@@ -218,6 +222,40 @@ describe('average month by year', () => {
   it('per month average skips empty months', () => {
     expect(s.monthlyAverage(['2024-05', '2024-06', '2024-07'], totals)).toBe(150);
     expect(s.monthlyAverage(['2025-01'], totals)).toBeNull();
+  });
+});
+
+describe('levels and the first month of history', () => {
+  it('rounds levels to 1 000 ₸ from 10 000 ₸, to 100 ₸ below', () => {
+    expect(s.roundLevel(231_624 * T)).toBe(232_000 * T);
+    expect(s.roundLevel(209_754 * T)).toBe(210_000 * T);
+    expect(s.roundLevel(10_000 * T)).toBe(10_000 * T);
+    expect(s.roundLevel(9_949 * T)).toBe(9_900 * T);
+    expect(s.roundLevel(4_286 * T)).toBe(4_300 * T);
+  });
+
+  it('a history begun after the 5th leaves its first month incomplete', () => {
+    expect(s.partialFirstMonth('2022-12-26')).toBe('2022-12');
+    expect(s.partialFirstMonth('2022-12-05')).toBeNull();
+    expect(s.partialFirstMonth('2022-12-01')).toBeNull();
+    expect(s.partialFirstMonth(null)).toBeNull();
+  });
+
+  it('a year with under three full months with data is left out of the averages', () => {
+    const totals = new Map([
+      ['2023-01', 100],
+      ['2023-02', 100],
+      ['2024-01', 200],
+      ['2024-02', 200],
+      ['2024-03', 200],
+    ]);
+    expect(s.yearlyAverages([...totals.keys()], totals).map((y) => y.year)).toEqual(['2024']);
+  });
+
+  it('a year too narrow for its group label is shortened', () => {
+    expect(s.groupLabel('2022', 1, 17)).toBe('’22');
+    expect(s.groupLabel('2023', 4, 17)).toBe('2023');
+    expect(s.groupLabel('2022', 1, 4)).toBe('2022');
   });
 });
 

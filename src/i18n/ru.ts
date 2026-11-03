@@ -189,6 +189,7 @@ export const ru = {
     ofExpenses: '{{percent}} расходов',
     ofIncome: '{{percent}} доходов',
     average: 'средняя {{value}}',
+    onAverage: 'в среднем {{value}}',
     avgShort: 'ср.',
     forecast: '{{month}}: по темпу выйдет ~{{value}}',
     open: 'Открыть «{{name}}»',

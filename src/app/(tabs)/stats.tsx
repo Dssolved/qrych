@@ -42,6 +42,7 @@ import {
   monthlyAverage,
   percent,
   rollUp,
+  roundLevel,
   shades,
   type Step,
   stepRange,
@@ -315,9 +316,11 @@ const PeriodStats = memo(function PeriodStats({
         ) : (
           <TrendCard
             data={tl}
+            kind={period.kind === 'custom' ? 'month' : period.kind}
             color={moneyColor}
             today={today}
             everydayToggle={expense}
+            showForecast={period.kind === 'month' && tl.current}
             onPickMonth={(m) => onPeriod(periodAt('month', parseDay(`${m}-01`)))}
           />
         )}
@@ -482,8 +485,8 @@ function UsualNumbers({ tl, period, kind }: { tl: Timeline; period: Period; kind
           : t(tl.state === 'pace' ? 'stats.paceMonth' : 'stats.usualMonth');
     sub =
       period.kind === 'year'
-        ? t('stats.lastYear', { value: money(tl.usual.total, { currency: false }) })
-        : t('stats.usually', { value: money(tl.usual.total, { currency: false }) });
+        ? t('stats.lastYear', { value: money(roundLevel(tl.usual.total), { currency: false }) })
+        : t('stats.usually', { value: money(roundLevel(tl.usual.total), { currency: false }) });
   }
   const perDay = (expense ? tl.everyday : tl.total) / tl.elapsed;
   return (
@@ -521,7 +524,7 @@ function LongNumbers({ tl, kind }: { tl: Timeline; kind: Kind }) {
     <>
       {avg != null ? (
         <View>
-          <Text style={s.heroNumber}>{money(avg)}</Text>
+          <Text style={s.heroNumber}>{money(roundLevel(avg))}</Text>
           <Text style={s.heroCaption}>{t('stats.perMonth')}</Text>
         </View>
       ) : (
@@ -532,7 +535,7 @@ function LongNumbers({ tl, kind }: { tl: Timeline; kind: Kind }) {
           <Text style={[s.heroNumber, { color: yearColor }]}>{`${years.change > 0 ? '+' : years.change < 0 ? '−' : ''}${Math.abs(Math.round(years.change * 100))}%`}</Text>
           <Text style={s.heroCaption}>{t('stats.yearsVs', { to: years.to.year, from: years.from.year })}</Text>
           <Text style={s.heroCaption}>
-            {t('stats.yearsVsSums', { to: money(years.to.avg, { currency: false }), from: money(years.from.avg, { currency: false }) })}
+            {t('stats.yearsVsSums', { to: money(roundLevel(years.to.avg), { currency: false }), from: money(roundLevel(years.from.avg), { currency: false }) })}
           </Text>
         </View>
       ) : avg != null ? (
@@ -614,7 +617,7 @@ function CategoryLine({
         <View style={s.track}>
           <View style={[s.fill, { width: `${(sum / Math.max(1, biggest)) * 100}%`, backgroundColor: color, opacity }]} />
         </View>
-        {perMonth != null && <Text style={s.rowCaption}>{t('stats.catPerMonth', { value: money(perMonth, { currency: false }) })}</Text>}
+        {perMonth != null && <Text style={s.rowCaption}>{t('stats.catPerMonth', { value: money(roundLevel(perMonth), { currency: false }) })}</Text>}
       </View>
     </Tap>
   );
@@ -679,15 +682,14 @@ function Expandable({
       />
       {open && (
         <Animated.View entering={FadeIn.duration(150)} style={s.subs}>
+          {/* no badges here: they would cut the names short */}
           {subs.map((x) => {
-            const delta = changeOf(tl, x.categoryId, x.sum, cats.isFixed(x.categoryId), 'category');
             return (
               <View key={String(x.categoryId)} style={s.subRow}>
                 <Text style={s.subIcon}>{cats.icon(x.categoryId)}</Text>
                 <Text style={s.subName} numberOfLines={1}>
                   {x.categoryId === id ? cats.fullName(x.categoryId) : cats.name(x.categoryId)}
                 </Text>
-                {delta != null && <ChangeBadge change={delta} income={income} />}
                 <Text style={s.rowPercent}>{percent(x.sum, sum)}</Text>
                 <Text style={s.subSum}>{money(x.sum)}</Text>
               </View>
