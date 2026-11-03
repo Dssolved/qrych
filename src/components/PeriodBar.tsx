@@ -1,10 +1,19 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useLocale } from '@/i18n';
+import { shortMonthYear } from '@/lib/dates';
 
 import {
+  allTimePeriod,
   customPeriod,
   dayKey,
+  isAllTime,
+  monthOf,
+  monthsBetween,
   parseDay,
   type Period,
   periodAt,
@@ -38,22 +47,30 @@ function pickDate(value: Date): Promise<Date | null> {
   });
 }
 
-/** Period kind tabs + ‹ label › navigation; "custom" asks for a start and an end day. */
+/** Period kind tabs + ‹ label ›; "custom" offers all time or two picked days, and has no arrows. */
 export function PeriodBar({
   period,
   onChange,
   dir = 0,
+  firstDay,
+  today,
 }: {
   period: Period;
   onChange: (p: Period) => void;
   /** the label swaps with the same slide + fade as the period's content (see PeriodSwap) */
   dir?: -1 | 0 | 1;
+  /** day of the first operation, for "all time" */
+  firstDay: string | null;
+  today: Date;
 }) {
   const { t } = useTranslation();
+  const loc = useLocale();
   const s = useStyles();
   const c = usePalette();
+  const [choosing, setChoosing] = useState(false);
 
-  const pickCustom = async () => {
+  const pickDates = async () => {
+    setChoosing(false);
     const from = await pickDate(parseDay(period.start));
     if (!from) return;
     const lastDay = parseDay(period.end);
@@ -63,11 +80,16 @@ export function PeriodBar({
   };
 
   const setKind = (kind: PeriodKind) => {
-    if (kind === 'custom') return pickCustom();
+    if (kind === 'custom') return setChoosing(true);
     // keep looking at the same moment: today if it's inside the current period, else its start
-    const today = new Date();
     const inside = dayKey(today) >= period.start && dayKey(today) < period.end;
     onChange(periodAt(kind, inside ? today : parseDay(period.start)));
+  };
+
+  const custom = period.kind === 'custom';
+  const rangeOf = (p: Period) => {
+    const months = monthsBetween(p.start, p.end);
+    return `${shortMonthYear(monthOf(p.start), loc)} – ${shortMonthYear(months.at(-1)!, loc)} · ${t('stats.months', { count: months.length })}`;
   };
 
   return (
@@ -83,29 +105,94 @@ export function PeriodBar({
         ]}
       />
       <View style={s.row}>
-        <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftPeriod(period, -1))} />
-        <Tap disabled={period.kind !== 'custom'} onPress={pickCustom} scaleTo={0.97} style={s.labelWrap}>
+        {/* a custom range does not step: it is picked again */}
+        {custom ? <View style={s.arrowGap} /> : <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftPeriod(period, -1))} />}
+        <Tap disabled={!custom} onPress={() => setChoosing(true)} scaleTo={0.97} style={s.labelWrap}>
           <PeriodSwap
             periodKey={periodKey(period)}
             dir={dir}
-           
-            render={(key) => (
-              <Text style={s.label} numberOfLines={1}>
-                {periodLabel(fromPeriodKey(key))}
-              </Text>
-            )}
+            render={(key) => {
+              const p = fromPeriodKey(key);
+              const all = isAllTime(p, firstDay, today);
+              return (
+                <View style={{ alignItems: 'center' }}>
+                  <Text style={s.label} numberOfLines={1}>
+                    {all ? t('stats.allTime') : periodLabel(p, loc, today)}
+                  </Text>
+                  {all && <Text style={s.sub}>{rangeOf(p)}</Text>}
+                </View>
+              );
+            }}
           />
         </Tap>
-        <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftPeriod(period, 1))} />
+        {custom ? <View style={s.arrowGap} /> : <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftPeriod(period, 1))} />}
       </View>
+      <CustomSheet
+        visible={choosing}
+        allTime={firstDay ? rangeOf(allTimePeriod(firstDay, today)) : null}
+        onAllTime={() => {
+          setChoosing(false);
+          if (firstDay) onChange(allTimePeriod(firstDay, today));
+        }}
+        onDates={pickDates}
+        onClose={() => setChoosing(false)}
+      />
     </View>
+  );
+}
+
+/** "Custom": all time (from the first operation) or two days picked with the system picker. */
+function CustomSheet({
+  visible,
+  allTime,
+  onAllTime,
+  onDates,
+  onClose,
+}: {
+  visible: boolean;
+  /** range of all time, null when there is nothing yet */
+  allTime: string | null;
+  onAllTime: () => void;
+  onDates: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  if (!visible) return null;
+  return (
+    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <Pressable style={s.backdrop} onPress={onClose} />
+      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={s.handle} />
+        <Text style={s.sheetTitle}>{t('stats.customTitle')}</Text>
+        {allTime && (
+          <Tap highlight onPress={onAllTime} style={s.option}>
+            <Text style={s.optionText}>{t('stats.allTime')}</Text>
+            <Text style={s.optionSub}>{allTime}</Text>
+          </Tap>
+        )}
+        <Tap highlight onPress={onDates} style={s.option}>
+          <Text style={s.optionText}>{t('stats.pickDates')}</Text>
+        </Tap>
+      </View>
+    </Modal>
   );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+    arrowGap: { width: 40 },
     labelWrap: { minWidth: 170, alignItems: 'center', paddingVertical: 4 },
     label: { ...t.headline, color: c.text },
+    sub: { ...t.caption, color: c.muted, fontVariant: ['tabular-nums'] },
+    backdrop: { flex: 1, backgroundColor: c.overlay },
+    sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, gap: 8 },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
+    sheetTitle: { ...t.title, color: c.text, marginBottom: 4 },
+    option: { backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, gap: 2, overflow: 'hidden' },
+    optionText: { ...t.body, fontWeight: '600', color: c.text },
+    optionSub: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
   }),
 );

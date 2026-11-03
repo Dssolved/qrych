@@ -106,3 +106,19 @@ describe('category set v2 migration', () => {
     expect(db.prepare("SELECT count(*) n FROM categories WHERE kind = 'expense' AND parent_id IS NOT NULL").get()).toEqual({ n: 44 });
   });
 });
+
+describe('fixed spending migration', () => {
+  it('marks Housing and Subscriptions as fixed, nothing else', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, 0, 8);
+    db.prepare("INSERT INTO categories (parent_id, kind, name, icon) VALUES (?, 'expense', 'Своя', '')").run(id(db, 'housing'));
+    migrate(db, 9, 10);
+    const fixed = db.prepare('SELECT key, name FROM categories WHERE fixed = 1 ORDER BY key').all();
+    expect(fixed).toEqual([
+      { key: 'housing', name: 'Housing' },
+      { key: 'subs', name: 'Subscriptions' },
+    ]);
+    // subcategories inherit it in the app, the column stays off on them
+    expect(db.prepare("SELECT fixed FROM categories WHERE name = 'Своя'").get()).toEqual({ fixed: 0 });
+  });
+});

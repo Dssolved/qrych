@@ -37,6 +37,9 @@ export const categories = sqliteTable('categories', {
   sortOrder: integer('sort_order').notNull().default(0),
   // hidden from pickers and auto-categorization, still shown in history and stats
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  // a top-level expense the user barely controls (rent, subscriptions): stats split spending into
+  // fixed and everyday; subcategories follow their section
+  fixed: integer('fixed', { mode: 'boolean' }).notNull().default(false),
 });
 
 // One transaction = one purchase (a receipt or a manual entry).

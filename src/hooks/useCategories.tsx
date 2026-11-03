@@ -26,6 +26,8 @@ export type CategoryIndex = {
   icon: (id: number | null | undefined) => string;
   /** palette key that decides the color: the section's chosen color or built-in key (subcategories inherit) */
   colorKey: (id: number | null | undefined) => string | null;
+  /** fixed spending (rent, subscriptions): set on the section, subcategories inherit it */
+  isFixed: (id: number | null | undefined) => boolean;
 };
 
 /** Builds the index once; screens read it through useCategories() from the provider. */
@@ -86,6 +88,7 @@ function useCategoryIndex(): CategoryIndex {
         const root = id != null ? rootOf(id) : undefined;
         return root ? (root.color ?? root.key) : null;
       },
+      isFixed: (id) => (id != null ? (rootOf(id)?.fixed ?? false) : false),
     };
     // i18n.language makes names re-translate when the language changes
     // eslint-disable-next-line react-hooks/exhaustive-deps

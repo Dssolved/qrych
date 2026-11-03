@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -8,29 +8,40 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Line } from 'react-native-svg';
 
 import { makeStyles, usePalette } from '@/lib/theme';
+
+import { Tap } from './Tap';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const draw = { duration: 650, easing: Easing.out(Easing.cubic) };
 
 // ---------- donut ----------
 
-export type DonutSegment = { key: string; value: number; color: string };
+export type DonutSegment = {
+  key: string;
+  value: number;
+  color: string;
+  /** lighter shades of one color (subcategories of a section) */
+  opacity?: number;
+};
 
 type DonutProps = {
   segments: DonutSegment[];
   size?: number;
   thickness?: number;
   selectedKey?: string | null;
-  onSelect?: (key: string | null) => void;
+  onPress?: (key: string) => void;
+  onLongPress?: (key: string) => void;
+  /** a tap on the hole: back from subcategories, clear the selection */
+  onCenterPress?: () => void;
   /** what to show in the hole: total, selected category... */
   children?: ReactNode;
 };
 
 /** Ring chart; segments draw themselves clockwise when the data changes. */
-export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, onSelect, children }: DonutProps) {
+export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, onPress, onLongPress, onCenterPress, children }: DonutProps) {
   const c = usePalette();
   const r = (size - thickness - 6) / 2;
   const circumference = 2 * Math.PI * r;
@@ -46,6 +57,7 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
   }, [dataKey, progress]);
 
   let offset = 0;
+  const hole = size - 2 * (thickness + 8);
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size}>
@@ -63,18 +75,27 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
                 r={r}
                 color={s.color}
                 thickness={selectedKey === s.key ? thickness + 5 : thickness}
-                opacity={dimmed ? 0.3 : 1}
+                opacity={(s.opacity ?? 1) * (dimmed ? 0.3 : 1)}
                 length={Math.max(0, len - gap)}
                 start={start}
                 circumference={circumference}
                 progress={progress}
-                onPress={onSelect ? () => onSelect(selectedKey === s.key ? null : s.key) : undefined}
+                onPress={onPress ? () => onPress(s.key) : undefined}
+                onLongPress={onLongPress ? () => onLongPress(s.key) : undefined}
               />
             );
           })}
       </Svg>
-      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
-        {children}
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none">
+        {onCenterPress ? (
+          <Tap onPress={onCenterPress} scaleTo={0.95} style={{ width: hole, height: hole, borderRadius: hole / 2, alignItems: 'center', justifyContent: 'center' }}>
+            {children}
+          </Tap>
+        ) : (
+          <View pointerEvents="none" style={{ alignItems: 'center' }}>
+            {children}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -91,6 +112,7 @@ function Segment({
   circumference,
   progress,
   onPress,
+  onLongPress,
 }: {
   cx: number;
   r: number;
@@ -102,6 +124,7 @@ function Segment({
   circumference: number;
   progress: SharedValue<number>;
   onPress?: () => void;
+  onLongPress?: () => void;
 }) {
   // the whole ring sweeps from 12 o'clock: each segment appears once the sweep reaches it
   const props = useAnimatedProps(() => {
@@ -123,72 +146,134 @@ function Segment({
       origin={`${cx}, ${cx}`}
       animatedProps={props}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
     />
   );
 }
 
 // ---------- bars ----------
 
-export type Bar = { key: string; label: string; value: number };
+export type Bar = {
+  key: string;
+  /** under the bar; long charts leave it out and label the groups */
+  label?: string;
+  value: number;
+  /** full color: the selected period; the rest take a muted shade of the same color */
+  strong?: boolean;
+  /** unfinished period: a dashed outline up to where it is heading, the actual part filled inside */
+  forecast?: number;
+  /** bars of a group (a year) sit together, a small gap between groups, the group's name under them */
+  group?: string;
+};
 
 type BarProps = {
   bars: Bar[];
   height?: number;
   color: string;
-  /** highlighted bar, e.g. the current month */
-  activeKey?: string;
+  /** dashed line of the average with a small "avg" mark */
+  average?: number | null;
+  averageLabel?: string;
   onPress?: (key: string) => void;
-  /** shows the active bar's value above it */
-  formatValue?: (value: number) => string;
 };
 
-/** Vertical bars that grow in; the active one is colored, the rest neutral. */
-export function BarChart({ bars, height = 110, color, activeKey, onPress, formatValue }: BarProps) {
+/** Muted bars: the same color, lighter (one style for months and years). */
+const MUTED = 0.32;
+
+/** Vertical bars that grow in, grouped by year when the bars say so. */
+export function BarChart({ bars, height = 110, color, average, averageLabel, onPress }: BarProps) {
   const s = useStyles();
   const c = usePalette();
-  const max = Math.max(1, ...bars.map((b) => b.value));
-  const active = bars.find((b) => b.key === activeKey);
+  const max = Math.max(1, ...bars.map((b) => Math.max(b.value, b.forecast ?? 0)), average ?? 0);
+  const groups: { name: string; bars: Bar[] }[] = [];
+  for (const b of bars) {
+    const name = b.group ?? '';
+    if (groups.at(-1)?.name !== name) groups.push({ name, bars: [] });
+    groups.at(-1)!.bars.push(b);
+  }
+  const named = groups.some((g) => g.name);
+  const dense = bars.length > 14;
+  const gap = dense ? 2 : 4;
   return (
     <View>
-      {formatValue && (
-        <Text style={[s.value, { color: active ? c.text : c.muted }]} numberOfLines={1}>
-          {active ? `${active.label} · ${formatValue(active.value)}` : ' '}
-        </Text>
+      <View style={[s.groups, { height }]}>
+        {groups.map((g) => (
+          <View key={g.name} style={[s.group, { flex: g.bars.length, gap }]}>
+            {g.bars.map((b) => (
+              <Tap key={b.key} scaleTo={0.92} disabled={!onPress} style={s.barSlot} onPress={() => onPress?.(b.key)}>
+                {b.forecast != null && b.forecast > b.value && (
+                  <View style={[s.forecast, { height: (b.forecast / max) * height, borderColor: color, borderRadius: dense ? 3 : 6 }]} />
+                )}
+                <GrowingBar ratio={b.value / max} height={height} color={color} opacity={b.strong ? 1 : MUTED} radius={dense ? 3 : 6} />
+              </Tap>
+            ))}
+          </View>
+        ))}
+        {average != null && average > 0 && (
+          <View pointerEvents="none" style={[s.average, { bottom: (average / max) * height - 1 }]}>
+            <Svg width="100%" height={2}>
+              <Line x1="0" y1="1" x2="100%" y2="1" stroke={c.muted} strokeWidth={1.2} strokeDasharray="4 4" />
+            </Svg>
+            {averageLabel && <Text style={s.averageLabel}>{averageLabel}</Text>}
+          </View>
+        )}
+      </View>
+      {bars.some((b) => b.label) && (
+        <View style={s.groups}>
+          {groups.map((g) => (
+            <View key={g.name} style={[s.group, { flex: g.bars.length, gap }]}>
+              {g.bars.map((b) => (
+                <Text key={b.key} style={[s.label, b.strong && { color: c.text }]} numberOfLines={1}>
+                  {b.label}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
       )}
-      <View style={[s.bars, { height }]}>
-        {bars.map((b) => (
-          <Pressable key={b.key} style={s.barSlot} onPress={onPress ? () => onPress(b.key) : undefined}>
-            <GrowingBar ratio={b.value / max} height={height} color={b.key === activeKey ? color : c.pressed} />
-          </Pressable>
-        ))}
-      </View>
-      <View style={s.labels}>
-        {bars.map((b) => (
-          <Text key={b.key} style={[s.label, b.key === activeKey && { color: c.text }]} numberOfLines={1}>
-            {b.label}
-          </Text>
-        ))}
-      </View>
+      {named && (
+        <View style={s.groups}>
+          {groups.map((g) => (
+            <Text key={g.name} style={[s.groupLabel, { flex: g.bars.length }]} numberOfLines={1}>
+              {g.name}
+            </Text>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
-function GrowingBar({ ratio, height, color }: { ratio: number; height: number; color: string }) {
+function GrowingBar({ ratio, height, color, opacity, radius }: { ratio: number; height: number; color: string; opacity: number; radius: number }) {
   const h = useSharedValue(0);
   useEffect(() => {
     // empty months keep a hairline so the axis reads as continuous
     h.set(withTiming(Math.max(3, ratio * height), draw));
   }, [ratio, height, h]);
   const style = useAnimatedStyle(() => ({ height: h.get() }));
-  return <Animated.View style={[{ width: '100%', borderRadius: 6, backgroundColor: color }, style]} />;
+  return <Animated.View style={[{ width: '100%', borderRadius: radius, backgroundColor: color, opacity }, style]} />;
+}
+
+/** A horizontal bar of parts (fixed | everyday), each with its own color. */
+export function SplitBar({ parts, height = 8 }: { parts: { key: string; value: number; color: string }[]; height?: number }) {
+  const c = usePalette();
+  const total = parts.reduce((a, p) => a + p.value, 0);
+  return (
+    <View style={{ flexDirection: 'row', height, borderRadius: height / 2, overflow: 'hidden', backgroundColor: c.surfaceAlt, gap: total > 0 ? 2 : 0 }}>
+      {total > 0 && parts.filter((p) => p.value > 0).map((p) => <View key={p.key} style={{ flex: p.value / total, backgroundColor: p.color }} />)}
+    </View>
+  );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+    groups: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+    group: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
     barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
-    labels: { flexDirection: 'row', gap: 6, marginTop: 6 },
-    label: { ...t.caption, flex: 1, textAlign: 'center', color: c.muted },
-    value: { ...t.subhead, fontWeight: '600', marginBottom: 10, fontVariant: ['tabular-nums'] },
+    forecast: { position: 'absolute', left: 0, right: 0, bottom: 0, borderWidth: 1.5, borderStyle: 'dashed' },
+    average: { position: 'absolute', left: 0, right: 0, height: 2 },
+    averageLabel: { ...t.caption, color: c.muted, position: 'absolute', right: 0, bottom: 3, backgroundColor: c.surface, paddingHorizontal: 3, borderRadius: 4 },
+    label: { ...t.caption, flex: 1, textAlign: 'center', color: c.muted, marginTop: 6 },
+    groupLabel: { ...t.caption, textAlign: 'center', color: c.muted, marginTop: 4 },
   }),
 );

@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { CONTENT_INSET } from './listLayout';
+import { useLocale } from '@/i18n';
 
 type Props = {
   /** "YYYY-MM-DD" */
@@ -23,7 +24,8 @@ type Props = {
 export const DayHeader = memo(function DayHeader({ day, expense, income }: Props) {
   const s = useStyles();
   const c = usePalette();
-  const p = dayParts(day);
+  const loc = useLocale();
+  const p = dayParts(day, loc);
   const accent = p.weekend ? { color: c.weekend } : null;
   // spent first; a day with only income shows it in the spent's place
   const main = expense > 0 ? formatMoney(-expense) : income > 0 ? formatMoney(income, { sign: true }) : null;

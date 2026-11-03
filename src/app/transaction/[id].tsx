@@ -28,6 +28,7 @@ import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
+import { useLocale } from '@/i18n';
 
 type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };
 
@@ -36,6 +37,7 @@ export default function TransactionScreen() {
   const id = Number(idParam);
   usePerfMount('transaction screen', 'tx');
   const { t } = useTranslation();
+  const loc = useLocale();
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
@@ -125,7 +127,7 @@ export default function TransactionScreen() {
             </Pressable>
           )}
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
-          <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
+          <Text style={s.muted}>{formatDateTime(tx.occurredAt, loc)}</Text>
           {isReceipt ? (
             <NoteField id={id} initial={tx.note ?? ''} />
           ) : (
@@ -149,7 +151,7 @@ export default function TransactionScreen() {
             {/* what OFD answered last time: tells a receipt still on its way from a store whose receipts never come */}
             {!!tx.lastAttemptAt && (
               <Text style={s.small}>
-                {[t('tx.lastCheck', { time: formatDateTime(tx.lastAttemptAt) }), tx.status === 'pending' && errorText(t, tx.lastError)]
+                {[t('tx.lastCheck', { time: formatDateTime(tx.lastAttemptAt, loc) }), tx.status === 'pending' && errorText(t, tx.lastError)]
                   .filter(Boolean)
                   .join(' · ')}
               </Text>
@@ -289,6 +291,7 @@ function ManualSummary({
   onCategory: () => void;
 }) {
   const { t } = useTranslation();
+  const loc = useLocale();
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
@@ -300,7 +303,7 @@ function ManualSummary({
           {formatMoney(tx.total)}
         </Text>
         {tx.storeName && <Text style={s.store}>{tx.storeName}</Text>}
-        <Text style={s.muted}>{formatDateTime(tx.occurredAt)}</Text>
+        <Text style={s.muted}>{formatDateTime(tx.occurredAt, loc)}</Text>
         {!!tx.note && <Text style={s.noteText}>{tx.note}</Text>}
         {/* entered by hand while OFD was late: the receipt may still come */}
         {!!tx.qrUrl && !isStale(tx.occurredAt) && <Text style={s.small}>{t('tx.receiptMayCome')}</Text>}

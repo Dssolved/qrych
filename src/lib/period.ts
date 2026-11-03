@@ -1,5 +1,7 @@
 // Analytics periods. A period is a half-open range of local wall-clock days [start, end),
 // stored as "YYYY-MM-DD" strings so SQL can compare them with occurred_at directly.
+import { locale } from '@/i18n';
+
 import { formatDate } from './dates';
 
 export type PeriodKind = 'week' | 'month' | 'year' | 'custom';
@@ -71,21 +73,23 @@ export function elapsedDays(p: Period, today = new Date()): number {
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const fmt = formatDate;
 
 /** "Октябрь", "Октябрь 2025", "27 окт – 2 нояб", "2026", "1 – 15 окт" */
-export function periodLabel(p: Period, now = new Date()): string {
+export function periodLabel(p: Period, loc: string = locale(), now = new Date()): string {
   const start = parseDay(p.start);
   const last = addDays(parseDay(p.end), -1);
   const thisYear = start.getFullYear() === now.getFullYear() && last.getFullYear() === now.getFullYear();
   if (p.kind === 'month') {
-    return capitalize(fmt(start, thisYear ? { month: 'long' } : { month: 'long', year: 'numeric' }));
+    return capitalize(formatDate(start, thisYear ? { month: 'long' } : { month: 'long', year: 'numeric' }, loc));
   }
   if (p.kind === 'year') return String(start.getFullYear());
   const short: Intl.DateTimeFormatOptions = thisYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' };
-  if (dayKey(start) === dayKey(last)) return fmt(start, short);
-  return `${fmt(start, short)} – ${fmt(last, short)}`;
+  if (dayKey(start) === dayKey(last)) return formatDate(start, short, loc);
+  return `${formatDate(start, short, loc)} – ${formatDate(last, short, loc)}`;
 }
+
+/** Months in the trend chart. */
+export const TREND_MONTHS = 12;
 
 /**
  * Months for the trend chart and the one to highlight. The window stays anchored on the current
@@ -95,8 +99,8 @@ export function periodLabel(p: Period, now = new Date()): string {
 export function trendWindow(p: Period, today = new Date()): { months: string[]; active?: string } {
   if (p.kind === 'year') return { months: monthsEndingAt(p, 12) };
   const [selected] = monthsEndingAt(p, 1);
-  const recent = monthsEndingAt(periodAt('month', today), 6);
-  return { months: recent.includes(selected) ? recent : monthsEndingAt(p, 6), active: selected };
+  const recent = monthsEndingAt(periodAt('month', today), TREND_MONTHS);
+  return { months: recent.includes(selected) ? recent : monthsEndingAt(p, TREND_MONTHS), active: selected };
 }
 
 /** Month keys "YYYY-MM" for the `count` months ending with the month containing `end - 1 day`. */
@@ -107,3 +111,49 @@ export function monthsEndingAt(p: Period, count: number): string[] {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   });
 }
+
+/** "YYYY-MM" of a day key or a date-time string */
+export const monthOf = (day: string) => day.slice(0, 7);
+
+/** Month keys from the month of `start` to the month of `end - 1 day`, inclusive. */
+export function monthsBetween(start: string, end: string): string[] {
+  const out: string[] = [];
+  const last = monthOf(dayKey(addDays(parseDay(end), -1)));
+  let [y, m] = start.split('-').map(Number);
+  for (let key = monthOf(start); key <= last; ) {
+    out.push(key);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    key = `${y}-${pad(m)}`;
+  }
+  return out;
+}
+
+/**
+ * Months that lie wholly inside the period and are over by `today`: the ones a "per month" average
+ * can stand on (a month that has only started, or is cut by the period's edge, would drag it down).
+ */
+export function fullMonths(p: Period, today = new Date()): string[] {
+  const current = monthOf(dayKey(today));
+  return monthsBetween(p.start, p.end).filter((m) => {
+    const r = periodAt('month', parseDay(`${m}-01`));
+    return r.start >= p.start && r.end <= p.end && m < current;
+  });
+}
+
+/** Whether today falls inside the period: it is still going, its numbers are not final. */
+export const isCurrent = (p: Period, today = new Date()) => dayKey(today) >= p.start && dayKey(today) < p.end;
+
+/** From the first operation's day to today: "all time". */
+export const allTimePeriod = (firstDay: string, today = new Date()): Period => customPeriod(parseDay(firstDay), today);
+
+/** The custom period is all time: from the first operation to today. */
+export const isAllTime = (p: Period, firstDay: string | null, today = new Date()) =>
+  firstDay != null && p.kind === 'custom' && p.start === firstDay.slice(0, 10) && p.end === dayKey(addDays(today, 1));
+
+/** The `count` periods of the same kind right before `p`, oldest first. */
+export const periodsBefore = (p: Period, count: number): Period[] =>
+  Array.from({ length: count }, (_, i) => shiftPeriod(p, i - count));

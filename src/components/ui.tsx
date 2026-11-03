@@ -8,6 +8,7 @@ import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { Icon, type IconName } from './Icon';
 import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
+import { useLocale } from '@/i18n';
 
 /** ‹ month ›; the label swaps with the same slide + fade as the month's content (dir, see PeriodSwap). */
 export function MonthSwitcher({
@@ -21,10 +22,11 @@ export function MonthSwitcher({
 }) {
   const s = useStyles();
   const c = usePalette();
+  const loc = useLocale();
   return (
     <View style={s.monthRow}>
       <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftMonth(month, -1))} />
-      <PeriodSwap periodKey={month} dir={dir} render={(m) => <Text style={s.monthText}>{formatMonth(m)}</Text>} />
+      <PeriodSwap periodKey={month} dir={dir} render={(m) => <Text style={s.monthText}>{formatMonth(m, loc)}</Text>} />
       <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftMonth(month, 1))} />
     </View>
   );

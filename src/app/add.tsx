@@ -36,6 +36,7 @@ import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
 import { usePerfMount } from '@/lib/perf';
 import { suggestStores } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { useLocale } from '@/i18n';
 
 /**
  * Manual entry in three steps on one screen; the bottom half (under the thumb) changes with the step:
@@ -653,13 +654,14 @@ function CategoryTile({ tile }: { tile: Tile }) {
 /** "Сегодня, 3 ноября" / "Вчера, 2 ноября" / "30 октября, чт" */
 function useDayLabel(iso: string) {
   const { t } = useTranslation();
+  const loc = useLocale();
   const [today] = useState(() => new Date());
   const d = fromLocalIso(iso);
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const date = formatDate(d, { day: 'numeric', month: 'long' });
+  const date = formatDate(d, { day: 'numeric', month: 'long' }, loc);
   if (isSameDay(d, today)) return t('add.dayLabel', { day: t('add.today'), date });
   if (isSameDay(d, yesterday)) return t('add.dayLabel', { day: t('add.yesterday'), date });
-  return formatDay(iso);
+  return formatDay(iso, loc);
 }
 
 /**

@@ -7,10 +7,12 @@ import { formatDateTime } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { clearScanLog, type ScanLogEntry, useScanLog } from '@/lib/scanLog';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { useLocale } from '@/i18n';
 
 /** Timings of recent scanner visits: what makes scanning slow, the camera, finding the code or OFD. */
 export default function ScanLogScreen() {
   const { t, i18n } = useTranslation();
+  const loc = useLocale();
   const c = usePalette();
   const s = useStyles();
   const log = useScanLog();
@@ -47,7 +49,7 @@ export default function ScanLogScreen() {
           <Card key={`${e.at}-${i}`} style={{ gap: 4 }}>
             <View style={s.head}>
               <Text style={[s.title, { color: resultColor(e.result) }]}>{t(`scanLog.result.${e.result}`)}</Text>
-              <Text style={s.meta}>{formatDateTime(e.at)}</Text>
+              <Text style={s.meta}>{formatDateTime(e.at, loc)}</Text>
             </View>
             <Text style={s.body}>
               {(e.result === 'closed'
