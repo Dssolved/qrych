@@ -1,7 +1,7 @@
 // Horizontal swipe between months (main list, stats). Pure decisions, the gesture lives in useMonthSwipe.
 
 /** Touches starting this close to a screen edge belong to Android's back gesture. */
-export const EDGE = 24;
+const EDGE = 24;
 /** Movement before a swipe takes the touch from the list and its rows. */
 const CLAIM_DX = 14;
 /** Distance that flips the month on release, or a shorter fling. */

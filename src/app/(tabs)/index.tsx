@@ -25,7 +25,6 @@ import { direction } from '@/lib/motion';
 import { perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
-import { useDayTotal } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
 
 export default function TransactionsScreen() {
@@ -43,11 +42,10 @@ export default function TransactionsScreen() {
   const checking = useChecking();
   const { hideByTap } = useSettings();
   const hidden = useAmountsHidden();
-  const dayTotal = useDayTotal();
 
   const changeMonth = (delta: -1 | 1) => setNav((n) => ({ month: shiftMonth(n.month, delta), dir: delta }));
   const swipe = useMonthSwipe(changeMonth);
-  const extraData = useMemo(() => ({ checking, dayTotal }), [checking, dayTotal]);
+  
 
   const toggleHidden = () => {
     Haptics.selectionAsync();
@@ -110,11 +108,11 @@ export default function TransactionsScreen() {
               <Text style={s.emptyHint}>{t('list.emptyHint')}</Text>
             </View>
           }
-          // rows also depend on these, not only on the day's data
-          extraData={extraData}
+          // rows also depend on which receipts are being checked, not only on the day's data
+          extraData={checking}
           renderItem={({ item }) =>
             item.kind === 'header' ? (
-              <DayHeader day={item.day.day} expense={item.day.expense} income={item.day.income} total={dayTotal} />
+              <DayHeader day={item.day.day} expense={item.day.expense} income={item.day.income} />
             ) : (
               <DayCard day={item.day} checking={checking} />
             )

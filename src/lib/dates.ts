@@ -64,16 +64,14 @@ export function formatDay(iso: string): string {
   return `${day}, ${weekday}`;
 }
 
-/** Pieces of a day header for "YYYY-MM-DD": "02", "Понедельник", "пн", "ноябрь 2026", "нояб. 2026". */
+/** Pieces of a day header for "YYYY-MM-DD": "02", "Понедельник", "ноябрь 2026". */
 export function dayParts(day: string) {
   const d = fromLocalIso(day);
   const weekday = d.getDay();
   return {
     day: pad(d.getDate()),
     weekday: capitalize(formatDate(d, { weekday: 'long' })),
-    weekdayShort: formatDate(d, { weekday: 'short' }),
     monthYear: formatDate(d, { month: 'long', year: 'numeric' }),
-    monthYearShort: formatDate(d, { month: 'short', year: 'numeric' }),
     weekend: weekday === 0 || weekday === 6,
   };
 }

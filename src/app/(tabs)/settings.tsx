@@ -15,10 +15,9 @@ import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
-import { type DayTotalVariant, type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
-import { DAY_TOTAL_VARIANTS } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
 
 export default function SettingsTab() {
@@ -107,13 +106,6 @@ function SettingsScreen() {
               value={settings.font}
               onChange={(font) => updateSettings({ font })}
               options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
-            />
-            <Text style={s.h}>Day total · dev</Text>
-            <Segmented<DayTotalVariant>
-              value={settings.dayTotal}
-              onChange={(dayTotal) => updateSettings({ dayTotal })}
-              // five short labels fit one row
-              options={DAY_TOTAL_VARIANTS.map((v) => ({ value: v, label: v === 'aligned' ? 'align' : v }))}
             />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />

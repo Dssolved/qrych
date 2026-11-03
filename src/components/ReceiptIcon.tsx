@@ -7,7 +7,7 @@ import { categoryColor, usePalette } from '@/lib/theme';
  * Line icon of a receipt with a QR corner and a torn edge — the app logo drawn in the 24-dp
  * outline style of the Material Symbols around it.
  */
-export function ReceiptGlyph({ size = 24, color }: { size?: number; color: string }) {
+function ReceiptGlyph({ size = 24, color }: { size?: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path

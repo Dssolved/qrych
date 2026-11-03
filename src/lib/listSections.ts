@@ -19,7 +19,7 @@ export type DaySection = {
 type Cats = Pick<CategoryIndex, 'fullName' | 'icon' | 'colorKey'>;
 
 /** Whether a transaction counts in the totals: a receipt OFD has not given yet already has its total from the QR. */
-export const countsInTotals = (tx: Pick<Transaction, 'status'>) => tx.status === 'ok' || tx.status === 'pending';
+const countsInTotals = (tx: Pick<Transaction, 'status'>) => tx.status === 'ok' || tx.status === 'pending';
 
 export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, receiptLabel: string) {
   const perTx = new Map<number, Map<number | null, number>>();

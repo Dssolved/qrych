@@ -11,7 +11,7 @@ function groupThousands(n: number): string {
 }
 
 /** What a hidden amount looks like: same for every sum, so nothing about its size leaks. */
-export const HIDDEN_AMOUNT = '••••';
+const HIDDEN_AMOUNT = '••••';
 
 /** The summary's amounts are hidden only while the option is on: turning it off shows them again. */
 export const amountsHidden = (s: { hideByTap: boolean; hideAmounts: boolean }) => s.hideByTap && s.hideAmounts;

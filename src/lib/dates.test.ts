@@ -9,9 +9,7 @@ describe('day header parts', () => {
     expect(dayParts('2026-11-02')).toEqual({
       day: '02',
       weekday: 'Понедельник',
-      weekdayShort: 'пн',
       monthYear: 'ноябрь 2026',
-      monthYearShort: 'нояб. 2026',
       weekend: false,
     });
   });

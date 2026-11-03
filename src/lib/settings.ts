@@ -10,16 +10,12 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** How the day's total looks in its header (dev-only comparison, see variants.ts) */
-export type DayTotalVariant = 'aligned' | 'pill' | 'line' | 'edge' | 'small';
-
-/** design, font and dayTotal are dev-only comparison switches; the real app ignores them */
+/** design and font are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  dayTotal: DayTotalVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
   /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
@@ -31,24 +27,17 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  dayTotal: 'aligned',
   hideByTap: true,
   hideAmounts: false,
 };
 const listeners = new Set<() => void>();
 
-// variants dropped after a comparison fall back to the default
-const KNOWN: Partial<Record<keyof Settings, readonly string[]>> = {
-  dayTotal: ['aligned', 'pill', 'line', 'edge', 'small'],
-};
-
 function read(): Settings {
   try {
-    const stored = { ...DEFAULTS, ...JSON.parse(Storage.getItemSync('settings') ?? '{}') };
-    for (const [k, values] of Object.entries(KNOWN) as [keyof Settings, readonly string[]][]) {
-      if (!values.includes(String(stored[k]))) Object.assign(stored, { [k]: DEFAULTS[k] });
-    }
-    return stored;
+    const stored = JSON.parse(Storage.getItemSync('settings') ?? '{}');
+    // only known keys: leftovers of removed dev switches (dayHeader, summary...) are dropped
+    const known = Object.keys(DEFAULTS).filter((k) => k in stored);
+    return { ...DEFAULTS, ...Object.fromEntries(known.map((k) => [k, stored[k]])) };
   } catch {
     return DEFAULTS;
   }
