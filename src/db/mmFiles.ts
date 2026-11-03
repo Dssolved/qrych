@@ -13,15 +13,19 @@ export type MmPicked = { transactions: MmTransaction[]; summary: MmSummary } | {
 const COPY = 'mm-import.sqlite';
 
 /** Reads the categories and operations of a Money Manager database file. */
-function readMm(file: File): { categories: MmCategory[]; operations: MmOperation[] } | null {
+async function readMm(file: File): Promise<{ categories: MmCategory[]; operations: MmOperation[] } | null> {
   // a copy in the cache: the picked file may be a content:// URI SQLite cannot open
   const copy = new File(Paths.cache, COPY);
   if (copy.exists) copy.delete();
-  file.copy(copy);
+  // copy() is asynchronous: opening the copy before it finishes reads an empty database
+  await file.copy(copy);
   const mm = openDatabaseSync(COPY, undefined, Paths.cache.uri);
   try {
     const tables = new Set(mm.getAllSync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name));
-    if (!tables.has('INOUTCOME') || !tables.has('ZCATEGORY')) return null;
+    if (!tables.has('INOUTCOME') || !tables.has('ZCATEGORY')) {
+      if (__DEV__) console.warn('[mm] no Money Manager tables', [...tables], file.uri, file.size);
+      return null;
+    }
     const categories = mm.getAllSync<MmCategory>(
       'SELECT uid, NAME AS name, TYPE AS type, pUid, C_IS_DEL AS isDel FROM ZCATEGORY',
     );
@@ -41,10 +45,11 @@ export async function pickMm(): Promise<MmPicked> {
   const res = await File.pickFileAsync({ mimeTypes: ['*/*'] });
   if (res.canceled) return null;
   try {
-    const data = readMm(res.result);
+    const data = await readMm(res.result);
     if (!data) return { error: 'notMm' };
     return parseMm(data.categories, data.operations, importedMmIds(sql));
-  } catch {
+  } catch (e) {
+    if (__DEV__) console.warn('[mm] import failed', e);
     return { error: 'notMm' };
   }
 }
