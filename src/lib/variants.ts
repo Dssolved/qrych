@@ -1,20 +1,13 @@
-import { useMemo } from 'react';
-
-import { type DayCardVariant, type DayTotalVariant, useSettings } from './settings';
+import { type DayTotalVariant, useSettings } from './settings';
 
 // Design variants still being compared on the phone. QRych Dev switches them in Settings → dev;
-// the real app always uses RELEASE. Once one is chosen, the rest are removed (with this file, if empty).
+// the real app always uses the release one. Once one is chosen, remove the rest and this file.
 
-export const DAY_CARD_VARIANTS: DayCardVariant[] = ['line', 'wash'];
-export const DAY_TOTAL_VARIANTS: DayTotalVariant[] = ['beside', 'caption', 'footer'];
+export const DAY_TOTAL_VARIANTS: DayTotalVariant[] = ['aligned', 'pill'];
 
-export type Variants = { dayCard: DayCardVariant; dayTotal: DayTotalVariant };
+const RELEASE_DAY_TOTAL: DayTotalVariant = 'aligned';
 
-const RELEASE: Variants = { dayCard: 'line', dayTotal: 'beside' };
-
-export function useVariants(): Variants {
-  const { dayCard, dayTotal } = useSettings();
-  // stable while nothing changes: the list re-renders its days only when a variant does
-  const dev = useMemo(() => ({ dayCard, dayTotal }), [dayCard, dayTotal]);
-  return __DEV__ ? dev : RELEASE;
+export function useDayTotal(): DayTotalVariant {
+  const { dayTotal } = useSettings();
+  return __DEV__ ? dayTotal : RELEASE_DAY_TOTAL;
 }

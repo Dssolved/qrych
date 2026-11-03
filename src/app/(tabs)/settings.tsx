@@ -15,10 +15,10 @@ import { clearAllData, exportBackup, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
-import { type DayCardVariant, type DayTotalVariant, type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { type DayTotalVariant, type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
-import { DAY_CARD_VARIANTS, DAY_TOTAL_VARIANTS } from '@/lib/variants';
+import { DAY_TOTAL_VARIANTS } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
 
 export default function SettingsTab() {
@@ -107,12 +107,6 @@ function SettingsScreen() {
               value={settings.font}
               onChange={(font) => updateSettings({ font })}
               options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
-            />
-            <Text style={s.h}>Day card · dev</Text>
-            <Segmented<DayCardVariant>
-              value={settings.dayCard}
-              onChange={(dayCard) => updateSettings({ dayCard })}
-              options={DAY_CARD_VARIANTS.map((v) => ({ value: v, label: v }))}
             />
             <Text style={s.h}>Day total · dev</Text>
             <Segmented<DayTotalVariant>

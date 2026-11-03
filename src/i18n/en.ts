@@ -12,11 +12,6 @@ export const en: Resources = {
     checking: 'Checking…',
     stale: 'OFD never gave the receipt',
     andMore: '+{{count}}',
-    ops_one: '{{count}} transaction',
-    ops_few: '{{count}} transactions',
-    ops_many: '{{count}} transactions',
-    ops_other: '{{count}} transactions',
-    dayTotal: 'Day total',
   },
   scan: {
     hint: 'Point the camera at the receipt QR code',

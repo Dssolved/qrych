@@ -10,18 +10,15 @@ import type { FontChoice } from './typography';
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** Day's card in the list: thin border, with or without a faint fill (dev-only comparison, see variants.ts) */
-export type DayCardVariant = 'line' | 'wash';
-/** Where the day's total sits (dev-only comparison, see variants.ts) */
-export type DayTotalVariant = 'beside' | 'caption' | 'footer';
+/** How the day's total looks in its header (dev-only comparison, see variants.ts) */
+export type DayTotalVariant = 'aligned' | 'pill';
 
-/** design, font, dayCard and dayTotal are dev-only comparison switches; the real app ignores them */
+/** design, font and dayTotal are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  dayCard: DayCardVariant;
   dayTotal: DayTotalVariant;
   /** the option: tapping the month summary hides its amounts */
   hideByTap: boolean;
@@ -34,8 +31,7 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  dayCard: 'line',
-  dayTotal: 'beside',
+  dayTotal: 'aligned',
   hideByTap: true,
   hideAmounts: false,
 };
@@ -43,8 +39,7 @@ const listeners = new Set<() => void>();
 
 // variants dropped after a comparison fall back to the default
 const KNOWN: Partial<Record<keyof Settings, readonly string[]>> = {
-  dayCard: ['line', 'wash'],
-  dayTotal: ['beside', 'caption', 'footer'],
+  dayTotal: ['aligned', 'pill'],
 };
 
 function read(): Settings {

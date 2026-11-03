@@ -5,7 +5,8 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } f
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DayFooter, DayHeader } from '@/components/DayHeader';
+import { DayHeader } from '@/components/DayHeader';
+import { CARD_BORDER, LIST_INSET, ROW_PADDING } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodEnter } from '@/components/PeriodEnter';
@@ -18,13 +19,13 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
 import { monthKey, shiftMonth } from '@/lib/dates';
-import { buildSections, type DaySection, type Row } from '@/lib/listSections';
+import { buildSections, type DaySection, listItems, type Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
-import { useVariants, type Variants } from '@/lib/variants';
+import { useDayTotal } from '@/lib/variants';
 import { openScreen } from '@/lib/nav';
 
 export default function TransactionsScreen() {
@@ -42,11 +43,11 @@ export default function TransactionsScreen() {
   const checking = useChecking();
   const { hideByTap } = useSettings();
   const hidden = useAmountsHidden();
-  const variants = useVariants();
+  const dayTotal = useDayTotal();
 
   const changeMonth = (delta: -1 | 1) => setNav((n) => ({ month: shiftMonth(n.month, delta), dir: delta }));
   const swipe = useMonthSwipe(changeMonth);
-  const extraData = useMemo(() => ({ checking, variants }), [checking, variants]);
+  const extraData = useMemo(() => ({ checking, dayTotal }), [checking, dayTotal]);
 
   const toggleHidden = () => {
     Haptics.selectionAsync();
@@ -66,6 +67,7 @@ export default function TransactionsScreen() {
     () => buildSections(txs, sums, cats, t('list.receipt')),
     [txs, sums, cats, t],
   );
+  const { items, sticky } = useMemo(() => listItems(sections), [sections]);
 
   return (
     <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
@@ -83,10 +85,14 @@ export default function TransactionsScreen() {
           onToggleHidden={hideByTap ? toggleHidden : null}
         />
         <FlatList
-          data={sections}
-          keyExtractor={(day) => day.day}
-          // a day is one item: its card is drawn whole, so no seams between rows
-          initialNumToRender={6}
+          data={items}
+          keyExtractor={(item) => item.key}
+          // a day is two items: its header, pinned while the day scrolls (opaque, full width), and
+          // its card, drawn whole so there are no seams between rows
+          stickyHeaderIndices={sticky}
+          // clipped subviews and sticky headers do not mix on Android: a pinned header can vanish
+          removeClippedSubviews={false}
+          initialNumToRender={12}
           windowSize={9}
           refreshControl={
             <RefreshControl
@@ -97,7 +103,7 @@ export default function TransactionsScreen() {
               progressBackgroundColor={c.pressed}
             />
           }
-          contentContainerStyle={{ paddingBottom: 160 }}
+          contentContainerStyle={{ paddingTop: 8, paddingBottom: 160 }}
           ListEmptyComponent={
             <View style={s.empty}>
               <Text style={s.emptyTitle}>{t('list.empty')}</Text>
@@ -106,7 +112,13 @@ export default function TransactionsScreen() {
           }
           // rows also depend on these, not only on the day's data
           extraData={extraData}
-          renderItem={({ item }) => <DayCard day={item} checking={checking} variants={variants} />}
+          renderItem={({ item }) =>
+            item.kind === 'header' ? (
+              <DayHeader day={item.day.day} expense={item.day.expense} income={item.day.income} total={dayTotal} />
+            ) : (
+              <DayCard day={item.day} checking={checking} />
+            )
+          }
         />
       </PeriodEnter>
 
@@ -130,21 +142,16 @@ export default function TransactionsScreen() {
 }
 
 /**
- * A day: its header on the background, then its rows in one card — a thin border, with a faint
- * fill in the 'wash' variant. One view per day, so the card has no seams between rows; the
- * overflow clip keeps the rows' ripple inside the rounded corners.
+ * A day's rows in one card with a thin border, below its sticky header. One view per day, so the
+ * card has no seams between rows; the overflow clip keeps the rows' ripple inside the corners.
  */
-function DayCard({ day, checking, variants }: { day: DaySection; checking: ReadonlySet<number>; variants: Variants }) {
+function DayCard({ day, checking }: { day: DaySection; checking: ReadonlySet<number> }) {
   const s = useStyles();
   return (
-    <View style={s.day}>
-      <DayHeader day={day.day} expense={day.expense} income={day.income} count={day.data.length} total={variants.dayTotal} />
-      <View style={[s.dayCard, variants.dayCard === 'wash' && s.dayCardWash]}>
-        {day.data.map((tx) => (
-          <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} />
-        ))}
-        {variants.dayTotal === 'footer' && <DayFooter expense={day.expense} income={day.income} />}
-      </View>
+    <View style={s.dayCard}>
+      {day.data.map((tx) => (
+        <TransactionRow key={tx.id} tx={tx} checking={checking.has(tx.id)} />
+      ))}
     </View>
   );
 }
@@ -213,17 +220,17 @@ const useStyles = makeStyles((c, t) =>
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
     emptyTitle: { ...t.headline, color: c.text },
     emptyHint: { ...t.subhead, color: c.muted, textAlign: 'center' },
-    // days sit on the same 16-dp grid as the month summary; the header is inset to the rows' icons
-    day: { marginHorizontal: 16, marginTop: 18 },
+    // the cards sit on the summary's grid; the gap to the next day's header is below the card
     dayCard: {
+      marginHorizontal: LIST_INSET,
+      marginBottom: 8,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderWidth: CARD_BORDER,
       borderColor: c.border,
       overflow: 'hidden',
       paddingVertical: 4,
     },
-    dayCardWash: { backgroundColor: c.surface },
-    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
+    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING, paddingVertical: 8, gap: 12 },
     pendingTile: {
       width: 40,
       height: 40,

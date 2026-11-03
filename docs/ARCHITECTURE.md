@@ -26,9 +26,10 @@ src/components/
   charts.tsx             DonutChart и BarChart на react-native-svg с анимацией Reanimated
   PeriodBar.tsx          неделя / месяц / год / свой период (системный выбор даты Material 3)
   Icon.tsx               Material Symbols / SF Symbols по имени
+  listLayout.ts          сетка главной: отступ карточек, рамка, отступ строк → колонки иконок и сумм
   PeriodEnter.tsx        вход нового месяца / периода: сдвиг + fade на UI-потоке после commit (shared values, не layout-анимация)
   ReceiptIcon.tsx        свой глиф «чек с QR-уголком» (SVG) и плитка операции по QR в списке
-  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня (место — dev Day total); день в списке — заголовок над карточкой в рамке (вид — dev Day card)
+  DayHeader.tsx          заголовок дня в списке: число, день недели, месяц и год, итог дня по колонке сумм (вид — dev Day total); липкий заголовок над карточкой дня
   MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает её суммы (crossfade)
 src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
@@ -49,9 +50,9 @@ src/lib/
   theme.ts               палитра, makeStyles, useTypography; palette.generated.ts — сгенерированные цвета
   typography.ts          шрифты и шкала текста
   settings.ts            настройки (язык, тема, скрытие сумм, dev-переключатели) в expo-sqlite/kv-store
-  variants.ts            дизайн-варианты, которые ещё сравниваются в QRych Dev (вид карточки дня, место итога дня); в релизе — выбранный по умолчанию
+  variants.ts            дизайн-варианты, которые ещё сравниваются в QRych Dev (вид суммы за день); в релизе — выбранный по умолчанию
   motion.ts              параметры анимации смены месяца, направление
-  listSections.ts        группировка операций месяца по дням для главной, итоги дня и месяца
+  listSections.ts        группировка операций месяца по дням для главной, итоги дня и месяца; элементы списка (липкий заголовок + карточка)
   swipe.ts               когда горизонтальный жест — свайп по месяцам и куда он листает
   scanLog.ts             журнал сканов (время камеры, поиска кода, ОФД) в kv-store, последние 50
   dates.ts, money.ts, errors.ts

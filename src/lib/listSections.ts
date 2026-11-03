@@ -70,3 +70,21 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
 
   return { sections: [...byDay.values()], expense, income };
 }
+
+/** A list item of the main screen: a day's header (sticky) or its card of rows. */
+export type ListItem = { kind: 'header' | 'card'; key: string; day: DaySection };
+
+/**
+ * Flattens days into header + card items for a FlatList with sticky headers: the header is its
+ * own item (so stickyHeaderIndices can pin it), the card stays one item (drawn whole, no seams).
+ */
+export function listItems(sections: DaySection[]): { items: ListItem[]; sticky: number[] } {
+  const items: ListItem[] = [];
+  const sticky: number[] = [];
+  for (const day of sections) {
+    sticky.push(items.length);
+    items.push({ kind: 'header', key: `h${day.day}`, day });
+    items.push({ kind: 'card', key: `c${day.day}`, day });
+  }
+  return { items, sticky };
+}

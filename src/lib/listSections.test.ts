@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Transaction } from '@/db/schema';
 
-import { buildSections } from './listSections';
+import { buildSections, listItems } from './listSections';
 
 const cats = {
   fullName: (id: number | null | undefined) => (id == null ? 'Без категории' : `cat${id}`),
@@ -64,5 +64,24 @@ describe('day sections', () => {
   it('a day with only income has no spending', () => {
     const { sections } = buildSections([tx('2026-11-05T10:00:00', 1_000_00, { kind: 'income' })], [], cats, 'Чек');
     expect(sections[0]).toMatchObject({ expense: 0, income: 1_000_00 });
+  });
+});
+
+describe('sticky list items', () => {
+  it('each day is a sticky header followed by one card', () => {
+    const { sections } = buildSections(
+      [tx('2026-11-02T18:00:00', 100), tx('2026-11-02T09:00:00', 200), tx('2026-11-01T10:00:00', 300)],
+      [],
+      cats,
+      'Чек',
+    );
+    const { items, sticky } = listItems(sections);
+    expect(items.map((i) => i.key)).toEqual(['h2026-11-02', 'c2026-11-02', 'h2026-11-01', 'c2026-11-01']);
+    expect(sticky).toEqual([0, 2]);
+    expect(items[1].day.data).toHaveLength(2);
+  });
+
+  it('an empty month has no items', () => {
+    expect(listItems([])).toEqual({ items: [], sticky: [] });
   });
 });
