@@ -77,7 +77,6 @@ export const en: Resources = {
     splitShort: 'Split',
     partOf: 'Part of the purchase · {{rest}} left',
     partTooBig: 'Parts must add up to less than the total',
-    storePlaceholder: 'Where (optional)',
     where: 'Where',
     allCategories: 'All categories',
     dayLabel: '{{day}}, {{date}}',

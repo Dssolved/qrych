@@ -75,7 +75,6 @@ export const ru = {
     splitShort: 'Разделить',
     partOf: 'Часть покупки · осталось {{rest}}',
     partTooBig: 'Части должны быть меньше общей суммы',
-    storePlaceholder: 'Где (необязательно)',
     where: 'Где',
     allCategories: 'Все категории',
     dayLabel: '{{day}}, {{date}}',

@@ -34,7 +34,6 @@ import { tileLines } from '@/lib/labels';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
 import { usePerfMount } from '@/lib/perf';
-import { useEntryPos } from '@/lib/settings';
 import { suggestStores } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -45,8 +44,8 @@ import { makeStyles, usePalette } from '@/lib/theme';
  * "+" next to it saves and starts the next entry right away (same kind and date).
  * Income has no split and no "where": salary, scholarship and interest are not bought anywhere.
  * On the details step the amount and the category sit right above the details card, under the thumb;
- * Where the amount sits after its step is compared in QRych Dev (Entry pos · dev): where it was
- * typed, same size (steady), or centered in the free space, a bit smaller (center).
+ * The amount stays where and as big as it was typed on the other steps; the category and "split"
+ * pills appear under it. Save and "+" do nothing until the entry is complete.
  */
 type Step = 'amount' | 'category' | 'details';
 /** a part of a split purchase: its own amount and category; the rest of the total stays in the main category */
@@ -59,8 +58,6 @@ const amountOf = (expr: string) => {
   return v != null ? toTiyn(v) : 0;
 };
 
-/** On the other steps the amount stays big in the middle, a little smaller than while typing it. */
-const HERO_SCALE = 0.78;
 /** suggestion rows come and go: what is below them slides instead of jumping */
 const ROW_LAYOUT = LinearTransition.duration(150);
 
@@ -86,8 +83,7 @@ export default function AddScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const entryPos = useEntryPos();
-  // where the amount row stood on the amount step (y in the main area): 'steady' keeps it there
+  // where the amount row stood on the amount step (y in the main area): the other steps keep it there
   const [amountTop, setAmountTop] = useState<number | null>(null);
   // "+" (save and add another) turns an edited entry into a new one
   const [editId, setEditId] = useState(() => (idParam ? Number(idParam) : undefined));
@@ -278,8 +274,8 @@ export default function AddScreen() {
     };
   });
 
-  // steady needs to know where the amount stood; opened straight on the details (editing), it centers
-  const steady = entryPos === 'steady' && amountTop != null;
+  // opened straight on the details (editing), there was no amount step to keep the place of: centered
+  const steady = amountTop != null;
   const heroY = useRef(0);
   const pickedFor = target == null ? categoryId : (parts[target]?.categoryId ?? null);
   const showCategory = !!category && category.kind === kind;
@@ -354,7 +350,7 @@ export default function AddScreen() {
         />
       </View>
 
-      {/* typing the amount: centered above the keypad; later: where it was typed (steady) or centered (center) */}
+      {/* typing the amount: centered above the keypad; later: exactly where it was typed */}
       <View
         style={s.main}
         onLayout={(e) => {
@@ -375,7 +371,6 @@ export default function AddScreen() {
             <HeroAmount
               text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
               empty={step === 'amount' && !editedExpr}
-              small={step !== 'amount' && !steady}
               onPress={step === 'amount' ? undefined : toAmount}
               notice={step === 'amount' && target == null ? notice : undefined}
               onRowLayout={(y) => {
@@ -438,12 +433,15 @@ export default function AddScreen() {
         )}
         {/* always in place, also while a part is entered: the keypad must not jump under the thumb */}
         <View style={s.saveRow}>
-          <Button title={t('common.save')} variant="primary" onPress={save} style={[s.saveButton, !ready && s.notReady]} />
+          {/* incomplete: they just don't respond — no message, no press animation */}
+          <Button title={t('common.save')} variant="primary" onPress={save} disabled={!ready} style={s.saveButton} />
           <Tap
             onPress={saveMore}
+            disabled={!ready}
             scaleTo={0.9}
             accessibilityRole="button"
             accessibilityLabel={t('add.saveMore')}
+            accessibilityState={{ disabled: !ready }}
             style={[s.moreButton, !ready && s.notReady]}>
             <Icon name="add" size={24} color={c.text} />
           </Tap>
@@ -454,43 +452,35 @@ export default function AddScreen() {
 }
 
 /**
- * The amount: big while typed; on the other steps the same (steady) or a bit smaller (center).
- * Scaled, not resized, so nothing around it jumps. The "saved" notice floats above it, outside
- * the layout, so it never pushes the amount.
+ * The amount, the same size on every step. The "saved" notice floats above it, outside the
+ * layout, so it never pushes the amount.
  */
 function HeroAmount({
   text,
   empty,
-  small,
   notice,
   onPress,
   onRowLayout,
 }: {
   text: string;
   empty: boolean;
-  small: boolean;
   notice?: { text: string; at: number };
   onPress?: () => void;
   onRowLayout: (y: number) => void;
 }) {
   const s = useStyles();
   const c = usePalette();
-  const scale = useSharedValue(small ? HERO_SCALE : 1);
-  useEffect(() => {
-    scale.set(withTiming(small ? HERO_SCALE : 1, { duration: 220 }));
-  }, [small, scale]);
-  const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <View onLayout={(e) => onRowLayout(e.nativeEvent.layout.y)}>
       {notice && <SavedNotice key={notice.at} text={notice.text} />}
       <Tap onPress={onPress} disabled={!onPress} scaleTo={0.97}>
-        <Animated.View style={[s.amountRow, scaled]}>
+        <View style={s.amountRow}>
           {/* neutral while typing: red and green are for the list */}
           <Text style={[s.amount, { color: empty ? c.faint : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
             {text}
           </Text>
           <Text style={s.currency}>₸</Text>
-        </Animated.View>
+        </View>
       </Tap>
     </View>
   );
@@ -892,6 +882,6 @@ const useStyles = makeStyles((c, t) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    notReady: { opacity: 0.4 },
+    notReady: { opacity: 0.5 },
   }),
 );
