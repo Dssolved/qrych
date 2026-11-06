@@ -31,7 +31,7 @@ export default function ScanLogScreen() {
             log.length > 0 ? <IconButton icon="trash" color={c.muted} label={t('scanLog.clear')} onPress={clearScanLog} /> : null,
         }}
       />
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         {log.length === 0 && <Text style={s.empty}>{t('scanLog.empty')}</Text>}
         {log.length > 1 && (
           <Card style={{ gap: 4 }}>

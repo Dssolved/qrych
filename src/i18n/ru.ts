@@ -1,6 +1,6 @@
 export const ru = {
   tabs: { transactions: 'Операции', stats: 'Статистика', settings: 'Настройки' },
-  common: { cancel: 'Отмена', delete: 'Удалить', save: 'Сохранить', edit: 'Изменить', no: 'Нет' },
+  common: { back: 'Назад', cancel: 'Отмена', delete: 'Удалить', save: 'Сохранить', edit: 'Изменить', no: 'Нет' },
   summary: { expenses: 'Расходы', income: 'Доходы', balance: 'Итого', hide: 'Скрыть суммы', show: 'Показать суммы' },
   list: {
     empty: 'Пока пусто',
@@ -200,6 +200,8 @@ export const ru = {
     byReceipts_other: 'по чекам QR · {{count}} чека',
     allTime: 'Всё время',
     pickDates: 'Выбрать даты',
+    pickFrom: 'С какого дня',
+    pickTo: 'По какой день',
     customTitle: 'Свой период',
     months_one: '{{count}} месяц',
     months_few: '{{count}} месяца',

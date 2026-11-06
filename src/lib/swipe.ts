@@ -1,6 +1,6 @@
 // Horizontal swipe between months (main list, stats). Pure decisions, the gesture lives in useMonthSwipe.
 
-/** Touches starting this close to a screen edge belong to Android's back gesture. */
+/** Touches starting this close to a screen edge belong to the back gesture. */
 const EDGE = 24;
 /** Movement before a swipe takes the touch from the list and its rows. */
 const CLAIM_DX = 14;
@@ -28,3 +28,8 @@ export function swipeStep({ dx, vx }: { dx: number; vx: number }): -1 | 0 | 1 {
   return dx < 0 ? 1 : -1;
 }
 
+
+/** Whether a move is a swipe to the right that began at the left edge of the screen. */
+export function isEdgeSwipe({ dx, dy }: Move, startX: number): boolean {
+  return startX < EDGE && dx > CLAIM_DX && dx > Math.abs(dy) * 2;
+}

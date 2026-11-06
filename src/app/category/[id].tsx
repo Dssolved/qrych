@@ -93,7 +93,7 @@ export default function CategoryScreen() {
   return (
     <>
       <Stack.Screen options={{ title: `${cats.icon(rootId)} ${cats.name(rootId)}` }} />
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         <Card style={s.hero}>
           <Text style={s.period}>{periodLabel(period, loc, today)}</Text>
           <Text style={[s.total, { color: income ? c.income : c.expense }]}>{money(total)}</Text>

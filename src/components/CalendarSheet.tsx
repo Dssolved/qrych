@@ -27,17 +27,31 @@ export function CalendarSheet(props: Props) {
 const WEEK = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** The picker as a bottom sheet of its own. */
+function Sheet({ value, onPick, onClose }: Props) {
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <Pressable style={s.backdrop} onPress={onClose} />
+      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={s.handle} />
+        <CalendarPicker value={value} onPick={onPick} />
+      </View>
+    </Modal>
+  );
+}
+
 /**
- * Date picker as a bottom sheet: "Today" / "Yesterday" on top, then a month grid (weeks from
- * Monday) with ‹ › to page months. Future days are inactive, the picked one is in the accent.
+ * Date picker: "Today" / "Yesterday" on top, then a month grid (weeks from Monday) with ‹ › to
+ * page months. Future days are inactive, the picked one is in the accent.
  * Plain JS, so no native module (the system picker is a dialog in the middle of the screen).
  */
-function Sheet({ value, onPick, onClose }: Props) {
+export function CalendarPicker({ title, value, onPick }: { title?: string; value: Date; onPick: (day: Date) => void }) {
   const { t } = useTranslation();
   const loc = useLocale();
   const c = usePalette();
   const s = useStyles();
-  const insets = useSafeAreaInsets();
   const [today] = useState(() => new Date());
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const [shown, setShown] = useState(() => ({ year: value.getFullYear(), month: value.getMonth() }));
@@ -49,68 +63,65 @@ function Sheet({ value, onPick, onClose }: Props) {
   };
 
   return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={s.handle} />
-        <View style={s.quick}>
-          {[
-            { label: t('add.today'), day: today },
-            { label: t('add.yesterday'), day: yesterday },
-          ].map((q) => {
-            const active = isSameDay(q.day, value);
+    <>
+      {title && <Text style={s.title}>{title}</Text>}
+      <View style={s.quick}>
+        {[
+          { label: t('add.today'), day: today },
+          { label: t('add.yesterday'), day: yesterday },
+        ].map((q) => {
+          const active = isSameDay(q.day, value);
+          return (
+            <Tap key={q.label} onPress={() => onPick(q.day)} style={[s.quickChip, active && s.quickChipActive]}>
+              <Text style={[s.quickText, active && s.quickTextActive]}>{q.label}</Text>
+            </Tap>
+          );
+        })}
+      </View>
+      <View style={s.monthRow}>
+        <IconButton icon="chevronLeft" color={c.muted} onPress={() => page(-1)} />
+        <Text style={s.monthText}>
+          {capitalize(formatDate(new Date(shown.year, shown.month, 1), { month: 'long', year: 'numeric' }, loc))}
+        </Text>
+        {atToday ? <View style={s.arrowGap} /> : <IconButton icon="chevronRight" color={c.muted} onPress={() => page(1)} />}
+      </View>
+      <View style={s.week}>
+        {WEEK.map((d) => (
+          <Text key={d.getDay()} style={s.weekday}>
+            {formatDate(d, { weekday: 'short' }, loc)}
+          </Text>
+        ))}
+      </View>
+      {weeks.map((week, w) => (
+        <View key={w} style={s.week}>
+          {week.map((day, i) => {
+            if (!day) return <View key={i} style={s.cell} />;
+            const future = isAfterDay(day, today);
+            const picked = isSameDay(day, value);
+            const weekend = i >= 5;
             return (
-              <Tap key={q.label} onPress={() => onPick(q.day)} style={[s.quickChip, active && s.quickChipActive]}>
-                <Text style={[s.quickText, active && s.quickTextActive]}>{q.label}</Text>
-              </Tap>
+              <View key={i} style={s.cell}>
+                <Tap
+                  onPress={() => onPick(day)}
+                  disabled={future}
+                  scaleTo={0.9}
+                  style={[s.day, picked && s.dayPicked, isSameDay(day, today) && !picked && s.dayToday]}>
+                  <Text
+                    style={[
+                      s.dayText,
+                      weekend && { color: c.weekend },
+                      future && { color: c.faint },
+                      picked && { color: c.onAccent },
+                    ]}>
+                    {day.getDate()}
+                  </Text>
+                </Tap>
+              </View>
             );
           })}
         </View>
-        <View style={s.monthRow}>
-          <IconButton icon="chevronLeft" color={c.muted} onPress={() => page(-1)} />
-          <Text style={s.monthText}>
-            {capitalize(formatDate(new Date(shown.year, shown.month, 1), { month: 'long', year: 'numeric' }, loc))}
-          </Text>
-          {atToday ? <View style={s.arrowGap} /> : <IconButton icon="chevronRight" color={c.muted} onPress={() => page(1)} />}
-        </View>
-        <View style={s.week}>
-          {WEEK.map((d) => (
-            <Text key={d.getDay()} style={s.weekday}>
-              {formatDate(d, { weekday: 'short' }, loc)}
-            </Text>
-          ))}
-        </View>
-        {weeks.map((week, w) => (
-          <View key={w} style={s.week}>
-            {week.map((day, i) => {
-              if (!day) return <View key={i} style={s.cell} />;
-              const future = isAfterDay(day, today);
-              const picked = isSameDay(day, value);
-              const weekend = i >= 5;
-              return (
-                <View key={i} style={s.cell}>
-                  <Tap
-                    onPress={() => onPick(day)}
-                    disabled={future}
-                    scaleTo={0.9}
-                    style={[s.day, picked && s.dayPicked, isSameDay(day, today) && !picked && s.dayToday]}>
-                    <Text
-                      style={[
-                        s.dayText,
-                        weekend && { color: c.weekend },
-                        future && { color: c.faint },
-                        picked && { color: c.onAccent },
-                      ]}>
-                      {day.getDate()}
-                    </Text>
-                  </Tap>
-                </View>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    </Modal>
+      ))}
+    </>
   );
 }
 
@@ -119,6 +130,7 @@ const useStyles = makeStyles((c, t) =>
     backdrop: { flex: 1, backgroundColor: c.overlay },
     sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 12 },
     handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
+    title: { ...t.title, color: c.text, paddingHorizontal: 4, marginBottom: 8 },
     quick: { flexDirection: 'row', gap: 8, paddingHorizontal: 4 },
     quickChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surface },
     quickChipActive: { backgroundColor: c.accent },

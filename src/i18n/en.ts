@@ -2,7 +2,7 @@ import type { Resources } from './ru';
 
 export const en: Resources = {
   tabs: { transactions: 'Activity', stats: 'Stats', settings: 'Settings' },
-  common: { cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
+  common: { back: 'Back', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
   summary: { expenses: 'Spent', income: 'Income', balance: 'Balance', hide: 'Hide amounts', show: 'Show amounts' },
   list: {
     empty: 'Nothing yet',
@@ -202,6 +202,8 @@ export const en: Resources = {
     byReceipts_other: 'by QR receipts · {{count}} receipts',
     allTime: 'All time',
     pickDates: 'Pick dates',
+    pickFrom: 'From',
+    pickTo: 'To',
     customTitle: 'Custom period',
     months_one: '{{count}} month',
     months_few: '{{count}} months',

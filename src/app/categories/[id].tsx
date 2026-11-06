@@ -1,10 +1,11 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
-import { SortableList } from '@/components/SortableList';
+import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, Toggle } from '@/components/ui';
 import {
@@ -53,6 +54,7 @@ export default function CategoryEditScreen() {
 }
 
 function Editor({ id, parentId, kindParam }: { id: number | null; parentId: number | null; kindParam: Kind }) {
+  const { dragging, scrollProps } = useDragScrollLock();
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();
@@ -134,7 +136,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <Animated.ScrollView animatedProps={scrollProps} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Card style={s.nameCard}>
           <EmojiTile emoji={icon} colorKey={tileColor} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -152,7 +154,6 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
               placeholder={t('categories.namePlaceholder')}
               placeholderTextColor={c.faint}
               style={s.input}
-              autoFocus={id == null}
               returnKeyType="done"
             />
           </View>
@@ -233,6 +234,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
                 {subs.some((x) => !x.archived) && (
                   <Card style={s.list}>
                     <SortableList
+                      dragging={dragging}
                       data={subs.filter((x) => !x.archived)}
                       keyOf={(x) => x.id}
                       rowHeight={CATEGORY_ROW_HEIGHT}
@@ -289,7 +291,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
             </View>
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </>
   );
 }

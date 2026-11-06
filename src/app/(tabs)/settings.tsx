@@ -73,7 +73,7 @@ function SettingsScreen() {
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12 }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12 }}>
       <Text style={s.title}>{t('settings.title')}</Text>
 
       <Card style={{ gap: 14 }}>

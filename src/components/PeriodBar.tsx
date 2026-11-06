@@ -1,5 +1,5 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,19 +25,19 @@ import {
 } from '@/lib/period';
 import { makeStyles, usePalette } from '@/lib/theme';
 
+import { CalendarPicker } from './CalendarSheet';
 import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 import { IconButton, Segmented } from './ui';
 
 /**
- * Asks for a date with the system (Material 3) picker; resolves null when dismissed.
+ * Android: asks for a date with the system (Material 3) picker; resolves null when dismissed.
  * The Material picker works in UTC: local midnight in UTC+5 is the previous day there,
  * so dates go in and come out at local noon, far from any day boundary.
  */
-function pickDate(value: Date): Promise<Date | null> {
+function pickDateAndroid(value: Date): Promise<Date | null> {
   const noon = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
   return new Promise((resolve) => {
-    if (Platform.OS !== 'android') return resolve(null);
     DateTimePickerAndroid.open({
       value: noon(value),
       mode: 'date',
@@ -68,15 +68,30 @@ export function PeriodBar({
   const s = useStyles();
   const c = usePalette();
   const [choosing, setChoosing] = useState(false);
+  // iOS: the two days are picked right in the open sheet; `from` is null until the first is picked
+  const [picking, setPicking] = useState<{ from: Date | null } | null>(null);
+
+  const lastDay = parseDay(period.end);
+  lastDay.setDate(lastDay.getDate() - 1);
+
+  const closeSheet = () => {
+    setChoosing(false);
+    setPicking(null);
+  };
 
   const pickDates = async () => {
+    if (Platform.OS !== 'android') return setPicking({ from: null });
     setChoosing(false);
-    const from = await pickDate(parseDay(period.start));
+    const from = await pickDateAndroid(parseDay(period.start));
     if (!from) return;
-    const lastDay = parseDay(period.end);
-    lastDay.setDate(lastDay.getDate() - 1);
-    const to = await pickDate(lastDay < from ? from : lastDay);
+    const to = await pickDateAndroid(lastDay < from ? from : lastDay);
     if (to) onChange(customPeriod(from, to));
+  };
+
+  const pickDay = (day: Date) => {
+    if (!picking?.from) return setPicking({ from: day });
+    closeSheet();
+    onChange(customPeriod(picking.from, day));
   };
 
   const setKind = (kind: PeriodKind) => {
@@ -131,23 +146,35 @@ export function PeriodBar({
         visible={choosing}
         allTime={firstDay ? rangeOf(allTimePeriod(firstDay, today)) : null}
         onAllTime={() => {
-          setChoosing(false);
+          closeSheet();
           if (firstDay) onChange(allTimePeriod(firstDay, today));
         }}
         onDates={pickDates}
-        onClose={() => setChoosing(false)}
+        onClose={closeSheet}
+        calendar={
+          picking && (
+            <CalendarPicker
+              // remounted for the second day, so it opens on that day's month
+              key={picking.from ? 'to' : 'from'}
+              title={t(picking.from ? 'stats.pickTo' : 'stats.pickFrom')}
+              value={picking.from ? (lastDay < picking.from ? picking.from : lastDay) : parseDay(period.start)}
+              onPick={pickDay}
+            />
+          )
+        }
       />
     </View>
   );
 }
 
-/** "Custom": all time (from the first operation) or two days picked with the system picker. */
+/** "Custom": all time (from the first operation) or two picked days. */
 function CustomSheet({
   visible,
   allTime,
   onAllTime,
   onDates,
   onClose,
+  calendar,
 }: {
   visible: boolean;
   /** range of all time, null when there is nothing yet */
@@ -155,6 +182,8 @@ function CustomSheet({
   onAllTime: () => void;
   onDates: () => void;
   onClose: () => void;
+  /** replaces the options while the days are picked in this sheet */
+  calendar: ReactNode;
 }) {
   const { t } = useTranslation();
   const s = useStyles();
@@ -165,16 +194,20 @@ function CustomSheet({
       <Pressable style={s.backdrop} onPress={onClose} />
       <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
         <View style={s.handle} />
-        <Text style={s.sheetTitle}>{t('stats.customTitle')}</Text>
-        {allTime && (
-          <Tap highlight onPress={onAllTime} style={s.option}>
-            <Text style={s.optionText}>{t('stats.allTime')}</Text>
-            <Text style={s.optionSub}>{allTime}</Text>
-          </Tap>
+        {calendar || (
+          <>
+            <Text style={s.sheetTitle}>{t('stats.customTitle')}</Text>
+            {allTime && (
+              <Tap highlight onPress={onAllTime} style={s.option}>
+                <Text style={s.optionText}>{t('stats.allTime')}</Text>
+                <Text style={s.optionSub}>{allTime}</Text>
+              </Tap>
+            )}
+            <Tap highlight onPress={onDates} style={s.option}>
+              <Text style={s.optionText}>{t('stats.pickDates')}</Text>
+            </Tap>
+          </>
         )}
-        <Tap highlight onPress={onDates} style={s.option}>
-          <Text style={s.optionText}>{t('stats.pickDates')}</Text>
-        </Tap>
       </View>
     </Modal>
   );
