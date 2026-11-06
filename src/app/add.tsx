@@ -333,7 +333,7 @@ export default function AddScreen() {
       <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
     </Tap>
   );
-  // a new expense can become a split until an amount is typed; the place stays, so the keypad does not jump
+  // a new expense can become a split until an amount is typed; it floats over the free space, nothing moves
   const canStartSplit = !forSplit && !editId && !income;
 
   return (
@@ -409,20 +409,15 @@ export default function AddScreen() {
             )}
           </Animated.View>
         </Animated.View>
-      </View>
-
-      <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
-        {step === 'amount' && canStartSplit && (
-          <Tap
-            onPress={() => router.replace('/split/new')}
-            disabled={!!expr}
-            scaleTo={0.96}
-            accessibilityLabel={t('split.title')}
-            style={[s.splitPill, !!expr && s.splitPillHidden]}>
+        {step === 'amount' && canStartSplit && !expr && (
+          <Tap onPress={() => router.replace('/split/new')} scaleTo={0.96} accessibilityLabel={t('split.title')} style={s.splitPill}>
             <Icon name="split" size={16} color={c.muted} />
             <Text style={s.splitPillText}>{t('split.title')}</Text>
           </Tap>
         )}
+      </View>
+
+      <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
         {step === 'amount' && (
           <Keypad
             value={editedExpr}
@@ -542,16 +537,16 @@ const useStyles = makeStyles((c, t) =>
     splitPill: {
       flexDirection: 'row',
       alignItems: 'center',
+      position: 'absolute',
+      bottom: 8,
       alignSelf: 'center',
       gap: 4,
       paddingHorizontal: 12,
       paddingVertical: 6,
-      marginBottom: 8,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
     },
-    splitPillHidden: { opacity: 0 },
     splitPillText: { ...t.callout, color: c.muted },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen

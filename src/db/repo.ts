@@ -17,6 +17,7 @@ import {
   type ParsedReceipt,
 } from '@/lib/ofd';
 
+import { withTopCategory } from './analytics';
 import { db } from './client';
 import {
   bankNotifications,
@@ -483,14 +484,45 @@ export const storeUses = (): StoreUse[] =>
     .all()
     .map((r) => ({ name: r.name!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
 
-/** Every operation that has tags, receipts included: the list of known tags is built from them. */
-export const tagUses = () =>
-  db
-    .select({ tags: transactions.tags, last: transactions.occurredAt })
+/** Tags with the categories they go with, in the form of storeUses: suggested the same way. A split has no items of its own. */
+export function tagUses(): StoreUse[] {
+  const rows = db
+    .selectDistinct({ id: transactions.id, tags: transactions.tags, last: transactions.occurredAt, categoryId: items.categoryId })
     .from(transactions)
+    .leftJoin(items, eq(items.transactionId, transactions.id))
     .where(isNotNull(transactions.tags))
+    .all();
+  const uses = new Map<string, StoreUse>();
+  for (const { tags, last, categoryId } of rows) {
+    for (const name of tags ?? []) {
+      const key = `${name}|${categoryId}`;
+      const prev = uses.get(key);
+      uses.set(key, { name, categoryId, count: (prev?.count ?? 0) + 1, last: prev && prev.last > last ? prev.last : last });
+    }
+  }
+  return [...uses.values()];
+}
+
+export type ValueUse = { value: string; count: number; locked?: boolean };
+
+/** Every tag and the number of operations it is on. */
+export function tagCounts(): ValueUse[] {
+  const counts = new Map<string, number>();
+  for (const { tags } of db.select({ tags: transactions.tags }).from(transactions).where(isNotNull(transactions.tags)).all()) {
+    for (const tag of tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return [...counts].map(([value, count]) => ({ value, count }));
+}
+
+/** Every place and the number of operations there. A store from a receipt is locked: it can be renamed, not removed. */
+export const placeCounts = (): ValueUse[] =>
+  db
+    .select({ name: transactions.storeName, count: count(), receipts: sql<number>`sum(${transactions.source} = 'qr')` })
+    .from(transactions)
+    .where(and(isNotNull(transactions.storeName), ne(transactions.storeName, '')))
+    .groupBy(transactions.storeName)
     .all()
-    .map((r) => ({ tags: r.tags!, last: r.last }));
+    .map((r) => ({ value: r.name!, count: r.count, locked: r.receipts > 0 }));
 
 // ---------- editing ----------
 
@@ -541,14 +573,14 @@ function learn(t: Tx, item: Item, categoryId: number) {
     .run();
 }
 
+const saveMerchantName = (t: Tx, bin: string, name: string) =>
+  t.insert(merchants).values({ bin, name }).onConflictDoUpdate({ target: merchants.bin, set: { name } }).run();
+
 export function renameMerchant(bin: string, name: string) {
   const clean = name.trim();
   if (!clean) return;
   db.transaction((t) => {
-    t.insert(merchants)
-      .values({ bin, name: clean })
-      .onConflictDoUpdate({ target: merchants.bin, set: { name: clean } })
-      .run();
+    saveMerchantName(t, bin, clean);
     t.update(transactions).set({ storeName: clean }).where(eq(transactions.storeBin, bin)).run();
   });
 }
@@ -584,14 +616,46 @@ export function deleteItem(itemId: number): () => void {
     });
 }
 
-/** Removes a tag from every operation that has it. */
-export function deleteTag(tag: string) {
+const replaced = (list: string[], from: string, to: string | null) => [...new Set(list.flatMap((x) => (x === from ? (to ?? []) : x)))];
+
+function replaceTag(from: string, to: string | null) {
   db.transaction((t) => {
     for (const { id, tags } of t.select({ id: transactions.id, tags: transactions.tags }).from(transactions).where(isNotNull(transactions.tags)).all()) {
-      if (!tags?.includes(tag)) continue;
-      const left = tags.filter((x) => x !== tag);
-      t.update(transactions).set({ tags: left.length ? left : null }).where(eq(transactions.id, id)).run();
+      if (!tags?.includes(from)) continue;
+      const next = replaced(tags, from, to);
+      t.update(transactions).set({ tags: next.length ? next : null }).where(eq(transactions.id, id)).run();
     }
+  });
+}
+
+/** Takes a tag off every operation that has it. */
+export const deleteTag = (tag: string) => replaceTag(tag, null);
+/** Renames a tag everywhere; into a tag that exists, the two become one. */
+export const renameTag = (from: string, to: string) => replaceTag(from, to);
+
+function replaceInSplits(t: Tx, from: string, to: string | null) {
+  for (const { id, places } of t.select({ id: transactions.id, places: transactions.places }).from(transactions).where(isNotNull(transactions.places)).all()) {
+    if (!places?.includes(from)) continue;
+    const next = replaced(places, from, to);
+    t.update(transactions).set({ places: next.length ? next : null }).where(eq(transactions.id, id)).run();
+  }
+}
+
+/** Renames a place everywhere; the name holds for the store's future receipts too. */
+export function renamePlace(from: string, to: string) {
+  db.transaction((t) => {
+    const stores = t.selectDistinct({ bin: transactions.storeBin }).from(transactions).where(and(eq(transactions.storeName, from), isNotNull(transactions.storeBin))).all();
+    for (const { bin } of stores) saveMerchantName(t, bin!, to);
+    t.update(transactions).set({ storeName: to }).where(eq(transactions.storeName, from)).run();
+    replaceInSplits(t, from, to);
+  });
+}
+
+/** Clears a place from manual entries and splits; what a receipt says stays. */
+export function deletePlace(place: string) {
+  db.transaction((t) => {
+    t.update(transactions).set({ storeName: null }).where(and(eq(transactions.storeName, place), eq(transactions.source, 'manual'))).run();
+    replaceInSplits(t, place, null);
   });
 }
 
@@ -661,7 +725,10 @@ export function saveSplit(input: SplitInput): number {
       : t.insert(transactions).values({ ...values, total: 0 }).returning({ id: transactions.id }).get().id;
     t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, id)).run();
     const ids = [...input.existingIds, ...input.newLines.map((line) => writeManual(t, line))];
+    // an operation taken from another split must not leave that one empty
+    const others = t.selectDistinct({ parentId: transactions.parentId }).from(transactions).where(and(inArray(transactions.id, ids), isNotNull(transactions.parentId))).all();
     t.update(transactions).set({ parentId: id }).where(inArray(transactions.id, ids)).run();
+    for (const { parentId } of others) syncSplit(t, parentId!);
     syncSplit(t, id);
     return id;
   });
@@ -676,30 +743,6 @@ export function deleteSplit(id: number, withOperations: boolean) {
   });
 }
 
-export type SplitLine = {
-  id: number;
-  source: Transaction['source'];
-  total: number;
-  note: string | null;
-  storeName: string | null;
-  occurredAt: string;
-  /** its biggest category */
-  categoryId: number | null;
-};
-
-function withTopCategory(rows: Omit<SplitLine, 'categoryId'>[]): SplitLine[] {
-  if (!rows.length) return [];
-  const lines = db
-    .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: items.sum })
-    .from(items)
-    .where(inArray(items.transactionId, rows.map((r) => r.id)))
-    .all();
-  return rows.map((row) => ({
-    ...row,
-    categoryId: lines.filter((l) => l.transactionId === row.id).sort((a, b) => b.sum - a.sum)[0]?.categoryId ?? null,
-  }));
-}
-
 const lineFields = {
   id: transactions.id,
   source: transactions.source,
@@ -709,6 +752,8 @@ const lineFields = {
   occurredAt: transactions.occurredAt,
 };
 
+export type SplitLine = ReturnType<typeof splitCandidates>[number];
+
 /** The operations of a split's screen, in the order given. */
 export function splitLines(ids: number[]): SplitLine[] {
   if (!ids.length) return [];
@@ -717,7 +762,7 @@ export function splitLines(ids: number[]): SplitLine[] {
 }
 
 /** What can join a split of this month: expenses that are done and in no other split, the newest first. */
-export const splitCandidates = (month: string, except: number[]): SplitLine[] =>
+export const splitCandidates = (month: string, except: number[]) =>
   withTopCategory(
     db
       .select(lineFields)

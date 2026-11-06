@@ -1,23 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeTag, suggestNotes, suggestTags } from './notes';
+import { normalizeTag, suggestNotes } from './notes';
 
 describe('tags', () => {
   it('normalizes what was typed', () => {
     expect(normalizeTag(' #Поездка, ')).toBe('поездка');
     expect(normalizeTag('#')).toBe('');
-  });
-
-  it('suggests known tags by use', () => {
-    const uses = [
-      { tags: ['поездка'], last: '2026-10-01' },
-      { tags: ['поездка', 'друзья'], last: '2026-10-02' },
-      { tags: ['друзья'], last: '2026-10-05' },
-      { tags: ['подарок'], last: '2026-09-01' },
-    ];
-    expect(suggestTags(uses, '', 5)).toEqual(['друзья', 'поездка', 'подарок']);
-    expect(suggestTags(uses, 'по', 5)).toEqual(['поездка', 'подарок']);
-    expect(suggestTags(uses, 'поездка', 5)).toEqual([]); // already typed in full
   });
 });
 

@@ -1,6 +1,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
+import { DEFAULT_STATS_BLOCKS, type StatsBlock } from './statsBlocks';
 import type { DesignBase } from './theme';
 import type { FontChoice } from './typography';
 
@@ -25,8 +26,11 @@ type Settings = {
   backupDirLost: boolean;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
-  /** tags in the order the user dragged them to; the rest follow by use */
-  tagOrder: string[];
+  /** added by hand in settings: suggested even before any operation has them */
+  savedTags: string[];
+  savedPlaces: string[];
+  /** the Stats tab's blocks, in the order shown */
+  statsBlocks: StatsBlock[];
 };
 
 const DEFAULTS: Settings = {
@@ -35,7 +39,9 @@ const DEFAULTS: Settings = {
   design: 'ink',
   font: 'onest',
   hideAmounts: false,
-  tagOrder: [],
+  savedTags: [],
+  savedPlaces: [],
+  statsBlocks: DEFAULT_STATS_BLOCKS,
   autoBackup: false,
   backupDir: null,
   lastBackupAt: null,

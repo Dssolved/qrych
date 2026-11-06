@@ -6,8 +6,9 @@ import Animated from 'react-native-reanimated';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
-import { counterpartyUses, noteHistory, storeUses } from '@/db/repo';
+import { counterpartyUses, noteHistory } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
+import { useKnownPlaces } from '@/hooks/useKnownValues';
 import { useLocale } from '@/i18n';
 import { formatDate, formatDay, fromLocalIso, isSameDay, withDay } from '@/lib/dates';
 import { suggestNotes } from '@/lib/notes';
@@ -74,7 +75,7 @@ export function DetailsPanel({
   const c = usePalette();
   const s = useStyles();
   const history = useDbQuery(noteHistory, ['transactions', 'items']);
-  const places = useDbQuery(storeUses, ['transactions', 'items']);
+  const places = useKnownPlaces();
   const sources = useDbQuery(counterpartyUses, ['transactions', 'items']);
   const [field, setField] = useState<Field>(null);
   const [calendar, setCalendar] = useState(false);
@@ -135,6 +136,7 @@ export function DetailsPanel({
           onChange={onTags}
           draft={tagDraft}
           onDraft={onTagDraft}
+          categoryId={categoryId}
           onFocus={() => setField('tags')}
           onBlur={() => setField((f) => (f === 'tags' ? null : f))}
           style={s.tagRow}

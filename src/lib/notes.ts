@@ -44,29 +44,3 @@ export function withDraftTag(tags: string[], draft: string): string[] {
   const tag = normalizeTag(draft);
   return tag && !tags.includes(tag) ? [...tags, tag] : tags;
 }
-
-/** Every known tag with its number of operations: the user's order first, then the most used and most recent. */
-export function tagStats(uses: { tags: string[]; last: string }[], order: string[] = []): { tag: string; count: number }[] {
-  const stats = new Map<string, { count: number; last: string }>();
-  for (const { tags, last } of uses) {
-    for (const tag of tags) {
-      const prev = stats.get(tag) ?? { count: 0, last: '' };
-      stats.set(tag, { count: prev.count + 1, last: last > prev.last ? last : prev.last });
-    }
-  }
-  const place = (tag: string) => {
-    const i = order.indexOf(tag);
-    return i < 0 ? order.length : i;
-  };
-  return [...stats]
-    .sort(([ta, a], [tb, b]) => place(ta) - place(tb) || b.count - a.count || (b.last > a.last ? 1 : b.last < a.last ? -1 : 0))
-    .map(([tag, { count }]) => ({ tag, count }));
-}
-
-/** Known tags matching what's typed, in the order of tagStats. */
-export function suggestTags(uses: { tags: string[]; last: string }[], query: string, limit: number, order: string[] = []): string[] {
-  return tagStats(uses, order)
-    .map((x) => x.tag)
-    .filter((tag) => tag.startsWith(query) && tag !== query)
-    .slice(0, limit);
-}

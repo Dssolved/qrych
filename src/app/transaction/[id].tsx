@@ -1,7 +1,7 @@
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { CalendarSheet } from '@/components/CalendarSheet';
@@ -11,6 +11,7 @@ import { TagField } from '@/components/entry/TagField';
 import { Icon } from '@/components/Icon';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
+import { TextDialog } from '@/components/TextDialog';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import { canEnterManually, checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
 import {
@@ -41,7 +42,8 @@ import { useLocale } from '@/i18n';
 type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };
 
 export default function TransactionScreen() {
-  const { id: idParam, notice } = useLocalSearchParams<{ id: string; notice?: string }>();
+  // inSplit: opened from a split's screen, which may hold it unsaved: from here no other split can claim it
+  const { id: idParam, notice, inSplit } = useLocalSearchParams<{ id: string; notice?: string; inSplit?: string }>();
   const id = Number(idParam);
   usePerfMount('transaction screen', 'tx');
   const { t } = useTranslation();
@@ -232,7 +234,7 @@ export default function TransactionScreen() {
         {!isReceipt && (
           <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />
         )}
-        {split ? (
+        {inSplit ? null : split ? (
           <Button title={t('split.partOf', { name: split.title ?? '' })} icon="split" onPress={() => openScreen(`/split/${split.id}`)} />
         ) : (
           tx.kind === 'expense' &&
@@ -276,7 +278,9 @@ export default function TransactionScreen() {
       />
 
       {renaming && tx.storeBin && (
-        <RenameDialog
+        <TextDialog
+          title={t('tx.renameTitle')}
+          hint={t('tx.renameHint')}
           initial={tx.storeName ?? ''}
           onClose={() => setRenaming(false)}
           onSave={(name) => renameMerchant(tx.storeBin!, name)}
@@ -374,44 +378,6 @@ function ManualSummary({
   );
 }
 
-// Alert.prompt is iOS-only, so a tiny modal instead
-function RenameDialog({ initial, onSave, onClose }: { initial: string; onSave: (v: string) => void; onClose: () => void }) {
-  const { t } = useTranslation();
-  const c = usePalette();
-  const s = useStyles();
-  const [value, setValue] = useState(initial);
-  return (
-    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <View style={s.dialogBackdrop}>
-        <Card style={{ width: '86%', gap: 12 }}>
-          <Text style={s.store}>{t('tx.renameTitle')}</Text>
-          <Text style={s.muted}>{t('tx.renameHint')}</Text>
-          <TextInput
-            value={value}
-            onChangeText={setValue}
-            autoFocus
-            selectTextOnFocus
-            style={s.input}
-            placeholderTextColor={c.faint}
-          />
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title={t('common.cancel')} onPress={onClose} style={{ flex: 1 }} />
-            <Button
-              title={t('common.save')}
-              variant="primary"
-              onPress={() => {
-                onSave(value);
-                onClose();
-              }}
-              style={{ flex: 1 }}
-            />
-          </View>
-        </Card>
-      </View>
-    </Modal>
-  );
-}
-
 /** A receipt's comment, saved a moment after typing stops and on leaving the screen. */
 function NoteField({ id, initial }: { id: number; initial: string }) {
   const { t } = useTranslation();
@@ -490,14 +456,5 @@ const useStyles = makeStyles((c, t) =>
     autoTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: c.surfaceAlt, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
     autoText: { ...t.tag, color: c.muted },
     itemSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
-    dialogBackdrop: { flex: 1, backgroundColor: c.overlay, justifyContent: 'center', alignItems: 'center' },
-    input: {
-      backgroundColor: c.bg,
-      color: c.text,
-      borderRadius: 12,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      ...t.body,
-    },
   }),
 );

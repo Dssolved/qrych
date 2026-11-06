@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
@@ -114,14 +114,9 @@ function SettingsScreen() {
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <Tap highlight onPress={() => openScreen('/categories')} style={s.navRow}>
-          <Icon name="category" size={24} color={c.text} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={s.h}>{t('categories.title')}</Text>
-            <Text style={s.muted}>{t('categories.hint')}</Text>
-          </View>
-          <Icon name="chevronRight" size={22} color={c.faint} />
-        </Tap>
+        <ListsRow icon="category" title={t('categories.title')} hint={t('categories.hint')} onPress={() => openScreen('/categories')} />
+        <ListsRow icon="tag" title={t('tags.title')} hint={t('tags.hint')} onPress={() => openScreen('/tags')} divider />
+        <ListsRow icon="place" title={t('places.title')} hint={t('places.hint')} onPress={() => openScreen('/places')} divider />
       </Card>
 
       {collectorAvailable && <CollectorCard />}
@@ -168,10 +163,26 @@ function SettingsScreen() {
         if (clearStep === 1) return setClearStep(2);
         setClearStep(0);
         clearAllData();
+        updateSettings({ savedTags: [], savedPlaces: [] });
       }}
     />
     <ConfirmSheet visible={!!error} title={t('settings.error')} lines={error ? [error] : []} onClose={() => setError(undefined)} />
     </View>
+  );
+}
+
+function ListsRow({ icon, title, hint, divider, onPress }: { icon: IconName; title: string; hint: string; divider?: boolean; onPress: () => void }) {
+  const c = usePalette();
+  const s = useStyles();
+  return (
+    <Tap highlight onPress={onPress} style={[s.navRow, divider && s.navDivider]}>
+      <Icon name={icon} size={24} color={c.text} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.h}>{title}</Text>
+        <Text style={s.muted}>{hint}</Text>
+      </View>
+      <Icon name="chevronRight" size={22} color={c.faint} />
+    </Tap>
   );
 }
 

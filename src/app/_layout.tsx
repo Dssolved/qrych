@@ -126,6 +126,10 @@ export default function RootLayout() {
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />
         <Stack.Screen name="categories/[id]" options={{ title: '' }} />
+        <Stack.Screen name="tags" options={{ title: t('tags.title') }} />
+        <Stack.Screen name="places" options={{ title: t('places.title') }} />
+        <Stack.Screen name="tag" options={{ title: '' }} />
+        <Stack.Screen name="stats-blocks" options={{ title: t('statsBlocks.title') }} />
         <Stack.Screen name="bank-notifications" options={{ title: t('bank.title') }} />
         <Stack.Screen name="scan-log" options={{ title: t('scanLog.title') }} />
       </Stack>

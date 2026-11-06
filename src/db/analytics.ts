@@ -6,7 +6,7 @@
 // so a receipt split across categories counts in each of them. Totals are summed over what was
 // paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
 // and a receipt OFD has not given yet already has its total from the QR but no items.
-import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 
 import type { Period } from '@/lib/period';
 
@@ -247,7 +247,7 @@ export function firstDay(source?: 'qr'): string | null {
 }
 
 /** Where a category's money went: store of a receipt or "Где" of a manual entry, by sum. */
-export function placeSums(p: Period, categoryIds: number[] | null, kind: Kind, limit = 5) {
+export function placeSums(p: Period, categoryIds: number[] | null | undefined, kind: Kind, limit = 5) {
   if (categoryIds?.length === 0) return [];
   return db
     .select({
@@ -257,9 +257,126 @@ export function placeSums(p: Period, categoryIds: number[] | null, kind: Kind, l
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds), sql`coalesce(${transactions.storeName}, '') <> ''`))
+    .where(and(inPeriod(p), eq(transactions.kind, kind), categoryIds === undefined ? undefined : inCategories(categoryIds), sql`coalesce(${transactions.storeName}, '') <> ''`))
     .groupBy(transactions.storeName)
     .orderBy(desc(sql`sum(${items.sum})`))
     .limit(limit)
+    .all();
+}
+
+/** Adds each operation's biggest category. */
+export function withTopCategory<T extends { id: number }>(rows: T[]): (T & { categoryId: number | null })[] {
+  if (!rows.length) return [];
+  const lines = db
+    .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: items.sum })
+    .from(items)
+    .where(inArray(items.transactionId, rows.map((r) => r.id)))
+    .all();
+  return rows.map((row) => ({
+    ...row,
+    categoryId: lines.filter((l) => l.transactionId === row.id).sort((a, b) => b.sum - a.sum)[0]?.categoryId ?? null,
+  }));
+}
+
+/** The largest operations of a period; a split counts through its operations. */
+export const biggestOperations = (p: Period, kind: Kind, limit = 5) =>
+  withTopCategory(
+    db
+      .select({
+        id: transactions.id,
+        source: transactions.source,
+        total: transactions.total,
+        note: transactions.note,
+        storeName: transactions.storeName,
+        occurredAt: transactions.occurredAt,
+      })
+      .from(transactions)
+      .where(and(inPeriod(p), eq(transactions.kind, kind), ne(transactions.source, 'split')))
+      .orderBy(desc(transactions.total))
+      .limit(limit)
+      .all(),
+  );
+
+// ---------- tags ----------
+
+/**
+ * Operations with tags, the newest first. A tag on a split covers its operations and is counted on the
+ * split: the same tag on one of them does not count again.
+ */
+export function taggedOperations(kind: Kind, p?: Period) {
+  const rows = db
+    .select({
+      id: transactions.id,
+      source: transactions.source,
+      total: transactions.total,
+      title: transactions.title,
+      note: transactions.note,
+      storeName: transactions.storeName,
+      occurredAt: transactions.occurredAt,
+      tags: transactions.tags,
+      parentId: transactions.parentId,
+    })
+    .from(transactions)
+    .where(
+      and(
+        p && gte(transactions.occurredAt, p.start),
+        p && lt(transactions.occurredAt, p.end),
+        eq(transactions.kind, kind),
+        inArray(transactions.status, ['ok', 'pending']),
+        isNotNull(transactions.tags),
+      ),
+    )
+    .orderBy(desc(transactions.occurredAt), desc(transactions.id))
+    .all();
+  const parentIds = [...new Set(rows.flatMap((r) => r.parentId ?? []))];
+  const parents = new Map(
+    parentIds.length
+      ? db.select({ id: transactions.id, tags: transactions.tags }).from(transactions).where(inArray(transactions.id, parentIds)).all().map((r) => [r.id, r.tags])
+      : [],
+  );
+  return rows
+    .map((r) => {
+      const covered = r.parentId != null ? parents.get(r.parentId) : null;
+      return { ...r, tags: (r.tags ?? []).filter((tag) => !covered?.includes(tag)) };
+    })
+    .filter((r) => r.tags.length > 0);
+}
+
+export type TaggedOperation = ReturnType<typeof taggedOperations>[number];
+
+/** What went on each tag in a period, biggest first. One operation counts in each of its tags. */
+export function tagSums(p: Period, kind: Kind) {
+  const sums = new Map<string, { sum: number; times: number }>();
+  for (const op of taggedOperations(kind, p)) {
+    for (const tag of op.tags) {
+      const prev = sums.get(tag) ?? { sum: 0, times: 0 };
+      sums.set(tag, { sum: prev.sum + op.total, times: prev.times + 1 });
+    }
+  }
+  return [...sums].map(([tag, v]) => ({ tag, ...v })).sort((a, b) => b.sum - a.sum);
+}
+
+/** The operations themselves: the given ones, and the ones inside the given splits. */
+const orInSplit = (ids: number[]) => or(inArray(transactions.id, ids), inArray(transactions.parentId, ids));
+
+export function operationCategorySums(ids: number[]) {
+  if (!ids.length) return [];
+  return db
+    .select({ categoryId: items.categoryId, sum: sql<number>`sum(${items.sum})` })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(orInSplit(ids), eq(transactions.status, 'ok')))
+    .groupBy(items.categoryId)
+    .all();
+}
+
+export function operationPlaceSums(ids: number[]) {
+  if (!ids.length) return [];
+  return db
+    .select({ name: transactions.storeName, sum: sql<number>`sum(${transactions.total})`, times: sql<number>`count(*)` })
+    .from(transactions)
+    .where(and(orInSplit(ids), sql`coalesce(${transactions.storeName}, '') <> ''`))
+    .groupBy(transactions.storeName)
+    .orderBy(desc(sql`sum(${transactions.total})`))
     .all();
 }

@@ -1,7 +1,10 @@
-// "Where" suggestions on the manual entry: places where the picked category usually happens first
+// Suggestions on the manual entry, for "where", "who from" and tags: what goes with the picked category first
 // («Такси» → «Яндекс Go»), then the rest, each group by how often and how recently.
 
 export type StoreUse = { name: string; categoryId: number | null; count: number; last: string };
+
+/** Adds the values saved by hand in settings: no operation has them yet, so they come last. */
+export const withSaved = (uses: StoreUse[], saved: string[]): StoreUse[] => [...uses, ...saved.map((name) => ({ name, categoryId: null, count: 0, last: '' }))];
 
 export function suggestStores(uses: StoreUse[], opts: { query: string; categoryId: number | null; limit: number }): string[] {
   const q = opts.query.trim().toLowerCase();

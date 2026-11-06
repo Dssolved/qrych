@@ -10,14 +10,16 @@ import { PillField } from '@/components/entry/PillField';
 import { TagField } from '@/components/entry/TagField';
 import { Icon } from '@/components/Icon';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
-import { ReceiptTile } from '@/components/ReceiptIcon';
+import { OperationRow } from '@/components/OperationRow';
 import { SplitPicker } from '@/components/SplitPicker';
 import { Tap } from '@/components/Tap';
-import { Button, Card, EmojiTile, IconButton, Toggle } from '@/components/ui';
-import { deleteSplit, getTransaction, saveManual, saveSplit, splitChildren, splitLines, storeUses } from '@/db/repo';
+import { Button, Card, IconButton, Toggle } from '@/components/ui';
+import { deleteSplit, getTransaction, saveManual, saveSplit, splitChildren, splitLines } from '@/db/repo';
+import type { TxSource } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
+import { useKnownPlaces } from '@/hooks/useKnownValues';
 import { useLocale } from '@/i18n';
 import { formatDateTime, fromLocalIso, toLocalIso, withDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
@@ -87,7 +89,7 @@ export default function SplitScreen() {
         .filter((p) => p && !removedPlaces.includes(p)),
     ),
   ];
-  const known = useDbQuery(storeUses, ['transactions', 'items']);
+  const known = useKnownPlaces();
   const count = lines.length + drafts.length;
   const total = lines.reduce((sum, l) => sum + l.total, 0) + drafts.reduce((sum, d) => sum + d.input.amount, 0);
 
@@ -225,12 +227,12 @@ export default function SplitScreen() {
               <LineRow
                 key={`e${line.id}`}
                 first={i === 0}
-                receipt={line.source === 'qr'}
+                source={line.source}
                 categoryId={line.categoryId}
                 note={line.note}
                 store={line.storeName}
                 amount={line.total}
-                onPress={() => openScreen(`/transaction/${line.id}`)}
+                onPress={() => openScreen({ pathname: '/transaction/[id]', params: { id: String(line.id), inSplit: '1' } })}
                 onRemove={() => removeLine(line.id)}
               />
             ))}
@@ -238,7 +240,7 @@ export default function SplitScreen() {
               <LineRow
                 key={`d${draft.key}`}
                 first={lines.length === 0 && i === 0}
-                receipt={false}
+                source="manual"
                 categoryId={draft.input.categoryId}
                 note={draft.input.note}
                 store={draft.input.store}
@@ -336,7 +338,7 @@ export default function SplitScreen() {
 
 function LineRow({
   first,
-  receipt,
+  source,
   categoryId,
   note,
   store,
@@ -345,7 +347,7 @@ function LineRow({
   onRemove,
 }: {
   first: boolean;
-  receipt: boolean;
+  source: TxSource;
   categoryId: number | null;
   note: string | null;
   store: string | null;
@@ -355,29 +357,19 @@ function LineRow({
 }) {
   const { t } = useTranslation();
   const c = usePalette();
-  const s = useStyles();
   const cats = useCategories();
-  const details = [note, receipt ? null : store].filter(Boolean).join(' · ');
+  const receipt = source === 'qr';
   return (
-    <Tap highlight onPress={onPress} style={[s.line, !first && s.divider]}>
-      {receipt ? (
-        <ReceiptTile colorKey={cats.colorKey(categoryId)} size={36} />
-      ) : (
-        <EmojiTile emoji={cats.icon(categoryId)} colorKey={cats.colorKey(categoryId)} size={36} />
-      )}
-      <View style={{ flex: 1 }}>
-        <Text style={s.lineName} numberOfLines={1}>
-          {receipt ? (store ?? cats.fullName(categoryId)) : cats.fullName(categoryId)}
-        </Text>
-        {!!details && (
-          <Text style={s.lineMeta} numberOfLines={1}>
-            {details}
-          </Text>
-        )}
-      </View>
-      <Text style={s.lineSum}>{formatMoney(amount)}</Text>
-      <IconButton icon="close" size={18} color={c.faint} onPress={onRemove} label={t('common.delete')} />
-    </Tap>
+    <OperationRow
+      source={source}
+      categoryId={categoryId}
+      name={receipt ? (store ?? cats.fullName(categoryId)) : cats.fullName(categoryId)}
+      meta={[note, receipt ? null : store].filter(Boolean).join(' · ')}
+      amount={formatMoney(amount)}
+      divider={!first}
+      onPress={onPress}
+      trailing={<IconButton icon="close" size={18} color={c.faint} onPress={onRemove} label={t('common.delete')} />}
+    />
   );
 }
 
@@ -393,10 +385,6 @@ const useStyles = makeStyles((c, t) =>
     divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     section: { ...t.subhead, fontWeight: '600', color: c.muted, marginTop: 4 },
     lines: { padding: 0, overflow: 'hidden' },
-    line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 12, paddingRight: 4, paddingVertical: 8 },
-    lineName: { ...t.callout, fontWeight: '500', color: c.text },
-    lineMeta: { ...t.caption, color: c.muted },
-    lineSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
     addRow: { flexDirection: 'row', gap: 8 },
     addButton: { flex: 1 },
     footer: { paddingHorizontal: 16, paddingTop: 8, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, backgroundColor: c.bg },

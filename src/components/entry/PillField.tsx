@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type StyleProp, StyleSheet, Text, TextInput, View, type ViewStyle } from 'react-native';
 
@@ -26,7 +26,6 @@ export function PillField({
   onDraft,
   onFocus,
   onBlur,
-  action,
   style,
   inset,
 }: {
@@ -42,8 +41,6 @@ export function PillField({
   onDraft?: (text: string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  /** a small button at the end of the row */
-  action?: ReactNode;
   style?: StyleProp<ViewStyle>;
   /** the suggestions line up with a padded row */
   inset?: boolean;
@@ -113,7 +110,6 @@ export function PillField({
             style={s.input}
           />
         </View>
-        {action}
       </View>
       {chips.length > 0 && <Suggestions chips={chips} inset={inset} />}
     </>

@@ -31,7 +31,7 @@ const ICONS = {
   calendar: { md: 'calendar_today', sf: 'calendar' },
   note: { md: 'chat_bubble', sf: 'text.bubble' },
   place: { md: 'location_on', sf: 'mappin' },
-  split: { md: 'call_split', sf: 'arrow.triangle.branch' },
+  split: { md: 'stacks', sf: 'square.stack.3d.up' },
   done: { md: 'check_circle', sf: 'checkmark.circle.fill' },
   tag: { md: 'sell', sf: 'tag' },
   settings: { md: 'settings', sf: 'gearshape' },
