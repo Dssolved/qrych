@@ -119,14 +119,14 @@ export default function TransactionsScreen() {
 
       <View style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }]}>
         <Tap
-          style={s.fabSmall}
+          style={[s.fab, s.fabAdd]}
           scaleTo={0.9}
           onPress={() => {
             perfMark('add');
             openScreen('/add');
           }}
           accessibilityLabel={t('add.new')}>
-          <Icon name="add" size={28} color={c.text} />
+          <Icon name="add" size={32} color={c.text} />
         </Tap>
         <Tap style={s.fab} scaleTo={0.9} onPress={() => openScreen('/scan')} accessibilityLabel={t('scan.hint')}>
           <Icon name="qr" size={32} color={c.onAccent} />
@@ -328,21 +328,13 @@ const useStyles = makeStyles((c, t) =>
     fabs: { position: 'absolute', right: 20, bottom: 24, alignItems: 'center', gap: 14 },
     fab: {
       backgroundColor: c.accent,
-      width: 64,
-      height: 64,
+      width: 58,
+      height: 58,
       borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
       elevation: 6,
     },
-    fabSmall: {
-      backgroundColor: c.surfaceAlt,
-      width: 48,
-      height: 48,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      elevation: 3,
-    },
+    fabAdd: { backgroundColor: c.surfaceAlt },
   }),
 );
