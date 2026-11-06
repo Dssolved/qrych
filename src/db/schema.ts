@@ -15,7 +15,8 @@ import {
 
 export type Kind = 'expense' | 'income';
 /** mm: imported from Money Manager (DECISIONS «Импорт из Money Manager») */
-export type TxSource = 'manual' | 'qr' | 'mm';
+/** split: a named group of other operations, which point at it with parent_id */
+export type TxSource = 'manual' | 'qr' | 'mm' | 'split';
 export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */
@@ -60,6 +61,13 @@ export const transactions = sqliteTable(
     storeName: text('store_name'),
     storeBin: text('store_bin'),
     storeAddress: text('store_address'),
+    // who an income came from: not a store, so it stays out of store stats and suggestions
+    counterparty: text('counterparty'),
+    tags: text('tags', { mode: 'json' }).$type<string[]>(),
+    // a split's own fields: its required name, the places of its operations, and the link from them to it
+    title: text('title'),
+    places: text('places', { mode: 'json' }).$type<string[]>(),
+    parentId: integer('parent_id').references((): AnySQLiteColumn => transactions.id, { onDelete: 'set null' }),
     // receipt-only fields
     qrUrl: text('qr_url'),
     kkmId: text('kkm_id'),
@@ -74,6 +82,7 @@ export const transactions = sqliteTable(
   },
   (t) => [
     index('transactions_occurred_at_idx').on(t.occurredAt),
+    index('transactions_parent_idx').on(t.parentId),
     uniqueIndex('transactions_receipt_uq').on(t.kkmId, t.fiscalId),
     // partial: only imported rows have it, and queries by source alone must not pick this index
     uniqueIndex('transactions_external_uq').on(t.source, t.externalId).where(sql`${t.externalId} IS NOT NULL`),

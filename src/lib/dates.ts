@@ -33,6 +33,13 @@ export function fromLocalIso(s: string): Date {
   return new Date(y, m - 1, d, hh, mm, ss || 0);
 }
 
+/** The same local time on another day. */
+export function withDay(iso: string, day: Date): string {
+  const next = fromLocalIso(iso);
+  next.setFullYear(day.getFullYear(), day.getMonth(), day.getDate());
+  return toLocalIso(next);
+}
+
 /** "2026-10" */
 export type MonthKey = string;
 

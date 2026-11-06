@@ -7,6 +7,9 @@ import { makeStyles } from '@/lib/theme';
 
 import { Button } from './ui';
 
+/** How long a closing sheet takes: iOS drops a screen change made while a modal is still going away. */
+export const SHEET_CLOSE_MS = 350;
+
 /**
  * A question as a bottom sheet in the app's look (the system alert looks foreign): title, text, cancel / confirm.
  * Without `confirm` it only tells something and has one button. Change the content instead of opening a second

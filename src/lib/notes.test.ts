@@ -1,37 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { completeTag, extractTags, suggestNotes, suggestTags, typedTag } from './notes';
+import { normalizeTag, suggestNotes, suggestTags } from './notes';
 
 describe('tags', () => {
-  it('extracts, lowercases and dedupes', () => {
-    expect(extractTags('Ужин #Поездка-Алматы и #поездка-алматы, #work_2')).toEqual(['поездка-алматы', 'work_2']);
-    expect(extractTags('без тегов')).toEqual([]);
-    expect(extractTags('#Қазақ')).toEqual(['қазақ']);
-  });
-
-  it('finds the tag being typed at the end', () => {
-    expect(typedTag('ужин #по')).toBe('по');
-    expect(typedTag('ужин #')).toBe('');
-    expect(typedTag('#отпуск')).toBe('отпуск');
-    expect(typedTag('ужин #по ')).toBeNull();
-    expect(typedTag('цена#5')).toBeNull(); // "#" inside a word is not a tag
-  });
-
-  it('completes the typed tag', () => {
-    expect(completeTag('ужин #по', 'поездка')).toBe('ужин #поездка ');
-    expect(completeTag('#', 'отпуск')).toBe('#отпуск ');
+  it('normalizes what was typed', () => {
+    expect(normalizeTag(' #Поездка, ')).toBe('поездка');
+    expect(normalizeTag('#')).toBe('');
   });
 
   it('suggests known tags by use', () => {
-    const notes = [
-      { note: 'такси #поездка', last: '2026-10-01' },
-      { note: 'ужин #поездка #друзья', last: '2026-10-02' },
-      { note: 'кино #друзья', last: '2026-10-05' },
-      { note: 'пицца #подарок', last: '2026-09-01' },
+    const uses = [
+      { tags: ['поездка'], last: '2026-10-01' },
+      { tags: ['поездка', 'друзья'], last: '2026-10-02' },
+      { tags: ['друзья'], last: '2026-10-05' },
+      { tags: ['подарок'], last: '2026-09-01' },
     ];
-    expect(suggestTags(notes, '', 5)).toEqual(['друзья', 'поездка', 'подарок']);
-    expect(suggestTags(notes, 'по', 5)).toEqual(['поездка', 'подарок']);
-    expect(suggestTags(notes, 'поездка', 5)).toEqual([]); // already typed in full
+    expect(suggestTags(uses, '', 5)).toEqual(['друзья', 'поездка', 'подарок']);
+    expect(suggestTags(uses, 'по', 5)).toEqual(['поездка', 'подарок']);
+    expect(suggestTags(uses, 'поездка', 5)).toEqual([]); // already typed in full
   });
 });
 

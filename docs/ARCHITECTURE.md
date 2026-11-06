@@ -75,6 +75,7 @@ src/hooks/useStatsTimeline.ts  числа периода во времени д�
 src/hooks/useMonthSwipe.ts  свайп влево / вправо = соседний месяц или период (PanResponder, решения — lib/swipe.ts)
 src/hooks/useEdgeSwipeBack.ts  iOS: свайп от левого края = шаг назад на экране, открытом шторкой
 src/components/KeyboardHideButton.tsx  iOS: кнопка над клавиатурой, которая её скрывает
+src/components/entry/   шаги ручного ввода: сумма, категория, детали, подсказки, поле тегов
 src/lib/undo.ts          плашка «Отменить» после действия: текст и что вернуть (показывает UndoBanner)
 src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация
@@ -106,6 +107,7 @@ scripts/                 сборка/установка APK, dev-сервер, 
 
 ## Данные
 - `transactions` — операция: чек, ручная или импорт из Money Manager (`source = 'mm'`, uid MM в `external_id`). Деньги в тиынах (integer), дата — локальная строка `YYYY-MM-DDTHH:mm:ss`.
+- У операции также `counterparty` (от кого пришёл доход), `tags` (JSON-массив) и поля будущего сплита: `title`, `places`, `parent_id`.
 - `items` — позиции; у каждой своя категория и `category_source`: `user` (выбрано руками), `rule` (выучено), `store` (правило магазина), `dict` (словарь).
 - `categories` — двухуровневые. У встроенных есть `key` для перевода и словаря; `renamed` — пользователь переименовал встроенную (показываем `name`, ключ остаётся); `color` — выбранный цвет раздела (ключ палитры); `archived` — скрыта из выбора и автокатегорий, но видна в истории и статистике; `fixed` — обязательные траты (аренда, подписки), ставится на разделе, подкатегории наследуют (`useCategories().isFixed`); «повседневные» = оплачено − позиции обязательных разделов. `useCategories`: `roots`/`children` — только активные (для выбора), `allRoots`/`allChildren`/`byId` — все.
 - `category_rules` — выученное: `ntin:<код>`, `name:<название>`, `bin:<БИН магазина>`.

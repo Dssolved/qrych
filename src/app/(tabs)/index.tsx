@@ -284,6 +284,8 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       }
       title={tx.title}
       subtitle={subtitle}
+      subtitleRight={pending ? undefined : tx.subtitleRight}
+      tags={tx.tags}
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
       amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}

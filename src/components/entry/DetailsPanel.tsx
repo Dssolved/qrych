@@ -1,24 +1,24 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
-import { noteHistory, storeUses, taggedNotes } from '@/db/repo';
+import { counterpartyUses, noteHistory, storeUses } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useLocale } from '@/i18n';
-import { formatDate, formatDay, fromLocalIso, isSameDay, toLocalIso } from '@/lib/dates';
-import { completeTag, suggestNotes, suggestTags, typedTag } from '@/lib/notes';
+import { formatDate, formatDay, fromLocalIso, isSameDay, withDay } from '@/lib/dates';
+import { suggestNotes } from '@/lib/notes';
 import { suggestStores } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
 
-/** which detail field is being typed in: suggestions follow it */
-type Field = 'note' | 'store' | null;
+import { ROW_LAYOUT, Suggestions } from './Suggestions';
+import { TagField } from './TagField';
 
-/** suggestion rows come and go: what is below them slides instead of jumping */
-const ROW_LAYOUT = LinearTransition.duration(150);
+/** which detail field is being typed in: suggestions follow it */
+type Field = 'note' | 'store' | 'from' | 'tags' | null;
 
 /** "Сегодня, 3 ноября" / "Вчера, 2 ноября" / "30 октября, чт" */
 function useDayLabel(iso: string) {
@@ -34,8 +34,8 @@ function useDayLabel(iso: string) {
 }
 
 /**
- * Date, comment (optional, with suggestions from past comments and #tags) and where (expenses only,
- * places of the picked category first). Nothing opens the keyboard by itself: only a tap on a field.
+ * Date, comment (optional, with suggestions from past comments), tags, and where for an expense (places of
+ * the picked category first) or who from for an income. Nothing opens the keyboard by itself: only a tap on a field.
  */
 export function DetailsPanel({
   income,
@@ -43,6 +43,10 @@ export function DetailsPanel({
   onNote,
   store,
   onStore,
+  counterparty,
+  onCounterparty,
+  tags,
+  onTags,
   categoryId,
   occurredAt,
   onDate,
@@ -53,6 +57,10 @@ export function DetailsPanel({
   onNote: (v: string) => void;
   store: string;
   onStore: (v: string) => void;
+  counterparty: string;
+  onCounterparty: (v: string) => void;
+  tags: string[];
+  onTags: (v: string[]) => void;
   categoryId: number | null;
   occurredAt: string;
   onDate: (v: string) => void;
@@ -62,34 +70,33 @@ export function DetailsPanel({
   const c = usePalette();
   const s = useStyles();
   const history = useDbQuery(noteHistory, ['transactions', 'items']);
-  const tagged = useDbQuery(taggedNotes, ['transactions']);
   const places = useDbQuery(storeUses, ['transactions', 'items']);
+  const sources = useDbQuery(counterpartyUses, ['transactions', 'items']);
   const [field, setField] = useState<Field>(null);
   const [calendar, setCalendar] = useState(false);
   const dayLabel = useDayLabel(occurredAt);
 
-  const tagQuery = typedTag(note);
-  const noteChips =
-    tagQuery != null
-      ? suggestTags(tagged, tagQuery, 8).map((tag) => ({ label: `#${tag}`, apply: () => onNote(completeTag(note, tag)) }))
-      : suggestNotes(history, { query: field === 'note' ? note : '', categoryId, limit: 6 })
-          .filter((n) => n !== note)
-          .map((n) => ({ label: n, apply: () => onNote(n) }));
+  const noteChips = suggestNotes(history, { query: field === 'note' ? note : '', categoryId, limit: 6 })
+    .filter((n) => n !== note)
+    .map((n) => ({ label: n, apply: () => onNote(n) }));
   const storeChips = suggestStores(places, { query: store, categoryId, limit: 8 }).map((n) => ({ label: n, apply: () => onStore(n) }));
+  const fromChips = suggestStores(sources, { query: counterparty, categoryId, limit: 8 }).map((n) => ({ label: n, apply: () => onCounterparty(n) }));
 
   const pickDay = (d: Date) => {
-    const next = fromLocalIso(occurredAt);
-    next.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-    onDate(toLocalIso(next));
+    onDate(withDay(occurredAt, d));
     setCalendar(false);
   };
 
-  const input = (which: 'note' | 'store', autoFocus: boolean, style: object) => (
+  const FIELDS = {
+    note: { value: note, onChange: onNote, placeholder: t('add.notePlaceholder') },
+    store: { value: store, onChange: onStore, placeholder: t('add.where') },
+    from: { value: counterparty, onChange: onCounterparty, placeholder: t('add.from') },
+  };
+  const input = (which: keyof typeof FIELDS, style: object) => (
     <TextInput
-      value={which === 'note' ? note : store}
-      onChangeText={which === 'note' ? onNote : onStore}
-      autoFocus={autoFocus}
-      placeholder={which === 'note' ? t('add.notePlaceholder') : t('add.where')}
+      value={FIELDS[which].value}
+      onChangeText={FIELDS[which].onChange}
+      placeholder={FIELDS[which].placeholder}
       placeholderTextColor={c.faint}
       returnKeyType="done"
       submitBehavior="blurAndSubmit"
@@ -115,39 +122,26 @@ export function DetailsPanel({
       </Tap>
       <View style={[s.detailRow, s.detailDivider]}>
         <Icon name="note" size={20} color={c.muted} />
-        {input('note', false, s.detailInput)}
+        {input('note', s.detailInput)}
       </View>
-      {field !== 'store' && noteChips.length > 0 && <Suggestions chips={noteChips} inset />}
-      {!income && (
-        <Animated.View layout={ROW_LAYOUT} style={[s.detailRow, s.detailDivider]}>
-          <Icon name="place" size={20} color={c.muted} />
-          {input('store', false, s.detailInput)}
-        </Animated.View>
-      )}
+      {(field === 'note' || field === null) && noteChips.length > 0 && <Suggestions chips={noteChips} inset />}
+      <Animated.View layout={ROW_LAYOUT} style={s.detailDivider}>
+        <TagField
+          tags={tags}
+          onChange={onTags}
+          onFocus={() => setField('tags')}
+          onBlur={() => setField((f) => (f === 'tags' ? null : f))}
+          style={s.tagRow}
+          inset
+        />
+      </Animated.View>
+      <Animated.View layout={ROW_LAYOUT} style={[s.detailRow, s.detailDivider]}>
+        <Icon name={income ? 'person' : 'place'} size={20} color={c.muted} />
+        {input(income ? 'from' : 'store', s.detailInput)}
+      </Animated.View>
       {field === 'store' && storeChips.length > 0 && <Suggestions chips={storeChips} inset />}
+      {field === 'from' && fromChips.length > 0 && <Suggestions chips={fromChips} inset />}
       {calendarSheet}
-    </Animated.View>
-  );
-}
-
-/** A row of suggestion chips; appears and goes with a short fade, the rows below slide (layout) instead of jumping. */
-function Suggestions({ chips, inset }: { chips: { label: string; apply: () => void }[]; inset?: boolean }) {
-  const s = useStyles();
-  return (
-    <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} layout={ROW_LAYOUT}>
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="always"
-      contentContainerStyle={[s.chips, inset && s.chipsInset]}>
-      {chips.map((chip) => (
-        <Tap key={chip.label} onPress={chip.apply} scaleTo={0.95} style={s.suggestion}>
-          <Text style={s.suggestionText} numberOfLines={1}>
-            {chip.label}
-          </Text>
-        </Tap>
-      ))}
-    </ScrollView>
     </Animated.View>
   );
 }
@@ -159,9 +153,6 @@ const useStyles = makeStyles((c, t) =>
     detailDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     detailText: { ...t.body, color: c.text, flex: 1 },
     detailInput: { ...t.body, color: c.text, flex: 1, paddingVertical: 12 },
-    chips: { gap: 6 },
-    chipsInset: { paddingHorizontal: 14, paddingBottom: 10 },
-    suggestion: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surfaceAlt, maxWidth: 240 },
-    suggestionText: { ...t.subhead, color: c.text },
+    tagRow: { paddingHorizontal: 14 },
   }),
 );

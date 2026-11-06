@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
-import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
 import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
@@ -37,9 +37,6 @@ const EMOJI: Record<Kind, string[]> = {
     '💸', '🏆', '🛠️', '💻', '📦', '❤️', '🔁', '💬', '🏷️', '⭐', '🌱', '🎉',
   ],
 };
-
-/** How long a closing sheet takes: iOS drops a screen change made while a modal is still going away. */
-const SHEET_CLOSE_MS = 350;
 
 export default function CategoryEditScreen() {
   const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();

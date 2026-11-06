@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
@@ -363,6 +363,9 @@ export type ManualInput = {
   parts: { categoryId: number; amount: number }[];
   note: string | null;
   store: string | null;
+  /** who an income came from */
+  counterparty: string | null;
+  tags: string[];
   occurredAt: string;
 };
 
@@ -385,6 +388,8 @@ export function saveManual(input: ManualInput, id?: number): number {
       total: input.amount,
       note,
       storeName: input.store?.trim() || null,
+      counterparty: input.counterparty?.trim() || null,
+      tags: input.tags.length ? input.tags : null,
       occurredAt: input.occurredAt,
       // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
       source: wasImported ? ('mm' as const) : ('manual' as const),
@@ -445,6 +450,17 @@ export const noteHistory = (): NoteUse[] =>
     .all()
     .map((r) => ({ note: r.note!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
 
+/** Who incomes came from, with their categories: for suggestions on the income's "from" field. */
+export const counterpartyUses = (): StoreUse[] =>
+  db
+    .select({ name: transactions.counterparty, categoryId: items.categoryId, count: countDistinct(transactions.id), last: max(transactions.occurredAt) })
+    .from(transactions)
+    .innerJoin(items, eq(items.transactionId, transactions.id))
+    .where(and(isNotNull(transactions.counterparty), ne(transactions.counterparty, '')))
+    .groupBy(transactions.counterparty, items.categoryId)
+    .all()
+    .map((r) => ({ name: r.name!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
+
 /** Places ("Где" of manual entries, stores of receipts) with the categories bought there: for suggestions by category. */
 export const storeUses = (): StoreUse[] =>
   db
@@ -457,14 +473,14 @@ export const storeUses = (): StoreUse[] =>
     .all()
     .map((r) => ({ name: r.name!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
 
-/** Every comment that has a #tag, receipts included: the tag list is built from them. */
-export const taggedNotes = () =>
+/** Every operation that has tags, receipts included: the list of known tags is built from them. */
+export const tagUses = () =>
   db
-    .select({ note: transactions.note, last: transactions.occurredAt })
+    .select({ tags: transactions.tags, last: transactions.occurredAt })
     .from(transactions)
-    .where(like(transactions.note, '%#%'))
+    .where(isNotNull(transactions.tags))
     .all()
-    .map((r) => ({ note: r.note!, last: r.last }));
+    .map((r) => ({ tags: r.tags!, last: r.last }));
 
 // ---------- editing ----------
 
@@ -529,6 +545,28 @@ export function renameMerchant(bin: string, name: string) {
 
 export const setTransactionNote = (id: number, note: string) =>
   db.update(transactions).set({ note: note.trim() || null }).where(eq(transactions.id, id)).run();
+
+export const setTransactionTags = (id: number, tags: string[]) =>
+  db.update(transactions).set({ tags: tags.length ? tags : null }).where(eq(transactions.id, id)).run();
+
+export const setTransactionDate = (id: number, occurredAt: string) =>
+  db.update(transactions).set({ occurredAt }).where(eq(transactions.id, id)).run();
+
+/** Removes one item of a receipt and takes its sum off the total; the returned function brings both back. */
+export function deleteItem(itemId: number): () => void {
+  const item = db.select().from(items).where(eq(items.id, itemId)).get();
+  if (!item) return () => {};
+  const tx = getTransaction(item.transactionId);
+  db.transaction((t) => {
+    t.delete(items).where(eq(items.id, itemId)).run();
+    t.update(transactions).set({ total: Math.max(0, (tx?.total ?? 0) - item.sum) }).where(eq(transactions.id, item.transactionId)).run();
+  });
+  return () =>
+    db.transaction((t) => {
+      t.insert(items).values(item).run();
+      if (tx) t.update(transactions).set({ total: tx.total }).where(eq(transactions.id, tx.id)).run();
+    });
+}
 
 /** Deletes an operation; the returned function puts it back, same ids, for "undo" right after. */
 export function deleteTransaction(id: number): () => void {

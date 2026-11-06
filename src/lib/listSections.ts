@@ -4,7 +4,8 @@ import type { CategoryIndex } from '@/hooks/useCategories';
 
 export type ItemSum = { transactionId: number; categoryId: number | null; sum: number };
 
-export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
+/** title is the bold line; under it subtitle on the left and subtitleRight after it */
+export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string; subtitleRight: string };
 
 export type DaySection = {
   /** "YYYY-MM-DD" */
@@ -43,17 +44,21 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
     const names = ranked.map(([id]) => cats.fullName(id));
     const categoriesLine = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
 
+    // several categories (a receipt, a split purchase): where it was is what tells it apart.
+    // one category: the category, and where it was goes under it
+    const note = tx.note ?? '';
     let title: string;
-    let subtitle: string;
+    let subtitleRight: string;
     if (tx.source === 'qr') {
       // the store is known only once OFD gives the receipt; the row shows the waiting state until then
       title = tx.storeName ?? receiptLabel;
-      subtitle = tx.status === 'ok' ? categoriesLine : '';
+      subtitleRight = tx.status === 'ok' ? categoriesLine : '';
+    } else if (names.length > 1) {
+      title = tx.storeName ?? categoriesLine;
+      subtitleRight = tx.storeName ? categoriesLine : '';
     } else {
-      // manual: the store if given, else what was bought (the categories of a split purchase); the note is the detail
-      const what = names.length > 1 ? categoriesLine : top !== undefined ? cats.fullName(top) : '';
-      title = tx.storeName ?? (what || (tx.note ?? ''));
-      subtitle = tx.storeName ? [what, tx.note].filter(Boolean).join(' · ') : (tx.note ?? '');
+      title = top !== undefined ? cats.fullName(top) : (tx.storeName ?? note);
+      subtitleRight = (tx.kind === 'income' ? tx.counterparty : top !== undefined ? tx.storeName : '') ?? '';
     }
 
     if (countsInTotals(tx)) {
@@ -65,7 +70,7 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
         section.expense += tx.total;
       }
     }
-    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle });
+    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle: note, subtitleRight });
   }
 
   return { sections: [...byDay.values()], expense, income };

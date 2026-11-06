@@ -34,6 +34,9 @@ export function ReceiptTile({ colorKey, size = 40 }: { colorKey?: string | null;
         height: size,
         borderRadius: size * 0.3,
         backgroundColor: cat?.tint ?? c.surfaceAlt,
+        // receipts stand out from single operations in the list
+        borderWidth: 1,
+        borderColor: cat?.color ?? c.muted,
         alignItems: 'center',
         justifyContent: 'center',
       }}>

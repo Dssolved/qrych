@@ -37,7 +37,7 @@ import { makeStyles, usePalette } from '@/lib/theme';
  * amount (keypad) → category (grid) → details (date, comment, where). The top shows what's filled in so far,
  * a tap on it goes back to that step. Save is always at the bottom, enabled once amount and category are set;
  * "+" next to it saves and starts the next entry right away (same kind and date).
- * Income has no split and no "where": salary, scholarship and interest are not bought anywhere.
+ * Income has no split, and "who from" instead of "where": salary, scholarship and interest are not bought anywhere.
  * On the details step the amount and the category sit right above the details card, under the thumb;
  * The amount stays where and as big as it was typed on the other steps; the category and "split"
  * pills appear under it. Save and "+" do nothing until the entry is complete.
@@ -60,6 +60,8 @@ function loadInitial(id?: number) {
     parts: list.slice(1).map((it): Part => ({ expr: toExpression(it.sum / 100), categoryId: it.categoryId })),
     note: tx?.note ?? '',
     store: tx?.storeName ?? '',
+    counterparty: tx?.counterparty ?? '',
+    tags: tx?.tags ?? [],
     occurredAt: tx?.occurredAt ?? toLocalIso(new Date()),
   };
 }
@@ -89,6 +91,8 @@ export default function AddScreen() {
   const [target, setTarget] = useState<number | null>(null);
   const [note, setNote] = useState(init.note);
   const [store, setStore] = useState(init.store);
+  const [counterparty, setCounterparty] = useState(init.counterparty);
+  const [tags, setTags] = useState(init.tags);
   const [occurredAt, setOccurredAt] = useState(init.occurredAt);
   const [openRoot, setOpenRoot] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
@@ -210,6 +214,8 @@ export default function AddScreen() {
         parts: income ? [] : parts.map((p, i) => ({ categoryId: p.categoryId!, amount: partSums[i] })),
         note,
         store: income ? '' : store,
+        counterparty: income ? counterparty : '',
+        tags,
         occurredAt,
       },
       editId,
@@ -237,6 +243,8 @@ export default function AddScreen() {
     setTarget(null);
     setNote('');
     setStore('');
+    setCounterparty('');
+    setTags([]);
     go('amount');
     // the guard lifts once the next frame shows the empty entry
     requestAnimationFrame(() => {
@@ -424,6 +432,10 @@ export default function AddScreen() {
             onNote={setNote}
             store={store}
             onStore={setStore}
+            counterparty={counterparty}
+            onCounterparty={setCounterparty}
+            tags={tags}
+            onTags={setTags}
             categoryId={categoryId}
             occurredAt={occurredAt}
             onDate={setOccurredAt}

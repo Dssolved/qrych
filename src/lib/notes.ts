@@ -1,26 +1,8 @@
-// Comment suggestions and #hashtags for the add screen. Tags live inside comments ("ужин #поездка"):
-// no separate table, they're read back from the saved comments.
+// Comment and tag suggestions for the add screen. Tags are a field of their own; a "#word" written in an
+// old comment stays plain text.
 
-// letters (Latin, Cyrillic, Kazakh), digits, "_" and "-"; spelled out instead of \p{L} to be safe on Hermes
-const TAG_CHAR = '0-9A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі_\\-';
-const TAG_RE = new RegExp(`#[${TAG_CHAR}]+`, 'g');
-const TRAILING_TAG_RE = new RegExp(`(?:^|\\s)#([${TAG_CHAR}]*)$`);
-
-/** Tags of a comment, lowercased and without "#": "Ужин #Поездка #поездка" → ["поездка"] */
-export function extractTags(note: string): string[] {
-  return [...new Set((note.match(TAG_RE) ?? []).map((t) => t.slice(1).toLowerCase()))];
-}
-
-/** The tag being typed at the end of the text ("ужин #по" → "по", "ужин #" → ""), or null when none. */
-export function typedTag(text: string): string | null {
-  const m = text.match(TRAILING_TAG_RE);
-  return m ? m[1].toLowerCase() : null;
-}
-
-/** Replaces the tag being typed at the end with the full one: ("ужин #по", "поездка") → "ужин #поездка " */
-export function completeTag(text: string, tag: string): string {
-  return text.replace(new RegExp(`#[${TAG_CHAR}]*$`), `#${tag} `);
-}
+/** A tag as stored: lowercase, no "#", no surrounding spaces or commas. */
+export const normalizeTag = (raw: string) => raw.trim().replace(/^#+/, '').replace(/,+$/, '').trim().toLowerCase();
 
 export type NoteUse = { note: string; categoryId: number | null; count: number; last: string };
 
@@ -57,11 +39,11 @@ export function suggestNotes(history: NoteUse[], opts: { query: string; category
   return scored.filter((s) => q || s.rank[0]).slice(0, opts.limit).map((s) => s.note);
 }
 
-/** Known tags matching what's typed after "#", most used and most recent first. */
-export function suggestTags(notes: { note: string; last: string }[], query: string, limit: number): string[] {
+/** Known tags matching what's typed, most used and most recent first. */
+export function suggestTags(uses: { tags: string[]; last: string }[], query: string, limit: number): string[] {
   const stats = new Map<string, { count: number; last: string }>();
-  for (const { note, last } of notes) {
-    for (const tag of extractTags(note)) {
+  for (const { tags, last } of uses) {
+    for (const tag of tags) {
       const prev = stats.get(tag) ?? { count: 0, last: '' };
       stats.set(tag, { count: prev.count + 1, last: last > prev.last ? last : prev.last });
     }
