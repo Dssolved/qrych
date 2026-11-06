@@ -44,7 +44,7 @@ function activeCategoryIds(): Set<number> {
   return new Set(all.filter((c) => !archived.has(c.id) && !(c.parentId != null && archived.has(c.parentId))).map((c) => c.id));
 }
 
-export type CategoryInput = { name: string; icon: string; color?: string | null };
+export type CategoryInput = { name: string; icon: string; color?: string | null; fixed?: boolean };
 
 /** Adds a category at the end of its section (or of the top level); a subcategory takes its parent's kind. */
 export function createCategory(input: CategoryInput & { kind: Kind; parentId: number | null }): number {
@@ -64,6 +64,7 @@ export function createCategory(input: CategoryInput & { kind: Kind; parentId: nu
         name: input.name.trim(),
         icon: input.icon,
         color: input.parentId == null ? (input.color ?? null) : null,
+        fixed: input.parentId == null && !!input.fixed,
         sortOrder: (last ?? -1) + 1,
       })
       .returning({ id: categories.id })
@@ -490,7 +491,17 @@ export function renameMerchant(bin: string, name: string) {
 export const setTransactionNote = (id: number, note: string) =>
   db.update(transactions).set({ note: note.trim() || null }).where(eq(transactions.id, id)).run();
 
-export const deleteTransaction = (id: number) => db.delete(transactions).where(eq(transactions.id, id)).run();
+/** Deletes an operation; the returned function puts it back, same ids, for "undo" right after. */
+export function deleteTransaction(id: number): () => void {
+  const tx = getTransaction(id);
+  const lines = getItems(id);
+  db.delete(transactions).where(eq(transactions.id, id)).run();
+  return () =>
+    db.transaction((t) => {
+      if (tx) t.insert(transactions).values(tx).run();
+      if (lines.length) t.insert(items).values(lines).run();
+    });
+}
 
 /** Wipes everything except categories: transactions, items, learned rules, store names. */
 export function clearAllData() {

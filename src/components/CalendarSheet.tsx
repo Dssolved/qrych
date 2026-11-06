@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isAfterDay, monthGrid } from '@/lib/calendar';
+import { monthGrid } from '@/lib/calendar';
 import { formatDate, isSameDay } from '@/lib/dates';
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -44,7 +44,7 @@ function Sheet({ value, onPick, onClose }: Props) {
 
 /**
  * Date picker: "Today" / "Yesterday" on top, then a month grid (weeks from Monday) with ‹ › to
- * page months. Future days are inactive, the picked one is in the accent.
+ * page months, also into the future. The picked day is in the accent.
  * Plain JS, so no native module (the system picker is a dialog in the middle of the screen).
  */
 export function CalendarPicker({ title, value, onPick }: { title?: string; value: Date; onPick: (day: Date) => void }) {
@@ -56,7 +56,6 @@ export function CalendarPicker({ title, value, onPick }: { title?: string; value
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const [shown, setShown] = useState(() => ({ year: value.getFullYear(), month: value.getMonth() }));
   const weeks = monthGrid(shown.year, shown.month);
-  const atToday = shown.year === today.getFullYear() && shown.month === today.getMonth();
   const page = (delta: number) => {
     const d = new Date(shown.year, shown.month + delta, 1);
     setShown({ year: d.getFullYear(), month: d.getMonth() });
@@ -83,7 +82,7 @@ export function CalendarPicker({ title, value, onPick }: { title?: string; value
         <Text style={s.monthText}>
           {capitalize(formatDate(new Date(shown.year, shown.month, 1), { month: 'long', year: 'numeric' }, loc))}
         </Text>
-        {atToday ? <View style={s.arrowGap} /> : <IconButton icon="chevronRight" color={c.muted} onPress={() => page(1)} />}
+        <IconButton icon="chevronRight" color={c.muted} onPress={() => page(1)} />
       </View>
       <View style={s.week}>
         {WEEK.map((d) => (
@@ -96,21 +95,18 @@ export function CalendarPicker({ title, value, onPick }: { title?: string; value
         <View key={w} style={s.week}>
           {week.map((day, i) => {
             if (!day) return <View key={i} style={s.cell} />;
-            const future = isAfterDay(day, today);
             const picked = isSameDay(day, value);
             const weekend = i >= 5;
             return (
               <View key={i} style={s.cell}>
                 <Tap
                   onPress={() => onPick(day)}
-                  disabled={future}
                   scaleTo={0.9}
                   style={[s.day, picked && s.dayPicked, isSameDay(day, today) && !picked && s.dayToday]}>
                   <Text
                     style={[
                       s.dayText,
                       weekend && { color: c.weekend },
-                      future && { color: c.faint },
                       picked && { color: c.onAccent },
                     ]}>
                     {day.getDate()}
@@ -138,7 +134,6 @@ const useStyles = makeStyles((c, t) =>
     quickTextActive: { color: c.onAccent },
     monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
     monthText: { ...t.headline, color: c.text },
-    arrowGap: { width: 40 },
     week: { flexDirection: 'row' },
     weekday: { ...t.caption, color: c.muted, flex: 1, textAlign: 'center', paddingVertical: 6 },
     cell: { flex: 1, alignItems: 'center', paddingVertical: 2 },

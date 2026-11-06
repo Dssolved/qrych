@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 
 import { ResolvedBanner } from '@/components/ResolvedBanner';
+import { UndoBanner } from '@/components/UndoBanner';
 import { autoBackupIfDue } from '@/db/backupFiles';
 import { db } from '@/db/client';
 import { checkPending } from '@/db/receiptChecks';
@@ -128,6 +129,7 @@ export default function RootLayout() {
         <Stack.Screen name="scan-log" options={{ title: t('scanLog.title') }} />
       </Stack>
       <ResolvedBanner />
+      <UndoBanner />
       </CategoriesProvider>
     </ThemeProvider>
   );

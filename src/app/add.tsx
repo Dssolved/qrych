@@ -233,6 +233,7 @@ export default function AddScreen() {
     if (!persist()) return;
     // close the keyboard while this screen is still here to see it go
     Keyboard.dismiss();
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.back();
   };
   // save and start the next one: same kind and date, empty, on the amount step

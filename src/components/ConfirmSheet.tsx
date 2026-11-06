@@ -6,20 +6,29 @@ import { makeStyles } from '@/lib/theme';
 
 import { Button } from './ui';
 
-/** A question as a bottom sheet in the app's look (the system alert looks foreign): title, text, cancel / confirm. */
+/**
+ * A question as a bottom sheet in the app's look (the system alert looks foreign): title, text, cancel / confirm.
+ * Without `confirm` it only tells something and has one button. Change the content instead of opening a second
+ * sheet right after this one: iOS can't present a modal while another is still closing.
+ */
 export function ConfirmSheet({
   visible,
   title,
   lines,
   confirm,
+  cancel,
+  danger = false,
   onConfirm,
   onClose,
 }: {
   visible: boolean;
   title: string;
   lines: string[];
-  confirm: string;
-  onConfirm: () => void;
+  confirm?: string;
+  /** the cancel button's text, when "Cancel" does not fit the question */
+  cancel?: string;
+  danger?: boolean;
+  onConfirm?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -41,8 +50,8 @@ export function ConfirmSheet({
           ))}
         </ScrollView>
         <View style={s.buttons}>
-          <Button title={t('common.cancel')} onPress={onClose} style={s.button} />
-          <Button title={confirm} variant="primary" onPress={onConfirm} style={s.button} />
+          <Button title={cancel ?? (confirm ? t('common.cancel') : t('common.ok'))} onPress={onClose} style={s.button} />
+          {confirm && <Button title={confirm} variant={danger ? 'danger' : 'primary'} onPress={onConfirm} style={s.button} />}
         </View>
       </View>
     </Modal>

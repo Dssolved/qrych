@@ -2,7 +2,7 @@ import type { Resources } from './ru';
 
 export const en: Resources = {
   tabs: { transactions: 'Activity', stats: 'Stats', settings: 'Settings' },
-  common: { back: 'Back', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
+  common: { back: 'Back', ok: 'OK', undo: 'Undo', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
   summary: { expenses: 'Spent', income: 'Income', balance: 'Balance', hide: 'Hide amounts', show: 'Show amounts' },
   list: {
     empty: 'Nothing yet',
@@ -46,7 +46,7 @@ export const en: Resources = {
     sortOut: 'Sort out',
     allOne: 'All in one category',
     allOneTitle: 'Category for the whole receipt',
-    deleteConfirm: 'Delete transaction?',
+    deleted: 'Operation deleted',
     renameTitle: 'Store name',
     renameHint: 'Applies to all receipts from this store',
     auto: 'auto',
@@ -123,6 +123,7 @@ export const en: Resources = {
     hint: 'Add, rename, reorder or archive',
     add: 'Add category',
     addSub: 'Add subcategory',
+    subName: 'Subcategory name',
     new: 'New category',
     newSub: 'New subcategory',
     name: 'Name',
@@ -168,6 +169,7 @@ export const en: Resources = {
     topProducts: 'You buy most often',
     times: '{{count}}×',
     purchases: 'Purchases',
+    showAll: 'Show all ({{n}})',
     subcategories: 'Subcategories',
     total: 'Total',
     usualMonth: 'vs a usual month',
@@ -232,11 +234,10 @@ export const en: Resources = {
   },
   settings: {
     title: 'Settings',
-    hideAmounts: 'Hide amounts with a tap',
-    hideAmountsHint: 'Tapping the month summary on the main screen hides spent, income and balance — •••• ₸. Tap again to show them.',
     language: 'Language',
     theme: 'Theme',
-    system: 'System',
+    systemLang: 'System',
+    systemTheme: 'System',
     light: 'Light',
     dark: 'Dark',
     backup: 'Backup',

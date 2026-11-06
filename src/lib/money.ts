@@ -13,9 +13,6 @@ function groupThousands(n: number): string {
 /** What a hidden amount looks like: same for every sum, so nothing about its size leaks. */
 const HIDDEN_AMOUNT = '••••';
 
-/** The summary's amounts are hidden only while the option is on: turning it off shows them again. */
-export const amountsHidden = (s: { hideByTap: boolean; hideAmounts: boolean }) => s.hideByTap && s.hideAmounts;
-
 /** 562400 -> "5 624 ₸", 29966 -> "299,66 ₸"; hidden -> "•••• ₸" */
 export function formatMoney(tiyn: number, { sign = false, currency = true, hidden = false } = {}): string {
   if (hidden) return currency ? `${HIDDEN_AMOUNT} ₸` : HIDDEN_AMOUNT;

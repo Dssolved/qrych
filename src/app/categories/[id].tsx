@@ -1,13 +1,14 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
-import { Button, Card, EmojiTile, Toggle } from '@/components/ui';
+import { Button, Card, EmojiTile, IconButton, Toggle } from '@/components/ui';
 import {
   categoryUsage,
   createCategory,
@@ -34,6 +35,9 @@ const EMOJI: Record<Kind, string[]> = {
     '💸', '🏆', '🛠️', '💻', '📦', '❤️', '🔁', '💬', '🏷️', '⭐', '🌱', '🎉',
   ],
 };
+
+/** How long a closing sheet takes: iOS drops a screen change made while a modal is still going away. */
+const SHEET_CLOSE_MS = 350;
 
 export default function CategoryEditScreen() {
   const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();
@@ -70,6 +74,11 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   const [color, setColor] = useState<string | null>(() => cat?.color ?? cat?.key ?? (isRoot ? freeColor(c, kind, cats.roots(kind).map((r) => cats.colorKey(r.id))) : null));
   const [ownEmoji, setOwnEmoji] = useState('');
   const [problem, setProblem] = useState<string>();
+  const [deleteAsk, setDeleteAsk] = useState(false);
+  // a new section is created as a whole: these wait for Create; a subcategory takes the section's icon, editable later
+  const [fixedDraft, setFixedDraft] = useState(false);
+  const [subDrafts, setSubDrafts] = useState<string[]>([]);
+  const [subName, setSubName] = useState('');
 
   // the name is saved a moment after typing stops (the keyboard can be hidden without ending the edit),
   // and right away on leaving the screen
@@ -111,24 +120,25 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
     if (created.current) return;
     if (!name.trim()) return setProblem(t('categories.needName'));
     created.current = true;
-    const newId = createCategory({ kind, parentId, name, icon, color: isRoot ? color : null });
-    // a new section opens for editing right away, so subcategories can be added to it
-    if (isRoot) router.replace({ pathname: '/categories/[id]', params: { id: String(newId) } });
-    else router.back();
+    const newId = createCategory({ kind, parentId, name, icon, color: isRoot ? color : null, fixed: fixedDraft });
+    const pending = subName.trim() ? [...subDrafts, subName] : subDrafts;
+    pending.forEach((sub) => createCategory({ kind, parentId: newId, name: sub, icon }));
+    router.back();
   };
 
-  const confirmDelete = () =>
-    Alert.alert(t('categories.deleteConfirm', { name: cats.name(id) }), t('categories.deleteHint'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          router.back();
-          deleteCategory(id!);
-        },
-      },
-    ]);
+  const addSubDraft = () => {
+    if (!subName.trim()) return;
+    setSubDrafts((list) => [...list, subName.trim()]);
+    setSubName('');
+  };
+
+  const removeCategory = () => {
+    setDeleteAsk(false);
+    setTimeout(() => {
+      router.back();
+      deleteCategory(id!);
+    }, SHEET_CLOSE_MS);
+  };
 
   const title = id != null ? `${icon} ${cats.name(id)}` : t(isRoot ? 'categories.new' : 'categories.newSub');
   const tileColor = isRoot ? color : cats.colorKey(parentId);
@@ -212,16 +222,57 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
           </>
         )}
 
-        {isRoot && kind === 'expense' && cat && (
+        {isRoot && kind === 'expense' && (
           <Card style={s.list}>
-            <Tap highlight onPress={() => updateCategory(cat.id, { fixed: !cat.fixed })} style={s.toggleRow} accessibilityRole="switch" accessibilityState={{ checked: cat.fixed }}>
+            <Tap
+              highlight
+              onPress={() => (cat ? updateCategory(cat.id, { fixed: !cat.fixed }) : setFixedDraft(!fixedDraft))}
+              style={s.toggleRow}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: cat?.fixed ?? fixedDraft }}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={s.toggleTitle}>{t('categories.fixed')}</Text>
                 <Text style={s.hint}>{t('categories.fixedHint')}</Text>
               </View>
-              <Toggle value={cat.fixed} />
+              <Toggle value={cat?.fixed ?? fixedDraft} />
             </Tap>
           </Card>
+        )}
+
+        {id == null && isRoot && (
+          <>
+            <Text style={s.section}>{t('categories.subcategories')}</Text>
+            {subDrafts.length > 0 && (
+              <Card style={s.list}>
+                {subDrafts.map((sub, i) => (
+                  <View key={`${sub}${i}`} style={s.subDraft}>
+                    <Text style={s.emojiText}>{icon}</Text>
+                    <Text style={s.toggleTitle} numberOfLines={1}>
+                      {sub}
+                    </Text>
+                    <IconButton
+                      icon="close"
+                      size={20}
+                      color={c.muted}
+                      label={t('common.delete')}
+                      onPress={() => setSubDrafts((list) => list.filter((_, j) => j !== i))}
+                    />
+                  </View>
+                ))}
+              </Card>
+            )}
+            <TextInput
+              value={subName}
+              onChangeText={setSubName}
+              onSubmitEditing={addSubDraft}
+              submitBehavior="submit"
+              placeholder={t('categories.subName')}
+              placeholderTextColor={c.faint}
+              style={s.ownEmoji}
+              returnKeyType="done"
+            />
+            <Button title={t('categories.addSub')} icon="add" disabled={!subName.trim()} onPress={addSubDraft} />
+          </>
         )}
 
         {id == null ? (
@@ -287,11 +338,20 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
                   <Text style={s.hint}>{t('categories.archiveHint')}</Text>
                 </>
               )}
-              {usage === 0 && <Button title={t('categories.delete')} variant="danger" onPress={confirmDelete} />}
+              {usage === 0 && <Button title={t('categories.delete')} variant="danger" onPress={() => setDeleteAsk(true)} />}
             </View>
           </>
         )}
       </Animated.ScrollView>
+      <ConfirmSheet
+        visible={deleteAsk}
+        title={t('categories.deleteConfirm', { name: cats.name(id) })}
+        lines={[t('categories.deleteHint')]}
+        confirm={t('common.delete')}
+        danger
+        onClose={() => setDeleteAsk(false)}
+        onConfirm={removeCategory}
+      />
     </>
   );
 }
@@ -358,6 +418,7 @@ const useStyles = makeStyles((c, t) =>
     actions: { gap: 10, marginTop: 16 },
     hint: { ...t.footnote, color: c.muted },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
-    toggleTitle: { ...t.body, fontWeight: '500', color: c.text },
+    toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
+    subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 8, paddingVertical: 4 },
   }),
 );

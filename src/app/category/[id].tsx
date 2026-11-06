@@ -19,6 +19,9 @@ import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel }
 import { BADGE_MIN_CHANGE, badge, biggestMover, change, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
+/** Purchases shown before "show all": the screen's point is above them, and a big month is hundreds of rows. */
+const PURCHASES_PREVIEW = 10;
+
 /** One top-level category (or "uncategorized") within a period: against its usual level, trend, subcategories, places, purchases. */
 export default function CategoryScreen() {
   const params = useLocalSearchParams<{ id: string; start: string; end: string; pk: PeriodKind; kind: Kind }>();
@@ -48,6 +51,10 @@ export default function CategoryScreen() {
   const allTotal = useDbQuery(() => periodTotal(period, kind), [...tables], key);
   const places = useDbQuery(() => placeSums(period, ids, kind), [...tables], key);
   const purchases = useDbQuery(() => (restReady ? categoryPurchases(period, ids, kind) : []), [...tables], `${key}|${restReady}`);
+
+  // back to the short list when the period changes
+  const [allShownFor, setAllShownFor] = useState<string | null>(null);
+  const shownPurchases = allShownFor === key ? purchases : purchases.slice(0, PURCHASES_PREVIEW);
 
   const total = tl.total;
   const long = period.kind === 'custom';
@@ -175,7 +182,7 @@ export default function CategoryScreen() {
         {purchases.length > 0 && (
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.purchases')}</Text>
-            {purchases.map((p) => (
+            {shownPurchases.map((p) => (
               <Tap
                 key={p.itemId}
                 highlight
@@ -194,6 +201,11 @@ export default function CategoryScreen() {
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
               </Tap>
             ))}
+            {shownPurchases.length < purchases.length && (
+              <Tap highlight scaleTo={1} onPress={() => setAllShownFor(key)} style={[s.row, s.rowBorder, s.showAll]}>
+                <Text style={s.showAllText}>{t('stats.showAll', { n: purchases.length })}</Text>
+              </Tap>
+            )}
           </Card>
         )}
       </ScrollView>
@@ -220,6 +232,8 @@ const useStyles = makeStyles((c, t) =>
     rowName: { ...t.callout, fontWeight: '500', color: c.text, flexShrink: 1 },
     rowPercent: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'], marginLeft: 'auto' },
     rowSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
+    showAll: { justifyContent: 'center' },
+    showAllText: { ...t.callout, fontWeight: '500', color: c.text },
     track: { height: 5, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
     fill: { height: 5, borderRadius: 3 },
   }),
