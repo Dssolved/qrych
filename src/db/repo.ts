@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or, sql } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
@@ -130,15 +130,19 @@ export function deleteCategory(id: number, withOperations = false) {
   db.transaction((t) => {
     if (withOperations) {
       const removed = new Map<number, number>();
+      const parents = new Set<number>();
       for (const it of t.select({ transactionId: items.transactionId, sum: items.sum }).from(items).where(inArray(items.categoryId, ids)).all()) {
         removed.set(it.transactionId, (removed.get(it.transactionId) ?? 0) + it.sum);
       }
       t.delete(items).where(inArray(items.categoryId, ids)).run();
       for (const [txId, sum] of removed) {
+        const parentId = t.select({ parentId: transactions.parentId }).from(transactions).where(eq(transactions.id, txId)).get()?.parentId;
+        if (parentId != null) parents.add(parentId);
         const left = t.select({ n: count() }).from(items).where(eq(items.transactionId, txId)).get()?.n ?? 0;
         if (left === 0) t.delete(transactions).where(eq(transactions.id, txId)).run();
         else t.update(transactions).set({ total: sql`max(0, ${transactions.total} - ${sum})` }).where(eq(transactions.id, txId)).run();
       }
+      parents.forEach((parentId) => syncSplit(t, parentId));
     }
     const used = new Set(
       t.select({ id: items.categoryId }).from(items).where(inArray(items.categoryId, ids)).all().map((r) => r.id),
@@ -371,6 +375,14 @@ export type ManualInput = {
 
 /** Saves a manual entry: one item, or the main item plus parts when the purchase is split. */
 export function saveManual(input: ManualInput, id?: number): number {
+  return db.transaction((t) => {
+    const txId = writeManual(t, input, id);
+    settleInSplit(t, txId);
+    return txId;
+  });
+}
+
+function writeManual(t: Tx, input: ManualInput, id?: number): number {
   const note = input.note?.trim() || null;
   const rest = input.amount - input.parts.reduce((a, p) => a + p.amount, 0);
   if (rest <= 0 || input.parts.some((p) => p.amount <= 0)) throw new Error('parts exceed the total');
@@ -380,38 +392,36 @@ export function saveManual(input: ManualInput, id?: number): number {
     ...input.parts.map((p) => ({ name: '', sum: p.amount, categoryId: p.categoryId })),
   ];
 
-  return db.transaction((t) => {
-    // an entry imported from Money Manager stays one when edited: "delete imported" and a repeated import still know it
-    const wasImported = id ? t.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, id)).get()?.source === 'mm' : false;
-    const values = {
-      kind: input.kind,
-      total: input.amount,
-      note,
-      storeName: input.store?.trim() || null,
-      counterparty: input.counterparty?.trim() || null,
-      tags: input.tags.length ? input.tags : null,
-      occurredAt: input.occurredAt,
-      // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
-      source: wasImported ? ('mm' as const) : ('manual' as const),
-      status: 'ok' as const,
-      lastError: null,
-    };
-    const txId = id
-      ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
-      : t
-          .insert(transactions)
-          .values(values)
-          .returning({ id: transactions.id })
-          .get().id;
-    t.delete(items).where(eq(items.transactionId, txId)).run();
-    lines.forEach((line, position) =>
-      t
-        .insert(items)
-        .values({ transactionId: txId, position, price: line.sum, ...line, categorySource: 'user' })
-        .run(),
-    );
-    return txId;
-  });
+  // an entry imported from Money Manager stays one when edited: "delete imported" and a repeated import still know it
+  const wasImported = id ? t.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, id)).get()?.source === 'mm' : false;
+  const values = {
+    kind: input.kind,
+    total: input.amount,
+    note,
+    storeName: input.store?.trim() || null,
+    counterparty: input.counterparty?.trim() || null,
+    tags: input.tags.length ? input.tags : null,
+    occurredAt: input.occurredAt,
+    // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
+    source: wasImported ? ('mm' as const) : ('manual' as const),
+    status: 'ok' as const,
+    lastError: null,
+  };
+  const txId = id
+    ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
+    : t
+        .insert(transactions)
+        .values(values)
+        .returning({ id: transactions.id })
+        .get().id;
+  t.delete(items).where(eq(items.transactionId, txId)).run();
+  lines.forEach((line, position) =>
+    t
+      .insert(items)
+      .values({ transactionId: txId, position, price: line.sum, ...line, categorySource: 'user' })
+      .run(),
+  );
+  return txId;
 }
 
 // ---------- add screen suggestions ----------
@@ -549,8 +559,12 @@ export const setTransactionNote = (id: number, note: string) =>
 export const setTransactionTags = (id: number, tags: string[]) =>
   db.update(transactions).set({ tags: tags.length ? tags : null }).where(eq(transactions.id, id)).run();
 
-export const setTransactionDate = (id: number, occurredAt: string) =>
-  db.update(transactions).set({ occurredAt }).where(eq(transactions.id, id)).run();
+export function setTransactionDate(id: number, occurredAt: string) {
+  db.transaction((t) => {
+    t.update(transactions).set({ occurredAt }).where(eq(transactions.id, id)).run();
+    settleInSplit(t, id);
+  });
+}
 
 /** Removes one item of a receipt and takes its sum off the total; the returned function brings both back. */
 export function deleteItem(itemId: number): () => void {
@@ -560,23 +574,186 @@ export function deleteItem(itemId: number): () => void {
   db.transaction((t) => {
     t.delete(items).where(eq(items.id, itemId)).run();
     t.update(transactions).set({ total: Math.max(0, (tx?.total ?? 0) - item.sum) }).where(eq(transactions.id, item.transactionId)).run();
+    if (tx?.parentId != null) syncSplit(t, tx.parentId);
   });
   return () =>
     db.transaction((t) => {
       t.insert(items).values(item).run();
       if (tx) t.update(transactions).set({ total: tx.total }).where(eq(transactions.id, tx.id)).run();
+      if (tx?.parentId != null) syncSplit(t, tx.parentId);
     });
 }
+
+/** Removes a tag from every operation that has it. */
+export function deleteTag(tag: string) {
+  db.transaction((t) => {
+    for (const { id, tags } of t.select({ id: transactions.id, tags: transactions.tags }).from(transactions).where(isNotNull(transactions.tags)).all()) {
+      if (!tags?.includes(tag)) continue;
+      const left = tags.filter((x) => x !== tag);
+      t.update(transactions).set({ tags: left.length ? left : null }).where(eq(transactions.id, id)).run();
+    }
+  });
+}
+
+// ---------- splits ----------
+
+export const splitChildren = (parentId: number) =>
+  db.select({ id: transactions.id }).from(transactions).where(eq(transactions.parentId, parentId)).all().map((r) => r.id);
+
+/** A split's total follows its operations; with fewer than two left it is no split, and the one left goes back to the list. */
+function syncSplit(t: Tx, parentId: number) {
+  const children = t.select({ total: transactions.total }).from(transactions).where(eq(transactions.parentId, parentId)).all();
+  if (children.length < 2) {
+    t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, parentId)).run();
+    t.delete(transactions).where(eq(transactions.id, parentId)).run();
+    return;
+  }
+  t.update(transactions).set({ total: children.reduce((sum, c) => sum + c.total, 0) }).where(eq(transactions.id, parentId)).run();
+}
+
+/** After an operation changed: a split holds one month, so moving to another takes it out of the split. */
+function settleInSplit(t: Tx, id: number) {
+  const tx = t.select({ parentId: transactions.parentId, occurredAt: transactions.occurredAt }).from(transactions).where(eq(transactions.id, id)).get();
+  if (tx?.parentId == null) return;
+  const parent = t.select({ occurredAt: transactions.occurredAt }).from(transactions).where(eq(transactions.id, tx.parentId)).get();
+  if (parent && parent.occurredAt.slice(0, 7) !== tx.occurredAt.slice(0, 7)) {
+    t.update(transactions).set({ parentId: null }).where(eq(transactions.id, id)).run();
+  }
+  syncSplit(t, tx.parentId);
+}
+
+/** After operations were removed in bulk, past the code that keeps splits in step. */
+export function syncAllSplits() {
+  db.transaction((t) => {
+    for (const { id } of t.select({ id: transactions.id }).from(transactions).where(eq(transactions.source, 'split')).all()) syncSplit(t, id);
+  });
+}
+
+export type SplitInput = {
+  /** the split being edited */
+  id?: number;
+  title: string;
+  occurredAt: string;
+  note: string | null;
+  tags: string[];
+  places: string[];
+  /** operations already in the database that belong to the split now */
+  existingIds: number[];
+  /** new operations entered on the split's screen */
+  newLines: ManualInput[];
+};
+
+/** Writes a split and everything entered on its screen at once: until now none of it was in the database. */
+export function saveSplit(input: SplitInput): number {
+  return db.transaction((t) => {
+    const values = {
+      kind: 'expense' as const,
+      source: 'split' as const,
+      status: 'ok' as const,
+      title: input.title.trim(),
+      occurredAt: input.occurredAt,
+      note: input.note?.trim() || null,
+      tags: input.tags.length ? input.tags : null,
+      places: input.places.length ? input.places : null,
+    };
+    const id = input.id
+      ? (t.update(transactions).set(values).where(eq(transactions.id, input.id)).run(), input.id)
+      : t.insert(transactions).values({ ...values, total: 0 }).returning({ id: transactions.id }).get().id;
+    t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, id)).run();
+    const ids = [...input.existingIds, ...input.newLines.map((line) => writeManual(t, line))];
+    t.update(transactions).set({ parentId: id }).where(inArray(transactions.id, ids)).run();
+    syncSplit(t, id);
+    return id;
+  });
+}
+
+/** Deletes a split: its operations go back to the list, or go too. */
+export function deleteSplit(id: number, withOperations: boolean) {
+  db.transaction((t) => {
+    if (withOperations) t.delete(transactions).where(eq(transactions.parentId, id)).run();
+    else t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, id)).run();
+    t.delete(transactions).where(eq(transactions.id, id)).run();
+  });
+}
+
+export type SplitLine = {
+  id: number;
+  source: Transaction['source'];
+  total: number;
+  note: string | null;
+  storeName: string | null;
+  occurredAt: string;
+  /** its biggest category */
+  categoryId: number | null;
+};
+
+function withTopCategory(rows: Omit<SplitLine, 'categoryId'>[]): SplitLine[] {
+  if (!rows.length) return [];
+  const lines = db
+    .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: items.sum })
+    .from(items)
+    .where(inArray(items.transactionId, rows.map((r) => r.id)))
+    .all();
+  return rows.map((row) => ({
+    ...row,
+    categoryId: lines.filter((l) => l.transactionId === row.id).sort((a, b) => b.sum - a.sum)[0]?.categoryId ?? null,
+  }));
+}
+
+const lineFields = {
+  id: transactions.id,
+  source: transactions.source,
+  total: transactions.total,
+  note: transactions.note,
+  storeName: transactions.storeName,
+  occurredAt: transactions.occurredAt,
+};
+
+/** The operations of a split's screen, in the order given. */
+export function splitLines(ids: number[]): SplitLine[] {
+  if (!ids.length) return [];
+  const rows = withTopCategory(db.select(lineFields).from(transactions).where(inArray(transactions.id, ids)).all());
+  return ids.flatMap((id) => rows.filter((r) => r.id === id));
+}
+
+/** What can join a split of this month: expenses that are done and in no other split, the newest first. */
+export const splitCandidates = (month: string, except: number[]): SplitLine[] =>
+  withTopCategory(
+    db
+      .select(lineFields)
+      .from(transactions)
+      .where(
+        and(
+          like(transactions.occurredAt, `${month}%`),
+          eq(transactions.kind, 'expense'),
+          eq(transactions.status, 'ok'),
+          ne(transactions.source, 'split'),
+          isNull(transactions.parentId),
+        ),
+      )
+      .orderBy(desc(transactions.occurredAt))
+      .all()
+      .filter((r) => !except.includes(r.id)),
+  );
 
 /** Deletes an operation; the returned function puts it back, same ids, for "undo" right after. */
 export function deleteTransaction(id: number): () => void {
   const tx = getTransaction(id);
   const lines = getItems(id);
-  db.delete(transactions).where(eq(transactions.id, id)).run();
+  // taking out the second to last operation dissolves a split: undo brings it back as it was
+  const parent = tx?.parentId != null ? getTransaction(tx.parentId) : undefined;
+  const siblings = parent ? splitChildren(parent.id).filter((childId) => childId !== id) : [];
+  db.transaction((t) => {
+    t.delete(transactions).where(eq(transactions.id, id)).run();
+    if (parent) syncSplit(t, parent.id);
+  });
   return () =>
     db.transaction((t) => {
+      if (parent && !getTransaction(parent.id)) t.insert(transactions).values(parent).run();
+      if (parent) t.update(transactions).set({ parentId: parent.id }).where(inArray(transactions.id, siblings)).run();
       if (tx) t.insert(transactions).values(tx).run();
       if (lines.length) t.insert(items).values(lines).run();
+      if (parent) syncSplit(t, parent.id);
     });
 }
 

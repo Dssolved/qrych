@@ -34,6 +34,8 @@ const ICONS = {
   split: { md: 'call_split', sf: 'arrow.triangle.branch' },
   done: { md: 'check_circle', sf: 'checkmark.circle.fill' },
   tag: { md: 'sell', sf: 'tag' },
+  settings: { md: 'settings', sf: 'gearshape' },
+  remove: { md: 'do_not_disturb_on', sf: 'minus.circle.fill' },
   person: { md: 'person', sf: 'person' },
   keyboardHide: { md: 'keyboard_hide', sf: 'keyboard.chevron.compact.down' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;

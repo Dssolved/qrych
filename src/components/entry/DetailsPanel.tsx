@@ -47,6 +47,8 @@ export function DetailsPanel({
   onCounterparty,
   tags,
   onTags,
+  tagDraft,
+  onTagDraft,
   categoryId,
   occurredAt,
   onDate,
@@ -61,6 +63,8 @@ export function DetailsPanel({
   onCounterparty: (v: string) => void;
   tags: string[];
   onTags: (v: string[]) => void;
+  tagDraft: string;
+  onTagDraft: (v: string) => void;
   categoryId: number | null;
   occurredAt: string;
   onDate: (v: string) => void;
@@ -129,6 +133,8 @@ export function DetailsPanel({
         <TagField
           tags={tags}
           onChange={onTags}
+          draft={tagDraft}
+          onDraft={onTagDraft}
           onFocus={() => setField('tags')}
           onBlur={() => setField((f) => (f === 'tags' ? null : f))}
           style={s.tagRow}

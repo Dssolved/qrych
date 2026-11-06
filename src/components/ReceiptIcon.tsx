@@ -3,6 +3,8 @@ import Svg, { Path, Rect } from 'react-native-svg';
 
 import { categoryColor, usePalette } from '@/lib/theme';
 
+import { Icon } from './Icon';
+
 /**
  * Line icon of a receipt with a QR corner and a torn edge — the app logo drawn in the 24-dp
  * outline style of the Material Symbols around it.
@@ -41,6 +43,27 @@ export function ReceiptTile({ colorKey, size = 40 }: { colorKey?: string | null;
         justifyContent: 'center',
       }}>
       <ReceiptGlyph size={size * 0.55} color={cat?.color ?? c.muted} />
+    </View>
+  );
+}
+
+/** A split's tile: its own violet from the palette, outlined like a receipt's, whatever its categories are. */
+export function SplitTile({ size = 40 }: { size?: number }) {
+  const c = usePalette();
+  const { color, tint } = categoryColor(c, 'subs');
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.3,
+        backgroundColor: tint,
+        borderWidth: 1,
+        borderColor: color,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+      <Icon name="split" size={size * 0.55} color={color} />
     </View>
   );
 }

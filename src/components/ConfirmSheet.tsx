@@ -23,6 +23,7 @@ export function ConfirmSheet({
   cancel,
   danger = false,
   children,
+  onCancel,
   onConfirm,
   onClose,
 }: {
@@ -35,6 +36,8 @@ export function ConfirmSheet({
   danger?: boolean;
   /** an option under the text, like a switch */
   children?: ReactNode;
+  /** the cancel button does something of its own; the backdrop still only closes the sheet */
+  onCancel?: () => void;
   onConfirm?: () => void;
   onClose: () => void;
 }) {
@@ -60,7 +63,7 @@ export function ConfirmSheet({
         )}
         {children}
         <View style={s.buttons}>
-          <Button title={cancel ?? (confirm ? t('common.cancel') : t('common.ok'))} onPress={onClose} style={s.button} />
+          <Button title={cancel ?? (confirm ? t('common.cancel') : t('common.ok'))} onPress={onCancel ?? onClose} style={s.button} />
           {confirm && <Button title={confirm} variant={danger ? 'danger' : 'primary'} onPress={onConfirm} style={s.button} />}
         </View>
       </View>

@@ -14,15 +14,13 @@ export const useRowStyles = makeStyles((c, t) =>
     text: { flex: 1 },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     title: { ...t.body, fontWeight: '500', color: c.text, flexShrink: 1 },
-    subRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
-    sub: { ...t.footnote, color: c.muted, flexShrink: 1 },
-    subRight: { marginLeft: 'auto' },
+    sub: { ...t.footnote, color: c.muted, marginTop: 2 },
     amount: { ...t.body, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
   }),
 );
 
 /**
- * A transaction as a row of the main list: tile, title with tags, grey subtitle and what goes after it, amount on the right. The
+ * A transaction as a row of the main list: tile, title with a tag, grey subtitle, amount on the right. The
  * list and the manual entry's preview draw the same row. onPressAmount makes the amount its own
  * tap target (the preview: amount → amount step, the rest → category).
  */
@@ -31,7 +29,6 @@ export function TxRow({
   tile,
   title,
   subtitle,
-  subtitleRight,
   subtitleColor,
   tags,
   amount,
@@ -43,7 +40,6 @@ export function TxRow({
   tile: ReactNode;
   title: string;
   subtitle?: string;
-  subtitleRight?: string;
   subtitleColor?: string;
   tags?: string[] | null;
   amount: string;
@@ -60,21 +56,12 @@ export function TxRow({
           <Text style={s.title} numberOfLines={1}>
             {title}
           </Text>
-          {!!tags?.length && <TagPills tags={tags} max={2} />}
+          {!!tags?.length && <TagPills tags={tags} max={1} />}
         </View>
-        {(!!subtitle || !!subtitleRight) && (
-          <View style={s.subRow}>
-            {!!subtitle && (
-              <Text style={[s.sub, subtitleColor != null && { color: subtitleColor }]} numberOfLines={1}>
-                {subtitle}
-              </Text>
-            )}
-            {!!subtitleRight && (
-              <Text style={[s.sub, !!subtitle && s.subRight]} numberOfLines={1}>
-                {subtitleRight}
-              </Text>
-            )}
-          </View>
+        {!!subtitle && (
+          <Text style={[s.sub, subtitleColor != null && { color: subtitleColor }]} numberOfLines={1}>
+            {subtitle}
+          </Text>
         )}
       </View>
       {onPressAmount ? (

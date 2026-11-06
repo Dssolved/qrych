@@ -122,6 +122,7 @@ export default function RootLayout() {
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
+        <Stack.Screen name="split/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />
         <Stack.Screen name="categories/[id]" options={{ title: '' }} />

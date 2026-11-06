@@ -25,6 +25,8 @@ type Settings = {
   backupDirLost: boolean;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
+  /** tags in the order the user dragged them to; the rest follow by use */
+  tagOrder: string[];
 };
 
 const DEFAULTS: Settings = {
@@ -33,6 +35,7 @@ const DEFAULTS: Settings = {
   design: 'ink',
   font: 'onest',
   hideAmounts: false,
+  tagOrder: [],
   autoBackup: false,
   backupDir: null,
   lastBackupAt: null,

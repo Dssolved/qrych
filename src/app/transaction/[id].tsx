@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -51,6 +51,8 @@ export default function TransactionScreen() {
   const s = useStyles();
   const tx = useDbQuery(() => getTransaction(id), ['transactions'], id);
   const items = useDbQuery(() => getItems(id), ['items'], id);
+  const splitId = tx?.parentId ?? null;
+  const split = useDbQuery(() => (splitId != null ? getTransaction(splitId) : undefined), ['transactions'], splitId ?? 0);
   const [picking, setPicking] = useState<Picking>();
   const [renaming, setRenaming] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
@@ -73,6 +75,7 @@ export default function TransactionScreen() {
   }, [id, waiting, stale]);
 
   if (!tx) return null;
+  if (tx.source === 'split') return <Redirect href={`/split/${id}`} />;
 
   const isReceipt = tx.source === 'qr';
   const uncategorized = items.filter((i) => i.categoryId == null);
@@ -228,6 +231,14 @@ export default function TransactionScreen() {
         {/* after the parts of a split purchase, under the category of a single one */}
         {!isReceipt && (
           <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />
+        )}
+        {split ? (
+          <Button title={t('split.partOf', { name: split.title ?? '' })} icon="split" onPress={() => openScreen(`/split/${split.id}`)} />
+        ) : (
+          tx.kind === 'expense' &&
+          tx.status === 'ok' && (
+            <Button title={t('split.create')} icon="split" onPress={() => openScreen({ pathname: '/split/[id]', params: { id: 'new', from: String(id) } })} />
+          )
         )}
       </ScrollView>
 

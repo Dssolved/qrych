@@ -39,8 +39,14 @@ export function suggestNotes(history: NoteUse[], opts: { query: string; category
   return scored.filter((s) => q || s.rank[0]).slice(0, opts.limit).map((s) => s.note);
 }
 
-/** Known tags matching what's typed, most used and most recent first. */
-export function suggestTags(uses: { tags: string[]; last: string }[], query: string, limit: number): string[] {
+/** The tag being typed goes in too, when Save comes before it was added. */
+export function withDraftTag(tags: string[], draft: string): string[] {
+  const tag = normalizeTag(draft);
+  return tag && !tags.includes(tag) ? [...tags, tag] : tags;
+}
+
+/** Every known tag with its number of operations: the user's order first, then the most used and most recent. */
+export function tagStats(uses: { tags: string[]; last: string }[], order: string[] = []): { tag: string; count: number }[] {
   const stats = new Map<string, { count: number; last: string }>();
   for (const { tags, last } of uses) {
     for (const tag of tags) {
@@ -48,9 +54,19 @@ export function suggestTags(uses: { tags: string[]; last: string }[], query: str
       stats.set(tag, { count: prev.count + 1, last: last > prev.last ? last : prev.last });
     }
   }
+  const place = (tag: string) => {
+    const i = order.indexOf(tag);
+    return i < 0 ? order.length : i;
+  };
   return [...stats]
-    .filter(([tag]) => tag.startsWith(query) && tag !== query)
-    .sort(([, a], [, b]) => b.count - a.count || (b.last > a.last ? 1 : b.last < a.last ? -1 : 0))
-    .slice(0, limit)
-    .map(([tag]) => tag);
+    .sort(([ta, a], [tb, b]) => place(ta) - place(tb) || b.count - a.count || (b.last > a.last ? 1 : b.last < a.last ? -1 : 0))
+    .map(([tag, { count }]) => ({ tag, count }));
+}
+
+/** Known tags matching what's typed, in the order of tagStats. */
+export function suggestTags(uses: { tags: string[]; last: string }[], query: string, limit: number, order: string[] = []): string[] {
+  return tagStats(uses, order)
+    .map((x) => x.tag)
+    .filter((tag) => tag.startsWith(query) && tag !== query)
+    .slice(0, limit);
 }

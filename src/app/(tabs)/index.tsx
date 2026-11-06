@@ -10,7 +10,7 @@ import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodSwap } from '@/components/PeriodSwap';
-import { ReceiptTile } from '@/components/ReceiptIcon';
+import { ReceiptTile, SplitTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
 import { TxRow, useRowStyles } from '@/components/TxRow';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
@@ -265,7 +265,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       s={r}
       onPress={() => {
         perfMark('tx');
-        openScreen(`/transaction/${tx.id}`);
+        openScreen(tx.source === 'split' ? `/split/${tx.id}` : `/transaction/${tx.id}`);
       }}
       tile={
         pending ? (
@@ -276,6 +276,8 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
               <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
             )}
           </View>
+        ) : tx.source === 'split' ? (
+          <SplitTile />
         ) : tx.source === 'qr' ? (
           <ReceiptTile colorKey={tx.colorKey} />
         ) : (
@@ -284,7 +286,6 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       }
       title={tx.title}
       subtitle={subtitle}
-      subtitleRight={pending ? undefined : tx.subtitleRight}
       tags={tx.tags}
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted

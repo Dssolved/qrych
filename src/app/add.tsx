@@ -22,12 +22,14 @@ import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
 import { Button, EmojiTile, IconButton, Segmented } from '@/components/ui';
-import { getItems, getTransaction, saveManual } from '@/db/repo';
+import { getItems, getTransaction, type ManualInput, saveManual } from '@/db/repo';
 import type { Kind } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { toLocalIso } from '@/lib/dates';
+import { withDraftTag } from '@/lib/notes';
+import { addDraftLine, getDraftLine, updateDraftLine } from '@/lib/splitDraft';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -50,6 +52,22 @@ const amountOf = (expr: string) => {
   return v != null ? toTiyn(v) : 0;
 };
 
+/** A new operation of a split on the screen that opened this one: it comes back there, unsaved. */
+function draftInitial(key: number | undefined, date: string | undefined) {
+  const input = key != null ? getDraftLine(key)?.input : undefined;
+  return {
+    kind: 'expense' as Kind,
+    expr: input ? toExpression(input.amount / 100) : '',
+    categoryId: input?.categoryId ?? null,
+    parts: [] as Part[],
+    note: input?.note ?? '',
+    store: input?.store ?? '',
+    counterparty: '',
+    tags: input?.tags ?? [],
+    occurredAt: input?.occurredAt ?? date ?? toLocalIso(new Date()),
+  };
+}
+
 function loadInitial(id?: number) {
   const tx = id ? getTransaction(id) : undefined;
   const list = id ? getItems(id) : [];
@@ -67,7 +85,10 @@ function loadInitial(id?: number) {
 }
 
 export default function AddScreen() {
-  const { id: idParam } = useLocalSearchParams<{ id?: string }>();
+  const { id: idParam, line, date } = useLocalSearchParams<{ id?: string; line?: string; date?: string }>();
+  // on a split's screen: "new", or the key of the new operation being edited
+  const forSplit = line != null;
+  const [draftKey, setDraftKey] = useState(() => (forSplit && line !== 'new' ? Number(line) : undefined));
   usePerfMount('add screen', 'add');
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -78,10 +99,10 @@ export default function AddScreen() {
   const [amountTop, setAmountTop] = useState<number | null>(null);
   // "+" (save and add another) turns an edited entry into a new one
   const [editId, setEditId] = useState(() => (idParam ? Number(idParam) : undefined));
-  const [init] = useState(() => loadInitial(editId));
+  const [init] = useState(() => (forSplit ? draftInitial(draftKey, date) : loadInitial(editId)));
   // editing opens on the filled-in summary; a new entry starts with the amount;
   // a receipt OFD never gave becomes a manual entry: amount and date are known, the category is not
-  const firstStep: Step = !editId ? 'amount' : init.categoryId == null ? 'category' : 'details';
+  const firstStep: Step = !editId && draftKey == null ? 'amount' : init.categoryId == null ? 'category' : 'details';
   const [step, setStep] = useState<Step>(firstStep);
   const [kind, setKind] = useState<Kind>(init.kind);
   const [expr, setExpr] = useState(init.expr);
@@ -93,6 +114,7 @@ export default function AddScreen() {
   const [store, setStore] = useState(init.store);
   const [counterparty, setCounterparty] = useState(init.counterparty);
   const [tags, setTags] = useState(init.tags);
+  const [tagDraft, setTagDraft] = useState('');
   const [occurredAt, setOccurredAt] = useState(init.occurredAt);
   const [openRoot, setOpenRoot] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
@@ -173,12 +195,6 @@ export default function AddScreen() {
     go('details');
   };
 
-  const split = () => {
-    setParts((ps) => [...ps, { expr: '', categoryId: null }]);
-    setTarget(parts.length);
-    go('amount');
-  };
-
   const toAmount = () => {
     setTarget(null);
     go('amount');
@@ -206,20 +222,20 @@ export default function AddScreen() {
       return false;
     }
     saving.current = true;
-    saveManual(
-      {
-        kind,
-        amount: total,
-        categoryId: category.id,
-        parts: income ? [] : parts.map((p, i) => ({ categoryId: p.categoryId!, amount: partSums[i] })),
-        note,
-        store: income ? '' : store,
-        counterparty: income ? counterparty : '',
-        tags,
-        occurredAt,
-      },
-      editId,
-    );
+    const input: ManualInput = {
+      kind,
+      amount: total,
+      categoryId: category.id,
+      parts: income ? [] : parts.map((p, i) => ({ categoryId: p.categoryId!, amount: partSums[i] })),
+      note,
+      store: income ? '' : store,
+      counterparty: income ? counterparty : '',
+      tags: withDraftTag(tags, tagDraft),
+      occurredAt,
+    };
+    if (!forSplit) saveManual(input, editId);
+    else if (draftKey != null) updateDraftLine(draftKey, input);
+    else addDraftLine(input);
     return true;
   };
   const save = () => {
@@ -237,6 +253,7 @@ export default function AddScreen() {
     // a new key each time: the notice replays for every save
     setNotice((n) => ({ text: t('add.saved', { amount: formatMoney(total) }), at: (n?.at ?? 0) + 1 }));
     setEditId(undefined);
+    setDraftKey(undefined);
     setExpr('');
     setCategoryId(null);
     setParts([]);
@@ -245,6 +262,7 @@ export default function AddScreen() {
     setStore('');
     setCounterparty('');
     setTags([]);
+    setTagDraft('');
     go('amount');
     // the guard lifts once the next frame shows the empty entry
     requestAnimationFrame(() => {
@@ -284,7 +302,6 @@ export default function AddScreen() {
   const heroY = useRef(0);
   const pickedFor = target == null ? categoryId : (parts[target]?.categoryId ?? null);
   const showCategory = !!category && category.kind === kind;
-  const canSplit = !income && step === 'details' && showCategory && total > 0;
 
   // the main category and the parts of a split purchase, for both layouts of the top
   const partRows =
@@ -316,20 +333,8 @@ export default function AddScreen() {
       <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
     </Tap>
   );
-  // "split" by meaning, not a "+": a secondary pill next to the category, or a line under it
-  const splitPill = canSplit && !partRows && (
-    <Tap onPress={split} scaleTo={0.96} style={s.splitPill} accessibilityLabel={t('add.split')}>
-      <Icon name="split" size={16} color={c.muted} />
-      <Text style={s.splitPillText}>{t('add.splitShort')}</Text>
-    </Tap>
-  );
-  // a split purchase has no category pill to sit next to: another part is added from under the list
-  const splitLine = canSplit && partRows && (
-    <Tap onPress={split} scaleTo={0.96} style={s.splitLine}>
-      <Icon name="split" size={16} color={c.muted} />
-      <Text style={s.splitText}>{t('add.split')}</Text>
-    </Tap>
-  );
+  // a new expense can become a split until an amount is typed; the place stays, so the keypad does not jump
+  const canStartSplit = !forSplit && !editId && !income;
 
   return (
     <View style={{ flex: 1 }} {...edgeSwipe}>
@@ -337,11 +342,12 @@ export default function AddScreen() {
       <View style={[s.header, { paddingTop: Platform.OS === 'ios' ? 8 : insets.top }]}>
         <IconButton icon="chevronLeft" color={c.text} onPress={goBack} label={t('common.back')} />
         <Text style={s.headerTitle} numberOfLines={1}>
-          {editId ? t('add.edit') : t('add.new')}
+          {forSplit ? t('split.line') : editId ? t('add.edit') : t('add.new')}
         </Text>
         <View style={s.headerGap} />
       </View>
       <View style={s.top}>
+        {!forSplit && (
         <Segmented
           value={kind}
           onChange={(k) => {
@@ -360,6 +366,7 @@ export default function AddScreen() {
             { value: 'income', label: t('tx.income'), color: c.income },
           ]}
         />
+        )}
       </View>
 
       {/* typing the amount: centered above the keypad; later: exactly where it was typed */}
@@ -396,14 +403,8 @@ export default function AddScreen() {
             )}
             {step !== 'amount' && (
               <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
-                {(categoryPill || splitPill) && (
-                  <View style={s.pillRow}>
-                    {categoryPill}
-                    {splitPill}
-                  </View>
-                )}
+                {categoryPill && <View style={s.pillRow}>{categoryPill}</View>}
                 {partRows && <View style={s.parts}>{partRows}</View>}
-                {splitLine}
               </Animated.View>
             )}
           </Animated.View>
@@ -411,6 +412,17 @@ export default function AddScreen() {
       </View>
 
       <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
+        {step === 'amount' && canStartSplit && (
+          <Tap
+            onPress={() => router.replace('/split/new')}
+            disabled={!!expr}
+            scaleTo={0.96}
+            accessibilityLabel={t('split.title')}
+            style={[s.splitPill, !!expr && s.splitPillHidden]}>
+            <Icon name="split" size={16} color={c.muted} />
+            <Text style={s.splitPillText}>{t('split.title')}</Text>
+          </Tap>
+        )}
         {step === 'amount' && (
           <Keypad
             value={editedExpr}
@@ -432,6 +444,8 @@ export default function AddScreen() {
             onNote={setNote}
             store={store}
             onStore={setStore}
+            tagDraft={tagDraft}
+            onTagDraft={setTagDraft}
             counterparty={counterparty}
             onCounterparty={setCounterparty}
             tags={tags}
@@ -528,16 +542,17 @@ const useStyles = makeStyles((c, t) =>
     splitPill: {
       flexDirection: 'row',
       alignItems: 'center',
+      alignSelf: 'center',
       gap: 4,
       paddingHorizontal: 12,
-      paddingVertical: 8,
+      paddingVertical: 6,
+      marginBottom: 8,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
     },
+    splitPillHidden: { opacity: 0 },
     splitPillText: { ...t.callout, color: c.muted },
-    splitLine: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 8 },
-    splitText: { ...t.subhead, color: c.muted },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen
     bottomShrink: { flexShrink: 1 },

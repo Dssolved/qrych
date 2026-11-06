@@ -4,8 +4,7 @@ import type { CategoryIndex } from '@/hooks/useCategories';
 
 export type ItemSum = { transactionId: number; categoryId: number | null; sum: number };
 
-/** title is the bold line; under it subtitle on the left and subtitleRight after it */
-export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string; subtitleRight: string };
+export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
 
 export type DaySection = {
   /** "YYYY-MM-DD" */
@@ -44,22 +43,25 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
     const names = ranked.map(([id]) => cats.fullName(id));
     const categoriesLine = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
 
-    // several categories (a receipt, a split purchase): where it was is what tells it apart.
+    // a split: its name. Several categories (a receipt, a split purchase): where it was is what tells it apart.
     // one category: the category, and where it was goes under it
-    const note = tx.note ?? '';
     let title: string;
-    let subtitleRight: string;
-    if (tx.source === 'qr') {
+    let details: (string | null)[];
+    if (tx.source === 'split') {
+      title = tx.title ?? receiptLabel;
+      details = [tx.places?.join(', ') ?? null, categoriesLine];
+    } else if (tx.source === 'qr') {
       // the store is known only once OFD gives the receipt; the row shows the waiting state until then
       title = tx.storeName ?? receiptLabel;
-      subtitleRight = tx.status === 'ok' ? categoriesLine : '';
+      details = [tx.status === 'ok' ? categoriesLine : null];
     } else if (names.length > 1) {
       title = tx.storeName ?? categoriesLine;
-      subtitleRight = tx.storeName ? categoriesLine : '';
+      details = [tx.storeName ? categoriesLine : null];
     } else {
-      title = top !== undefined ? cats.fullName(top) : (tx.storeName ?? note);
-      subtitleRight = (tx.kind === 'income' ? tx.counterparty : top !== undefined ? tx.storeName : '') ?? '';
+      title = top !== undefined ? cats.fullName(top) : (tx.storeName ?? tx.note ?? '');
+      details = [tx.kind === 'income' ? tx.counterparty : top !== undefined ? tx.storeName : null];
     }
+    const subtitle = [tx.note, ...details].filter(Boolean).join(' · ');
 
     if (countsInTotals(tx)) {
       if (tx.kind === 'income') {
@@ -70,7 +72,7 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
         section.expense += tx.total;
       }
     }
-    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle: note, subtitleRight });
+    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle });
   }
 
   return { sections: [...byDay.values()], expense, income };

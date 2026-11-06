@@ -6,7 +6,7 @@
 // so a receipt split across categories counts in each of them. Totals are summed over what was
 // paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
 // and a receipt OFD has not given yet already has its total from the QR but no items.
-import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import type { Period } from '@/lib/period';
 
@@ -32,15 +32,16 @@ export const listMonthTransactions = (month: string): Transaction[] =>
   db
     .select()
     .from(transactions)
-    .where(inMonth(month))
+    // the operations of a split show as the split; the "+" keeps SQLite on the date index
+    .where(and(inMonth(month), sql`+${transactions.parentId} IS NULL`))
     .orderBy(desc(transactions.occurredAt), desc(transactions.id))
     .all();
 
-/** Item sums of a month's loaded transactions, for the list's category lines. */
+/** Item sums of a month's loaded transactions, for the list's category lines; a split gets its operations'. */
 export const listMonthItemSums = (month: string) =>
   db
     .select({
-      transactionId: items.transactionId,
+      transactionId: sql<number>`coalesce(${transactions.parentId}, ${transactions.id})`,
       categoryId: items.categoryId,
       sum: items.sum,
       kind: transactions.kind,
@@ -56,8 +57,8 @@ const inCategories = (ids: number[] | null) => (ids === null ? isNull(items.cate
 const inPeriod = (p: Period) =>
   and(gte(transactions.occurredAt, p.start), lt(transactions.occurredAt, p.end), eq(transactions.status, 'ok'));
 
-/** Loaded receipts and manual entries plus receipts still waiting for OFD. */
-const counted = inArray(transactions.status, ['ok', 'pending']);
+/** Loaded receipts and manual entries plus receipts still waiting for OFD; a split counts through its operations. */
+const counted = and(inArray(transactions.status, ['ok', 'pending']), ne(transactions.source, 'split'));
 
 export function categorySums(p: Period, kind: Kind) {
   return db
