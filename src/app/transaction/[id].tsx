@@ -106,7 +106,7 @@ export default function TransactionScreen() {
           headerRight: () => <IconButton icon="trash" color={c.muted} onPress={remove} label={t('common.delete')} />,
         }}
       />
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         {noticeText && <Text style={s.notice}>{noticeText}</Text>}
 
         {!isReceipt ? (

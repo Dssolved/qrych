@@ -102,7 +102,7 @@ function StatsScreen() {
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
-      <ScrollView contentContainerStyle={[s.content, { paddingTop: 8 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[s.content, { paddingTop: 8 }]}>
         <PeriodBar period={fromPeriodKey(label.key)} dir={label.dir} onChange={setPeriod} firstDay={first} today={today} />
         <Segmented<Kind>
           value={kind}

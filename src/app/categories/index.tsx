@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
-import { SortableList } from '@/components/SortableList';
+import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Button, Card, Segmented } from '@/components/ui';
 import { reorderCategories } from '@/db/repo';
 import type { Kind } from '@/db/schema';
@@ -16,6 +17,7 @@ export default function CategoriesScreen() {
   const cats = useCategories();
   const s = useStyles();
   const [kind, setKind] = useState<Kind>('expense');
+  const { dragging, scrollProps } = useDragScrollLock();
 
   const all = cats.allRoots(kind);
   const active = all.filter((x) => !x.archived);
@@ -23,7 +25,7 @@ export default function CategoriesScreen() {
   const open = (id: number) => openScreen({ pathname: '/categories/[id]', params: { id: String(id) } });
 
   return (
-    <ScrollView contentContainerStyle={s.content}>
+    <Animated.ScrollView animatedProps={scrollProps} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
       <Segmented<Kind>
         value={kind}
         onChange={setKind}
@@ -35,6 +37,7 @@ export default function CategoriesScreen() {
 
       <Card style={s.list}>
         <SortableList
+          dragging={dragging}
           data={active}
           keyOf={(x) => x.id}
           rowHeight={CATEGORY_ROW_HEIGHT}
@@ -62,7 +65,7 @@ export default function CategoriesScreen() {
           </Card>
         </>
       )}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

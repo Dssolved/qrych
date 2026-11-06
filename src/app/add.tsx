@@ -1,8 +1,8 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, Keyboard, type LayoutChangeEvent, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, type LayoutChangeEvent, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
   Extrapolation,
   FadeIn,
@@ -28,6 +28,7 @@ import { frequentCategories, getItems, getTransaction, noteHistory, saveManual, 
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
+import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { formatDate, formatDay, fromLocalIso, isSameDay, toLocalIso } from '@/lib/dates';
 import { tileLines } from '@/lib/labels';
@@ -133,8 +134,8 @@ export default function AddScreen() {
     go('details');
   };
 
-  // system back walks the steps back before closing the screen
-  const onBack = useEffectEvent(() => {
+  /** One step back; false when there is no step to go back to. */
+  const stepBack = () => {
     if (step === 'category' && openRoot != null) {
       setOpenRoot(null);
       return true;
@@ -146,9 +147,16 @@ export default function AddScreen() {
     if (step === firstStep) return false;
     go(firstStep === 'details' ? 'details' : step === 'details' ? 'category' : 'amount');
     return true;
-  });
+  };
+  // back walks the steps before closing the screen: the header button, the iOS edge swipe, Android's system back
+  const goBack = () => {
+    Keyboard.dismiss();
+    if (!stepBack()) router.back();
+  };
+  const edgeSwipe = useEdgeSwipeBack(goBack);
+  const onSystemBack = useEffectEvent(() => stepBack());
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => onBack());
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => onSystemBack());
     return () => sub.remove();
   }, []);
 
@@ -328,8 +336,15 @@ export default function AddScreen() {
   );
 
   return (
-    <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: editId ? t('add.edit') : t('add.new') }} />
+    <View style={{ flex: 1 }} {...edgeSwipe}>
+      {/* its own header: it has to step back, and on iOS the native one covered the top of a sheet */}
+      <View style={[s.header, { paddingTop: Platform.OS === 'ios' ? 8 : insets.top }]}>
+        <IconButton icon="chevronLeft" color={c.text} onPress={goBack} label={t('common.back')} />
+        <Text style={s.headerTitle} numberOfLines={1}>
+          {editId ? t('add.edit') : t('add.new')}
+        </Text>
+        <View style={s.headerGap} />
+      </View>
       <View style={s.top}>
         <Segmented
           value={kind}
@@ -785,6 +800,9 @@ function Suggestions({ chips, inset }: { chips: { label: string; apply: () => vo
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
+    header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+    headerTitle: { ...t.headline, color: c.text, flex: 1, textAlign: 'center' },
+    headerGap: { width: 40 },
     top: { paddingHorizontal: 16, paddingTop: 8 },
     // the free space between the kind switch and the bottom panel: what is filled in so far, centered
     main: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },

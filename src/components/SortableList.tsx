@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { type ReactNode, useLayoutEffect, useMemo, useState } from 'react';
 import { PanResponder, View } from 'react-native';
-import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { type SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { usePalette } from '@/lib/theme';
 
@@ -15,13 +15,26 @@ type Props<T> = {
   /** the row's content; `handle` is the drag grip to put where it belongs (usually on the right) */
   renderRow: (item: T, handle: ReactNode) => ReactNode;
   onReorder: (keys: number[]) => void;
+  /** from useDragScrollLock, when the list is inside a scroll view */
+  dragging?: SharedValue<boolean>;
 };
+
+/**
+ * On iOS the scroll view pans along with a dragged row even though the row holds the responder,
+ * so its scrolling is switched off for the drag. Through a shared value: a state change would
+ * re-render the screen mid-gesture and recreate the row's responder.
+ */
+export function useDragScrollLock() {
+  const dragging = useSharedValue(false);
+  const scrollProps = useAnimatedProps(() => ({ scrollEnabled: !dragging.get() }));
+  return { dragging, scrollProps };
+}
 
 /**
  * A short list reordered by dragging a grip. Built on PanResponder + Reanimated, no gesture library:
  * the dragged row follows the finger, the others slide out of its way, the new order is saved on drop.
  */
-export function SortableList<T>({ data, keyOf, rowHeight, renderRow, onReorder }: Props<T>) {
+export function SortableList<T>({ data, keyOf, rowHeight, renderRow, onReorder, dragging }: Props<T>) {
   const from = useSharedValue(-1);
   const dy = useSharedValue(0);
   // the order shown right after a drop, until the saved order comes back from the database
@@ -66,6 +79,7 @@ export function SortableList<T>({ data, keyOf, rowHeight, renderRow, onReorder }
           rowHeight={rowHeight}
           from={from}
           dy={dy}
+          dragging={dragging}
           onDrop={drop}
           render={(handle) => renderRow(item, handle)}
         />
@@ -80,6 +94,7 @@ function Row({
   rowHeight,
   from,
   dy,
+  dragging,
   onDrop,
   render,
 }: {
@@ -88,6 +103,7 @@ function Row({
   rowHeight: number;
   from: SharedValue<number>;
   dy: SharedValue<number>;
+  dragging?: SharedValue<boolean>;
   onDrop: (index: number, offset: number) => void;
   render: (handle: ReactNode) => ReactNode;
 }) {
@@ -102,15 +118,22 @@ function Row({
         // keep the gesture: the scroll view must not take it over while a row is dragged
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
+          dragging?.set(true);
           from.set(index);
           dy.set(0);
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         },
         onPanResponderMove: (_, g) => dy.set(g.dy),
-        onPanResponderRelease: (_, g) => onDrop(index, g.dy),
-        onPanResponderTerminate: (_, g) => onDrop(index, g.dy),
+        onPanResponderRelease: (_, g) => {
+          dragging?.set(false);
+          onDrop(index, g.dy);
+        },
+        onPanResponderTerminate: (_, g) => {
+          dragging?.set(false);
+          onDrop(index, g.dy);
+        },
       }),
-    [index, onDrop, from, dy],
+    [index, onDrop, from, dy, dragging],
   );
 
   const style = useAnimatedStyle(() => {

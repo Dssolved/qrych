@@ -113,11 +113,13 @@ export default function RootLayout() {
         screenOptions={{
           contentStyle: { backgroundColor: c.bg },
           headerShadowVisible: false,
+          // iOS would show the previous screen's name here, and the tabs' route name is "(tabs)"
+          headerBackButtonDisplayMode: 'minimal',
           headerTitleStyle: { fontFamily: type.family, fontWeight: '600' },
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="add" options={{ presentation: 'modal', title: t('add.new') }} />
+        <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />

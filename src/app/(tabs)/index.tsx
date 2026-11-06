@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,6 +27,9 @@ import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/per
 import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
+
+// the iOS tab bar floats over the bottom of the screen: this keeps the buttons above it (checked on iPhone)
+const FABS_BOTTOM_IOS = 100;
 
 export default function TransactionsScreen() {
   usePerfMount('app start → list', 'app');
@@ -114,16 +117,16 @@ export default function TransactionsScreen() {
         )}
       />
 
-      <View style={s.fabs}>
+      <View style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }]}>
         <Tap
-          style={s.fabSmall}
+          style={[s.fab, s.fabAdd]}
           scaleTo={0.9}
           onPress={() => {
             perfMark('add');
             openScreen('/add');
           }}
           accessibilityLabel={t('add.new')}>
-          <Icon name="add" size={28} color={c.text} />
+          <Icon name="add" size={32} color={c.text} />
         </Tap>
         <Tap style={s.fab} scaleTo={0.9} onPress={() => openScreen('/scan')} accessibilityLabel={t('scan.hint')}>
           <Icon name="qr" size={32} color={c.onAccent} />
@@ -173,6 +176,7 @@ const MonthLayer = memo(function MonthLayer({
       <MonthSummary expense={expense} income={income} hidden={hidden} onToggleHidden={onToggleHidden} />
       <FlatList
         data={items}
+        contentInsetAdjustmentBehavior="automatic"
         keyExtractor={(item) => item.key}
         // a day is two items: its header, pinned while the day scrolls (opaque, full width), and
         // its card, drawn whole so there are no seams between rows
@@ -324,21 +328,13 @@ const useStyles = makeStyles((c, t) =>
     fabs: { position: 'absolute', right: 20, bottom: 24, alignItems: 'center', gap: 14 },
     fab: {
       backgroundColor: c.accent,
-      width: 64,
-      height: 64,
+      width: 58,
+      height: 58,
       borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
       elevation: 6,
     },
-    fabSmall: {
-      backgroundColor: c.surfaceAlt,
-      width: 48,
-      height: 48,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      elevation: 3,
-    },
+    fabAdd: { backgroundColor: c.surfaceAlt },
   }),
 );

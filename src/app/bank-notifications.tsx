@@ -27,7 +27,7 @@ export default function BankNotificationsScreen() {
             ) : null,
         }}
       />
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         {rows.length === 0 && <Text style={s.empty}>{t('bank.empty')}</Text>}
         {rows.map((n) => {
           const lines: string[] = n.lines ? JSON.parse(n.lines) : [];
