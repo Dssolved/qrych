@@ -1,5 +1,6 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { type ReactNode, useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +30,8 @@ import { CalendarPicker } from './CalendarSheet';
 import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 import { IconButton, Segmented } from './ui';
+
+const DOUBLE_TAP_MS = 350;
 
 /**
  * Android: asks for a date with the system (Material 3) picker; resolves null when dismissed.
@@ -101,6 +104,20 @@ export function PeriodBar({
     onChange(periodAt(kind, inside ? today : parseDay(period.start)));
   };
 
+  // a custom range opens its choices; the others go back to the period with today in it on a double tap
+  const lastLabelTap = useRef(0);
+  const onLabelTap = () => {
+    if (period.kind === 'custom') return setChoosing(true);
+    const now = Date.now();
+    if (now - lastLabelTap.current > DOUBLE_TAP_MS) {
+      lastLabelTap.current = now;
+      return;
+    }
+    lastLabelTap.current = 0;
+    Haptics.selectionAsync();
+    onChange(periodAt(period.kind, new Date()));
+  };
+
   const custom = period.kind === 'custom';
   const rangeOf = (p: Period) => {
     const months = monthsBetween(p.start, p.end);
@@ -122,7 +139,7 @@ export function PeriodBar({
       <View style={s.row}>
         {/* a custom range does not step: it is picked again */}
         {custom ? <View style={s.arrowGap} /> : <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftPeriod(period, -1))} />}
-        <Tap disabled={!custom} onPress={() => setChoosing(true)} scaleTo={0.97} style={s.labelWrap}>
+        <Tap onPress={onLabelTap} scaleTo={0.97} style={s.labelWrap}>
           <PeriodSwap
             periodKey={periodKey(period)}
             dir={dir}

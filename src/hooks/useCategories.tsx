@@ -6,13 +6,13 @@ import type { Category, Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 
 export type CategoryIndex = {
-  /** every category, archived too (history still points at them) */
+  /** every category, archived and deleted too (history still points at them) */
   byId: Map<number, Category>;
   /** top-level categories of a kind that can be picked, in display order */
   roots: (kind: Kind) => Category[];
   /** subcategories that can be picked */
   children: (parentId: number) => Category[];
-  /** for category management and stats: archived ones included */
+  /** for stats: archived and deleted ones included; category management leaves out the deleted */
   allRoots: (kind: Kind) => Category[];
   allChildren: (parentId: number) => Category[];
   /** the built-in translated name, ignoring a rename (null for user-created categories) */
@@ -41,14 +41,14 @@ function useCategoryIndex(): CategoryIndex {
     for (const c of list) {
       if (c.parentId != null) kids.set(c.parentId, [...(kids.get(c.parentId) ?? []), c]);
     }
-    const activeKids = new Map([...kids].map(([id, cs]) => [id, cs.filter((c) => !c.archived)]));
+    const activeKids = new Map([...kids].map(([id, cs]) => [id, cs.filter((c) => !c.archived && !c.deleted)]));
     const allRootsByKind: Record<Kind, Category[]> = {
       expense: list.filter((c) => c.parentId == null && c.kind === 'expense'),
       income: list.filter((c) => c.parentId == null && c.kind === 'income'),
     };
     const rootsByKind: Record<Kind, Category[]> = {
-      expense: allRootsByKind.expense.filter((c) => !c.archived),
-      income: allRootsByKind.income.filter((c) => !c.archived),
+      expense: allRootsByKind.expense.filter((c) => !c.archived && !c.deleted),
+      income: allRootsByKind.income.filter((c) => !c.archived && !c.deleted),
     };
     const rootOf = (id: number) => {
       let c = byId.get(id);

@@ -1,7 +1,6 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
-import { amountsHidden } from './money';
 import type { DesignBase } from './theme';
 import type { FontChoice } from './typography';
 
@@ -16,8 +15,6 @@ type Settings = {
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
-  /** the option: tapping the month summary hides its amounts */
-  hideByTap: boolean;
   /** daily backup into a folder on the phone (Storage Access Framework); see db/backupFiles.ts */
   autoBackup: boolean;
   /** the picked folder's URI, kept with a persistable permission */
@@ -26,7 +23,7 @@ type Settings = {
   lastBackupAt: string | null;
   /** the folder became unreachable: auto backup was turned off, settings ask to pick it again */
   backupDirLost: boolean;
-  /** the summary's amounts hidden right now (only while hideByTap is on), see amountsHidden */
+  /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
 };
 
@@ -35,7 +32,6 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
-  hideByTap: true,
   hideAmounts: false,
   autoBackup: false,
   backupDir: null,
@@ -77,5 +73,5 @@ export function useSettings(): Settings {
 
 /** Whether the month summary on the main screen shows "•••• ₸" right now. */
 export function useAmountsHidden(): boolean {
-  return amountsHidden(useSettings());
+  return useSettings().hideAmounts;
 }

@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { CategoryPicker } from '@/components/CategoryPicker';
@@ -27,6 +27,7 @@ import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { showUndo } from '@/lib/undo';
 import { openScreen } from '@/lib/nav';
 import { useLocale } from '@/i18n';
 
@@ -70,18 +71,10 @@ export default function TransactionScreen() {
 
   const retry = () => checkReceipt(id, { quiet: true }).catch(() => {});
 
-  const remove = () =>
-    Alert.alert(t('tx.deleteConfirm'), undefined, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          router.back();
-          deleteTransaction(id);
-        },
-      },
-    ]);
+  const remove = () => {
+    router.back();
+    showUndo(t('tx.deleted'), deleteTransaction(id));
+  };
 
   const onPick = (categoryId: number) => {
     if (picking?.mode === 'all') {
@@ -103,7 +96,7 @@ export default function TransactionScreen() {
       <Stack.Screen
         options={{
           title: isReceipt ? t('tx.receipt') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
-          headerRight: () => <IconButton icon="trash" color={c.muted} onPress={remove} label={t('common.delete')} />,
+          headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>

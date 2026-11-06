@@ -14,15 +14,14 @@ type Props = {
   income: number;
   /** amounts are hidden right now */
   hidden: boolean;
-  /** null when the option is off: tapping does nothing */
-  onToggleHidden: (() => void) | null;
+  onToggleHidden: () => void;
 };
 
 const FADE = 140;
 
 /**
  * Month totals on the main screen. The spent sum is in the plain text color (red stays in the
- * list's rows). With the option on, tapping hides the three amounts as "•••• ₸": only the numbers
+ * list's rows). Tapping hides the three amounts as "•••• ₸": only the numbers
  * crossfade, the card itself does not move; a crossed eye says why there are dots.
  */
 export function MonthSummary({ expense, income, hidden, onToggleHidden }: Props) {
@@ -40,10 +39,9 @@ export function MonthSummary({ expense, income, hidden, onToggleHidden }: Props)
     <View style={s.card}>
       <Tap
         highlight
-        onPress={onToggleHidden ?? undefined}
-        disabled={!onToggleHidden}
-        accessibilityRole={onToggleHidden ? 'button' : undefined}
-        accessibilityLabel={onToggleHidden ? (hidden ? t('summary.show') : t('summary.hide')) : undefined}
+        onPress={onToggleHidden}
+        accessibilityRole="button"
+        accessibilityLabel={hidden ? t('summary.show') : t('summary.hide')}
         style={s.inner}>
         <View style={s.labelRow}>
           <Text style={s.label}>{t('summary.expenses')}</Text>

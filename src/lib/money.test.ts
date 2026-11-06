@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { amountsHidden, formatMoney as format } from './money';
+import { formatMoney as format } from './money';
 
 // the app uses non-breaking spaces; compare with plain ones
 const formatMoney = (...args: Parameters<typeof format>) => format(...args).replace(/\s/g, ' ');
@@ -18,14 +18,5 @@ describe('formatMoney', () => {
       expect(formatMoney(n, { hidden: true, sign: true })).toBe('•••• ₸');
     }
     expect(formatMoney(562400, { hidden: true, currency: false })).toBe('••••');
-  });
-});
-
-describe('amountsHidden', () => {
-  it('hides only while the option is on', () => {
-    expect(amountsHidden({ hideByTap: true, hideAmounts: true })).toBe(true);
-    expect(amountsHidden({ hideByTap: true, hideAmounts: false })).toBe(false);
-    // the option turned off shows amounts even if they were hidden
-    expect(amountsHidden({ hideByTap: false, hideAmounts: true })).toBe(false);
   });
 });

@@ -13,7 +13,3 @@ export function monthGrid(year: number, month: number): (Date | null)[][] {
   while (cells.length % 7) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }
-
-/** Day after `max` (future days are not picked). */
-export const isAfterDay = (d: Date, max: Date) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate()) > new Date(max.getFullYear(), max.getMonth(), max.getDate());

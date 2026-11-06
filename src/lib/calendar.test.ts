@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAfterDay, monthGrid } from './calendar';
+import { monthGrid } from './calendar';
 
 describe('month grid', () => {
   it('starts weeks on Monday', () => {
@@ -15,11 +15,5 @@ describe('month grid', () => {
   it('a month starting on Monday has no leading gap', () => {
     // June 2026 starts on a Monday
     expect(monthGrid(2026, 5)[0][0]?.getDate()).toBe(1);
-  });
-
-  it('future days are after today, today is not', () => {
-    const today = new Date(2026, 10, 3, 18, 30);
-    expect(isAfterDay(new Date(2026, 10, 4), today)).toBe(true);
-    expect(isAfterDay(new Date(2026, 10, 3, 23, 59), today)).toBe(false);
   });
 });

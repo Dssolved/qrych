@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
@@ -45,31 +45,20 @@ function SettingsScreen() {
   const settings = useSettings();
   const scanLog = useScanLog();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  // deleting everything asks twice; 0 = not asking
+  const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
       await fn();
     } catch (e) {
-      Alert.alert(t('settings.error'), e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
-
-  const confirmClear = () =>
-    Alert.alert(t('settings.deleteAllConfirm'), t('settings.deleteAllWarn'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert(t('settings.sure'), undefined, [
-            { text: t('common.no'), style: 'cancel' },
-            { text: t('settings.yesDeleteAll'), style: 'destructive', onPress: clearAllData },
-          ]),
-      },
-    ]);
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
@@ -83,7 +72,7 @@ function SettingsScreen() {
             value={settings.lang}
             onChange={(lang) => updateSettings({ lang })}
             options={[
-              { value: 'system', label: t('settings.system') },
+              { value: 'system', label: t('settings.systemLang') },
               { value: 'ru', label: 'Русский' },
               { value: 'en', label: 'English' },
             ]}
@@ -95,7 +84,7 @@ function SettingsScreen() {
             value={settings.theme}
             onChange={(theme) => updateSettings({ theme })}
             options={[
-              { value: 'system', label: t('settings.system') },
+              { value: 'system', label: t('settings.systemTheme') },
               { value: 'light', label: t('settings.light') },
               { value: 'dark', label: t('settings.dark') },
             ]}
@@ -122,23 +111,6 @@ function SettingsScreen() {
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
           </View>
         )}
-      </Card>
-
-      <Card style={{ padding: 0, overflow: 'hidden' }}>
-        {/* turning the option off also shows hidden amounts again */}
-        <Tap
-          highlight
-          onPress={() => updateSettings({ hideByTap: !settings.hideByTap, hideAmounts: false })}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: settings.hideByTap }}
-          style={s.navRow}>
-          <Icon name="hidden" size={24} color={c.text} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={s.h}>{t('settings.hideAmounts')}</Text>
-            <Text style={s.muted}>{t('settings.hideAmountsHint')}</Text>
-          </View>
-          <Toggle value={settings.hideByTap} />
-        </Tap>
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -177,13 +149,28 @@ function SettingsScreen() {
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.data')}</Text>
         <Text style={s.muted}>{t('settings.dataHint')}</Text>
-        <Button title={t('settings.deleteAll')} variant="danger" disabled={busy} onPress={confirmClear} />
+        <Button title={t('settings.deleteAll')} variant="danger" disabled={busy} onPress={() => setClearStep(1)} />
       </Card>
 
       <Text style={[s.muted, { textAlign: 'center' }]}>
         QRych · {t('settings.version', { version: Constants.expoConfig?.version })}
       </Text>
     </ScrollView>
+    <ConfirmSheet
+      visible={clearStep > 0}
+      title={t(clearStep === 2 ? 'settings.sure' : 'settings.deleteAllConfirm')}
+      lines={clearStep === 2 ? [] : [t('settings.deleteAllWarn')]}
+      confirm={t(clearStep === 2 ? 'settings.yesDeleteAll' : 'common.delete')}
+      cancel={clearStep === 2 ? t('common.no') : undefined}
+      danger
+      onClose={() => setClearStep(0)}
+      onConfirm={() => {
+        if (clearStep === 1) return setClearStep(2);
+        setClearStep(0);
+        clearAllData();
+      }}
+    />
+    <ConfirmSheet visible={!!error} title={t('settings.error')} lines={error ? [error] : []} onClose={() => setError(undefined)} />
     </View>
   );
 }

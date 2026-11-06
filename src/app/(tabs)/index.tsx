@@ -24,7 +24,7 @@ import type { DaySection, Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
-import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
+import { updateSettings, useAmountsHidden } from '@/lib/settings';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
@@ -44,7 +44,6 @@ export default function TransactionsScreen() {
   const shown = useDeferredValue(nav);
   const [refreshing, setRefreshing] = useState(false);
   const checking = useChecking();
-  const { hideByTap } = useSettings();
   const hidden = useAmountsHidden();
 
   const changeMonth = (delta: -1 | 1) => {
@@ -110,7 +109,7 @@ export default function TransactionsScreen() {
             receiptLabel={receiptLabel}
             checking={checking}
             hidden={hidden}
-            onToggleHidden={hideByTap ? toggleHidden : null}
+            onToggleHidden={toggleHidden}
             refreshing={refreshing}
             onRefresh={onRefresh}
           />
@@ -158,7 +157,7 @@ const MonthLayer = memo(function MonthLayer({
   receiptLabel: string;
   checking: ReadonlySet<number>;
   hidden: boolean;
-  onToggleHidden: (() => void) | null;
+  onToggleHidden: () => void;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
