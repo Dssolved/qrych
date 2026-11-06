@@ -17,10 +17,77 @@
 Код почти весь общий (TypeScript), но часть пока сделана только под Android:
 - **Пуши Kaspi** (`modules/kaspi-notifications`, волна 4) — на iOS невозможны: система не даёт приложению читать чужие уведомления. Что делать вместо этого на iPhone, решает друг.
 - **Сканер:** патч `patches/expo-camera…` ускоряет чтение QR только на Android (`buildFromSource` — Android); на iOS сканер стандартный, качество на мятых чеках проверить отдельно.
-- **ОФД:** плагин `withOfdCertificates` чинит неполную цепочку сертификатов `oofd.kz` для Android; iOS по описанию достраивает её сам — проверить на первом чеке.
+- **ОФД:** плагин `withOfdCertificates` чинит неполную цепочку сертификатов `oofd.kz` для Android; на iOS плагин не нужен, загрузка чеков работает (проверено на iPhone 2026-11-05).
 - **Плагины только для Android:** `withMaterial3Theme`, `withWindowsCmake`; скрипты `apk*`, `dev`, `scripts/phone.sh` — adb.
-- **Сборка iOS:** на Mac с Xcode — `APP_VARIANT=development npx expo run:ios` (dev-сборка «QRych Dev», `kz.qrych.app.dev`; без переменной — «QRych», `kz.qrych.app`, см. `app.config.ts`); без Mac — `eas build --platform ios --profile development` (в `eas.json` профилю `development` тогда стоит добавить `"env": { "APP_VARIANT": "development" }`). Установка на свой iPhone: бесплатный Apple ID — сборка живёт 7 дней; Apple Developer ($99/год) — нормальная установка и TestFlight.
+- **Сборка iOS:** локально на Mac с Xcode, см. ниже. Без Mac: `eas build --platform ios --profile development` (в `eas.json` профилю `development` тогда стоит добавить `"env": { "APP_VARIANT": "development" }`, и профилей под iOS там пока нет). Установка на свой iPhone: бесплатный Apple ID, сборка живёт 7 дней. Apple Developer ($99/год): профиль на год и TestFlight.
 - Найденное при адаптации — в этот раздел: что работает иначе, что пришлось обойти.
+
+### Рабочее место Андрея (друг Артёма, ведёт iOS)
+- macOS, Xcode с рантаймом iOS Simulator, CocoaPods, Node 24 через nvm. Expo SDK 58 требует Node 22.13 или новее, на Node 20 CLI не запускается.
+- `scripts/` с adb (`npm run dev`, `apk*`, `phone.sh`) здесь не нужны, всё идёт через `npx expo`.
+
+Первая настройка:
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept
+xcodebuild -downloadPlatform iOS   # рантайм симулятора, 8+ ГБ
+brew install cocoapods watchman
+nvm install 24 && nvm alias default 24
+npm install
+```
+`npm install` на Mac может переписать `package-lock.json` (пропадают поля `libc`). Такую правку в PR не включать, если `package.json` не менялся.
+
+### Команды
+| Команда | Что делает |
+| --- | --- |
+| `npx expo start` | Только Metro. Для ежедневной работы, когда сборка уже стоит и менялся только JS/TS |
+| `npx expo run:ios --device "iPhone 17"` | Debug на симулятор: сборка, установка, Metro |
+| `npx expo run:ios --device` | Debug на iPhone. Спросит устройство. Без Metro не работает |
+| `npx expo run:ios --device --configuration Release` | Release на iPhone: JS внутри приложения, Mac и Metro не нужны |
+| `npx expo prebuild --platform ios --clean` | Пересоздать `ios/` из конфига |
+
+**`expo run:ios` создаёт `ios/`, только если папки нет.** После правки `app.json`, `app.config.ts`, `plugins/` или иконок, а также при смене варианта нужен `prebuild --clean`, иначе правка в сборку не попадёт. Он стирает команду подписи: если `run:ios` не выберет её сам, указать заново в Xcode.
+
+Кнопка Run в Xcode по умолчанию собирает Debug и Metro не запускает. Xcode удобен для подписи и нативных падений, для остального хватает терминала.
+
+### Варианты и данные
+`kz.qrych.app` и `kz.qrych.app.dev` на iPhone это два разных приложения, каждое со своей базой. Debug и Release одного варианта заменяют друг друга и **делят одну базу**. Поэтому свои траты держать в Release обычного варианта, а разрабатывать в QRych Dev на демо-данных:
+```bash
+APP_VARIANT=development npx expo prebuild --platform ios --clean
+APP_VARIANT=development npx expo run:ios --device
+```
+Каждый день для него: `APP_VARIANT=development npx expo start`.
+Для возврата к обычному варианту те же две команды без `APP_VARIANT`, вторая с `--configuration Release`.
+
+База лежит в контейнере данных приложения: `Documents/SQLite/qrych.db`. Контейнер не зависит от сборки, поэтому установка поверх его не трогает, а удаление приложения стирает его вместе с данными.
+- Симулятор: `find ~/Library/Developer/CoreSimulator/Devices -name qrych.db`.
+- iPhone: Xcode → Window → Devices and Simulators → приложение → Download Container.
+
+### Подпись и установка на iPhone
+1. Xcode → Settings → Accounts: добавить Apple ID.
+2. `open ios/QRych.xcworkspace`, синий значок QRych → TARGETS → QRych → Signing & Capabilities: Automatically manage signing, Team со своим именем.
+3. Подключить iPhone кабелем, разблокировать, нажать «Доверять». В Window → Devices and Simulators должен появиться телефон.
+4. Первая попытка установки открывает в телефоне Настройки → Конфиденциальность и безопасность → Режим разработчика. До неё этой строки нет. Включить, телефон перезагрузится.
+5. Запрос `codesign` к связке ключей: пароль входа в Mac и Always Allow. Deny прерывает сборку.
+6. На телефоне: Настройки → Основные → VPN и управление устройством → доверять своему профилю.
+
+**7 дней.** Бесплатный профиль живёт неделю (`~/Library/Developer/Xcode/UserData/Provisioning Profiles`), потом приложение перестаёт запускаться. Лечится той же командой сборки поверх установленного, данные остаются. Приложение при этом не удалять. На симуляторе подписи и срока нет. На бесплатном Apple ID на устройстве может быть установлено до 3 своих приложений.
+
+**Связь с Metro.** Телефон ходит к Mac по Wi-Fi, сеть должна быть общей. Кабель Metro не заменяет: аналога `adb reverse` здесь нет. Адрес Mac меняется вместе с сетью: `ipconfig getifaddr en0`, в dev-клиенте Enter URL manually → `http://<адрес>:8081`. Если сеть не пускает: `npx expo start --tunnel`.
+
+### Что встретилось
+| Симптом | Причина и что делать |
+| --- | --- |
+| `Node.js (v20…) is outdated` | Нужен Node 22.13 или новее: `nvm use 24` |
+| `xcodebuild requires Xcode` | Выбран Command Line Tools: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` |
+| `No iOS devices available in Simulator.app` | Нет рантайма: `xcodebuild -downloadPlatform iOS` |
+| Открылся iPhone Duo | CLI выбрал устройство сам: указать `--device "iPhone 17"` |
+| `No development build (…) is installed` после `shift+i` | `shift+i` открывает уже установленное. На новое устройство ставить через `run:ios --device "<имя>"` |
+| Экран «Searching for development servers», `couldn't resolve its endpoint` | Это Debug, ему нужен Metro: запустить `npx expo start`, проверить общую сеть, ввести адрес вручную. Для работы без Mac нужен Release |
+| `Timed out waiting for all destinations`, поиск телефона по локальной сети | Телефон заблокирован, не подготовлен или выключен Режим разработчика. Подключить кабелем и разблокировать. Если не помогло: Devices and Simulators → Unpair Device и подключить заново |
+| Правки видны только после перезапуска, в настройках нет dev-раздела | Debug подключён к Metro от `run:ios --configuration Release`: тот отдаёт `dev=false&hot=false`. Закрыть его через Ctrl+C и запустить `npx expo start` |
+| Сильно лагает в Debug | Dev-режим заметно медленнее. Скорость оценивать только в Release |
+| В логах `statusBarStyle … deprecated`, `focusItemsInRect` | Системный шум iOS 27, приложение работает. `assets/assets/icon.png … -1002` тоже не мешает запуску, причину пока не разбирали |
 
 ## Рабочее место Артёма
 - Windows 11, проект в `F:\dev\qrych` (короткий путь обязателен — см. DECISIONS «Проект в F:\dev\qrych»).
