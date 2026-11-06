@@ -2,7 +2,7 @@ import type { Resources } from './ru';
 
 export const en: Resources = {
   tabs: { transactions: 'Activity', stats: 'Stats', settings: 'Settings' },
-  common: { back: 'Back', ok: 'OK', undo: 'Undo', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
+  common: { hideKeyboard: 'Hide keyboard', back: 'Back', ok: 'OK', undo: 'Undo', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
   summary: { expenses: 'Spent', income: 'Income', balance: 'Balance', hide: 'Hide amounts', show: 'Show amounts' },
   list: {
     empty: 'Nothing yet',
@@ -145,9 +145,13 @@ export const en: Resources = {
     restore: 'Restore',
     delete: 'Delete category',
     deleteConfirm: 'Delete “{{name}}”?',
-    deleteHint: 'It has no purchases, so nothing else changes.',
+    deleteSub: 'Delete subcategory',
+    deleteSubs: 'Subcategories are deleted too: {{n}}.',
+    deleteOperations: 'Also delete operations: {{n}}',
+    deleteOperationsOff: 'Operations stay, and history and stats keep this category with its icon. New operations won\u2019t have it.',
+    deleteOperationsOn: 'This can\u2019t be undone. Receipts with other categories lose only these items, and their total goes down.',
     create: 'Create',
-    fixed: 'Fixed',
+    fixed: 'Essential',
     fixedHint: 'Rent, subscriptions — what you can barely change',
   },
   stats: {
@@ -185,7 +189,7 @@ export const en: Resources = {
     perMonth: 'a month on average',
     yearsVs: 'a month of {{to}} vs {{from}}',
     yearsVsSums: '{{to}} and {{from}}',
-    fixed: 'Fixed',
+    fixed: 'Essentials',
     everyday: 'Everyday',
     all: 'All',
     left: 'left {{value}}',
@@ -296,7 +300,7 @@ export const en: Resources = {
     deleteAllConfirm: 'Delete all transactions?',
     deleteAllWarn: "This can't be undone. Make a backup first if you need the data.",
     sure: 'Are you sure?',
-    yesDeleteAll: 'Yes, delete everything',
+    yesDeleteAll: 'Yes, delete all',
     version: 'Version {{version}}',
     error: 'Error',
   },

@@ -19,7 +19,7 @@ export default function CategoriesScreen() {
   const [kind, setKind] = useState<Kind>('expense');
   const { dragging, scrollProps } = useDragScrollLock();
 
-  const all = cats.allRoots(kind);
+  const all = cats.allRoots(kind).filter((x) => !x.deleted);
   const active = all.filter((x) => !x.archived);
   const archived = all.filter((x) => x.archived);
   const open = (id: number) => openScreen({ pathname: '/categories/[id]', params: { id: String(id) } });

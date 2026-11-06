@@ -17,7 +17,7 @@ export const countMmImported = (sql: Sql) =>
  * A key missing from this database (a built-in category deleted) falls back to "Other". Returns how many went in.
  */
 export function writeMmImport(sql: Sql, txs: MmTransaction[]): number {
-  const ids = new Map(sql.all('SELECT id, key FROM categories WHERE key IS NOT NULL').map((r) => [String(r.key), Number(r.id)]));
+  const ids = new Map(sql.all('SELECT id, key FROM categories WHERE key IS NOT NULL AND deleted = 0').map((r) => [String(r.key), Number(r.id)]));
   const already = importedMmIds(sql);
   let added = 0;
   sql.exec('BEGIN IMMEDIATE');

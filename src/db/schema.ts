@@ -40,6 +40,9 @@ export const categories = sqliteTable('categories', {
   // a top-level expense the user barely controls (rent, subscriptions): stats split spending into
   // fixed and everyday; subcategories follow their section
   fixed: integer('fixed', { mode: 'boolean' }).notNull().default(false),
+  // deleted by the user while operations still point at it: gone from pickers and management,
+  // its name and icon stay in history and stats
+  deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
 });
 
 // One transaction = one purchase (a receipt or a manual entry).

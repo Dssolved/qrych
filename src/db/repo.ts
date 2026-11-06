@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or, sql } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
@@ -39,8 +39,8 @@ export const listCategories = () =>
 
 /** Ids of categories that can be picked: not archived and not under an archived section. */
 function activeCategoryIds(): Set<number> {
-  const all = db.select({ id: categories.id, parentId: categories.parentId, archived: categories.archived }).from(categories).all();
-  const archived = new Set(all.filter((c) => c.archived).map((c) => c.id));
+  const all = db.select({ id: categories.id, parentId: categories.parentId, archived: categories.archived, deleted: categories.deleted }).from(categories).all();
+  const archived = new Set(all.filter((c) => c.archived || c.deleted).map((c) => c.id));
   return new Set(all.filter((c) => !archived.has(c.id) && !(c.parentId != null && archived.has(c.parentId))).map((c) => c.id));
 }
 
@@ -99,20 +99,56 @@ export function reorderCategories(ids: number[]) {
   });
 }
 
-/** How many items sit in the category and its subcategories: only an unused category can be deleted. */
-export function categoryUsage(id: number): number {
-  const ids = [id, ...db.select({ id: categories.id }).from(categories).where(eq(categories.parentId, id)).all().map((c) => c.id)];
-  return db.select({ n: count() }).from(items).where(inArray(items.categoryId, ids)).get()?.n ?? 0;
+const subcategoryIds = (parentId: number) =>
+  db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.parentId, parentId), eq(categories.deleted, false)))
+    .all()
+    .map((c) => c.id);
+
+/** What deleting a category touches: its subcategories and the operations with items in any of them. */
+export function categoryDeleteInfo(id: number) {
+  const subs = subcategoryIds(id);
+  const operations = db
+    .select({ n: countDistinct(items.transactionId) })
+    .from(items)
+    .where(inArray(items.categoryId, [id, ...subs]))
+    .get()?.n ?? 0;
+  return { subs: subs.length, operations };
 }
 
-/** Deletes an unused category with its subcategories and learned rules; a used one should be archived. */
-export function deleteCategory(id: number) {
-  if (categoryUsage(id) > 0) throw new Error('category is in use');
+/**
+ * Deletes a category with its subcategories and learned rules. With `withOperations` their items go too:
+ * an operation left with no items is deleted, one with other items only gets smaller.
+ * Without it, a category that operations still use stays in the table as `deleted`, so history
+ * keeps its name and icon; an unused one is removed for good.
+ */
+export function deleteCategory(id: number, withOperations = false) {
+  const subs = subcategoryIds(id);
+  const ids = [id, ...subs];
   db.transaction((t) => {
-    const ids = [id, ...t.select({ id: categories.id }).from(categories).where(eq(categories.parentId, id)).all().map((c) => c.id)];
+    if (withOperations) {
+      const removed = new Map<number, number>();
+      for (const it of t.select({ transactionId: items.transactionId, sum: items.sum }).from(items).where(inArray(items.categoryId, ids)).all()) {
+        removed.set(it.transactionId, (removed.get(it.transactionId) ?? 0) + it.sum);
+      }
+      t.delete(items).where(inArray(items.categoryId, ids)).run();
+      for (const [txId, sum] of removed) {
+        const left = t.select({ n: count() }).from(items).where(eq(items.transactionId, txId)).get()?.n ?? 0;
+        if (left === 0) t.delete(transactions).where(eq(transactions.id, txId)).run();
+        else t.update(transactions).set({ total: sql`max(0, ${transactions.total} - ${sum})` }).where(eq(transactions.id, txId)).run();
+      }
+    }
+    const used = new Set(
+      t.select({ id: items.categoryId }).from(items).where(inArray(items.categoryId, ids)).all().map((r) => r.id),
+    );
     t.delete(categoryRules).where(inArray(categoryRules.categoryId, ids)).run();
-    t.delete(categories).where(eq(categories.parentId, id)).run();
-    t.delete(categories).where(eq(categories.id, id)).run();
+    const unusedSubs = subs.filter((sub) => !used.has(sub));
+    if (unusedSubs.length) t.delete(categories).where(inArray(categories.id, unusedSubs)).run();
+    // a subcategory that stays still points at its section, so the section stays too
+    if (used.size === 0) t.delete(categories).where(eq(categories.id, id)).run();
+    else t.update(categories).set({ deleted: true }).where(inArray(categories.id, [id, ...subs.filter((sub) => used.has(sub))])).run();
   });
 }
 
@@ -301,8 +337,11 @@ export function reguessReceiptItems() {
     .where(and(eq(transactions.source, 'qr'), or(eq(items.categorySource, 'dict'), isNull(items.categorySource))))
     .all();
   const guessers = new Map<string | null, ReturnType<typeof makeGuesser>>();
+  // an item in a deleted category keeps it: that is what its history shows
+  const deleted = new Set(db.select({ id: categories.id }).from(categories).where(eq(categories.deleted, true)).all().map((c) => c.id));
   db.transaction((t) => {
     for (const row of rows) {
+      if (row.categoryId != null && deleted.has(row.categoryId)) continue;
       let guess = guessers.get(row.storeBin);
       if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin)));
       const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });

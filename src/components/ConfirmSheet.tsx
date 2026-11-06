@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ export function ConfirmSheet({
   confirm,
   cancel,
   danger = false,
+  children,
   onConfirm,
   onClose,
 }: {
@@ -28,6 +30,8 @@ export function ConfirmSheet({
   /** the cancel button's text, when "Cancel" does not fit the question */
   cancel?: string;
   danger?: boolean;
+  /** an option under the text, like a switch */
+  children?: ReactNode;
   onConfirm?: () => void;
   onClose: () => void;
 }) {
@@ -42,13 +46,16 @@ export function ConfirmSheet({
         <View style={s.handle} />
         <Text style={s.title}>{title}</Text>
         {/* a long summary (an import) scrolls; the buttons stay */}
-        <ScrollView style={s.lines} contentContainerStyle={{ gap: 6 }}>
-          {lines.map((line, i) => (
-            <Text key={i} style={s.text}>
-              {line}
-            </Text>
-          ))}
-        </ScrollView>
+        {lines.length > 0 && (
+          <ScrollView style={s.lines} contentContainerStyle={{ gap: 6 }}>
+            {lines.map((line, i) => (
+              <Text key={i} style={s.text}>
+                {line}
+              </Text>
+            ))}
+          </ScrollView>
+        )}
+        {children}
         <View style={s.buttons}>
           <Button title={cancel ?? (confirm ? t('common.cancel') : t('common.ok'))} onPress={onClose} style={s.button} />
           {confirm && <Button title={confirm} variant={danger ? 'danger' : 'primary'} onPress={onConfirm} style={s.button} />}

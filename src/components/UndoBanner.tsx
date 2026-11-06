@@ -59,10 +59,15 @@ const useStyles = makeStyles((c, t) =>
       paddingHorizontal: 16,
       paddingVertical: 14,
       borderRadius: 18,
-      backgroundColor: c.surfaceAlt,
+      // the app's inverted color: on a screen of cards a plain surface melts into the interface
+      backgroundColor: c.accent,
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
       elevation: 8,
     },
-    text: { ...t.callout, fontWeight: '500', color: c.text, flex: 1 },
-    action: { ...t.callout, fontWeight: '600', color: c.accent },
+    text: { ...t.callout, fontWeight: '500', color: c.onAccent, flex: 1 },
+    action: { ...t.callout, fontWeight: '700', color: c.onAccent, textDecorationLine: 'underline' },
   }),
 );
