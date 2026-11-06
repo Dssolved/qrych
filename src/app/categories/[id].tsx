@@ -369,7 +369,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
             accessibilityState={{ checked: deleteOperations }}
             style={s.deleteOption}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={s.toggleTitle}>{t('categories.deleteOperations', { n: deleteInfo.operations })}</Text>
+              <Text style={s.deleteOptionTitle}>{t('categories.deleteOperations', { n: deleteInfo.operations })}</Text>
               <Text style={s.hint}>{t(deleteOperations ? 'categories.deleteOperationsOn' : 'categories.deleteOperationsOff')}</Text>
             </View>
             <Toggle value={deleteOperations} />
@@ -480,6 +480,7 @@ const useStyles = makeStyles((c, t) =>
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
+    deleteOptionTitle: { ...t.callout, fontWeight: '600', color: c.text },
     deleteOption: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 14, padding: 14, overflow: 'hidden' },
     backdrop: { flex: 1, backgroundColor: c.overlay },
     sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 8 },

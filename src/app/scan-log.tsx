@@ -28,7 +28,7 @@ export default function ScanLogScreen() {
       <Stack.Screen
         options={{
           headerRight: () =>
-            log.length > 0 ? <IconButton icon="trash" color={c.muted} label={t('scanLog.clear')} onPress={clearScanLog} /> : null,
+            log.length > 0 ? <IconButton icon="trash" color={c.danger} label={t('scanLog.clear')} onPress={clearScanLog} /> : null,
         }}
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>

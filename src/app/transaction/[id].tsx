@@ -96,7 +96,7 @@ export default function TransactionScreen() {
       <Stack.Screen
         options={{
           title: isReceipt ? t('tx.receipt') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
-          headerRight: () => <IconButton icon="trash" color={c.muted} onPress={remove} label={t('common.delete')} />,
+          headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
