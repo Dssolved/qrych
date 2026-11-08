@@ -9,7 +9,6 @@ import { Button } from '@/components/ui';
 import { groupCandidates } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
-import { useKeyboardPadding } from '@/hooks/useKeyboardPadding';
 import { useLocale } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
@@ -29,11 +28,8 @@ type Props = {
 };
 
 export function GroupPicker({ visible, ...props }: Props & { visible: boolean }) {
-  const s = useStyles();
-  // the sheet stays where it is whatever is found: the keyboard takes room from the list, inside it
-  const aboveKeyboard = useKeyboardPadding();
   return (
-    <BottomSheet visible={visible} onClose={props.onClose} style={[s.sheet, aboveKeyboard]} noInset>
+    <BottomSheet visible={visible} onClose={props.onClose} height={0.88}>
       <Picker {...props} />
     </BottomSheet>
   );
@@ -97,7 +93,6 @@ function Picker({ day, except, onAdd }: Props) {
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    sheet: { height: '88%' },
     body: { flex: 1, gap: 8 },
     title: { ...t.title, color: c.text },
     search: { ...t.body, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },

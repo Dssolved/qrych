@@ -4,7 +4,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { Kind } from '@/db/schema';
-import { useKeyboardPadding } from '@/hooks/useKeyboardPadding';
 import { makeStyles } from '@/lib/theme';
 
 import { BottomSheet } from './BottomSheet';
@@ -20,21 +19,20 @@ type Props = {
   header?: ReactNode;
   /** a second step shown in this same sheet instead of the categories (the item's type): no second sheet slides over */
   step?: ReactNode;
+  /** a new value starts the categories over (the next item when sorting a receipt out) without closing the sheet */
+  resetKey?: string | number;
   onPick: (categoryId: number) => void;
   onClose: () => void;
 };
 
 /** The same category grid as on manual entry, in a sheet. */
-export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, onPick, onClose }: Props) {
+export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, resetKey, onPick, onClose }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
-  const aboveKeyboard = useKeyboardPadding(8);
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      style={[s.sheet, aboveKeyboard]}
-      noInset
       title={
         step ? undefined : (
         <>
@@ -52,7 +50,7 @@ export function CategoryPicker({ visible, kind, title, subtitle, selectedId, hea
       ) : (
         <Animated.View key="main" entering={FadeIn.duration(180)} style={s.step}>
           {header && <View style={s.header}>{header}</View>}
-          <Panel kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
+          <Panel key={resetKey} kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
         </Animated.View>
       )}
     </BottomSheet>
@@ -67,7 +65,6 @@ function Panel({ kind, selectedId, onPick }: { kind: Kind; selectedId: number | 
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    sheet: { maxHeight: '82%' },
     title: { ...t.headline, color: c.text },
     subtitle: { ...t.footnote, color: c.muted, marginTop: 2 },
     header: { marginVertical: 4 },
