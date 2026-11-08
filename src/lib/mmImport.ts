@@ -1,7 +1,8 @@
 // Money Manager history → QRych transactions (docs/DECISIONS.md "Импорт из Money Manager").
 // Pure: rows read from the .mmbak database in, transactions and a summary out. The mapping table
 // was agreed with Artyom; anything it doesn't know goes to the section / "Other" and is listed.
-import { guessCategoryKey } from './autocat';
+import { guessCategoryKey, guessType } from './autocat';
+import { type ProductType, typeWithin } from './productTypes';
 
 /** a row of ZCATEGORY */
 export type MmCategory = { uid: string; name: string; type: number | string; pUid: string | null; isDel?: number | string | null };
@@ -28,6 +29,8 @@ export type MmTransaction = {
   total: number;
   note: string | null;
   categoryKey: string;
+  /** what the note names, when it fits the category (productTypes.typeWithin) */
+  type: ProductType | null;
 };
 
 export type MmSummary = {
@@ -263,6 +266,7 @@ export function parseMm(
       total: tiyn(op.amount, op.zmoney),
       note: note || null,
       categoryKey: key,
+      type: kind === 'expense' && note ? typeWithin(guessType(note), key) : null,
     };
     out.push(tx);
     summary[kind].count++;

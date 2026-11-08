@@ -31,8 +31,8 @@ export function writeMmImport(sql: Sql, txs: MmTransaction[]): number {
       );
       const txId = Number(sql.all('SELECT last_insert_rowid() AS id')[0].id);
       sql.run(
-        "INSERT INTO items (transaction_id, position, name, price, sum, category_id, category_source) VALUES (?, 0, '', ?, ?, ?, 'import')",
-        [txId, tx.total, tx.total, categoryId],
+        "INSERT INTO items (transaction_id, position, name, price, sum, category_id, category_source, type) VALUES (?, 0, '', ?, ?, ?, 'import', ?)",
+        [txId, tx.total, tx.total, categoryId, tx.type ?? null],
       );
       already.add(tx.externalId);
       added++;

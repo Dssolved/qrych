@@ -55,7 +55,7 @@ export function writeCsvImport(sql: Sql, operations: CsvOperation[]): number {
       ]);
       const txId = Number(sql.all('SELECT last_insert_rowid() AS id')[0].id);
       op.items.forEach((item, position) =>
-        sql.run("INSERT INTO items (transaction_id, position, name, price, sum, category_id, category_source, tags) VALUES (?, ?, ?, ?, ?, ?, 'import', ?)", [
+        sql.run("INSERT INTO items (transaction_id, position, name, price, sum, category_id, category_source, tags, type) VALUES (?, ?, ?, ?, ?, ?, 'import', ?, ?)", [
           txId,
           position,
           item.name,
@@ -63,6 +63,7 @@ export function writeCsvImport(sql: Sql, operations: CsvOperation[]): number {
           item.sum,
           item.newCategory ? categoryOf(item.newCategory) : item.categoryId,
           item.tags.length ? JSON.stringify(item.tags) : null,
+          item.type ?? null,
         ]),
       );
     }

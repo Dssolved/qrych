@@ -6,7 +6,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
-import { type ProductType, typeCategory } from '@/lib/productTypes';
+import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
 import { type NoteUse, unionTags } from '@/lib/notes';
@@ -458,11 +458,37 @@ function reguessItems(where: SQL) {
 
 const GUESSED: CategorySource[] = ['dict', 'catalog', 'store'];
 
-/** After a dictionary or type list update, all receipt items are guessed again (reguessItems). Once per version. */
+/**
+ * After a dictionary or type list update, all receipt items are guessed again (reguessItems), and imported
+ * expenses get their type from their name or note (typeImportedItems). Once per version.
+ */
 export function reguessReceiptItems() {
   if (Storage.getItemSync('dictionaryVersion') === String(DICTIONARY_VERSION)) return;
   reguessItems(isNotNull(items.id));
+  typeImportedItems();
   Storage.setItemSync('dictionaryVersion', String(DICTIONARY_VERSION));
+}
+
+/**
+ * Imported expenses (Money Manager, CSV) get a type the way the import now gives it: by the dictionary over
+ * the item's name or the operation's note, kept only when it fits the item's category. Their categories stay:
+ * the import's mapping set them (category_source 'import').
+ */
+function typeImportedItems() {
+  const keys = new Map(db.select({ id: categories.id, key: categories.key }).from(categories).all().map((c) => [c.id, c.key]));
+  const rows = db
+    .select({ id: items.id, name: items.name, note: transactions.note, categoryId: items.categoryId, type: items.type })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(inArray(transactions.source, ['mm', 'csv']), eq(transactions.kind, 'expense')))
+    .all();
+  db.transaction((t) => {
+    for (const row of rows) {
+      const text = row.name || row.note;
+      const type = text ? typeWithin(guessType(text), row.categoryId != null ? keys.get(row.categoryId) : null) : null;
+      if (type !== row.type) t.update(items).set({ type }).where(eq(items.id, row.id)).run();
+    }
+  });
 }
 
 /** Items of these products guessed again: the national catalog has just told what they are. */

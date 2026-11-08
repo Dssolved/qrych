@@ -78,6 +78,14 @@ function op(ctgUid: string, note = '', extra: Partial<MmOperation> = {}): MmOper
 const keyOf = (o: MmOperation) => parseMm(cats, [o]).transactions[0]?.categoryKey;
 
 describe('Money Manager mapping', () => {
+  it('a product type from the note, only when it fits the category', () => {
+    const typeOf = (o: MmOperation) => parseMm(cats, [o]).transactions[0]?.type;
+    expect(typeOf(op(C.dairy, 'кефир 1%'))).toBe('fermented');
+    // coffee is food; under fast food the note says where, not what
+    expect(typeOf(op(C.fastfood, 'кофе'))).toBeNull();
+    expect(typeOf(op(C.dairy))).toBeNull();
+  });
+
   it('normalizes names: no emoji, spaces or case', () => {
     expect(normName('❌Narxoz Canteen')).toBe('narxoz canteen');
     expect(normName('Canteen/cafe/fast food')).toBe('canteen cafe fast food');

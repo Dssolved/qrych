@@ -115,7 +115,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 6;
+export const DICTIONARY_VERSION = 7;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>

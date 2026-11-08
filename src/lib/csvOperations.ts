@@ -1,6 +1,7 @@
 // Operations <-> table files. Pure: rows and categories in, operations and a summary out. Reads our own export and
 // foreign files with other column names, delimiters, date and number formats. Only date and amount are required.
-import { guessCategoryKey } from './autocat';
+import { guessCategoryKey, guessType } from './autocat';
+import { type ProductType, typeWithin } from './productTypes';
 import { parseCsv, protectCell, toCsv, unprotectCell } from './csv';
 import { normName } from './mmImport';
 import { normalizeTag } from './notes';
@@ -73,7 +74,8 @@ export type CsvCategory = { id: number; key: string | null; kind: 'expense' | 'i
 
 /** A category of the file this app does not have yet: made when the import is written. */
 export type NewCategory = { kind: 'expense' | 'income'; parentId: number | null; root: string | null; sub: string | null };
-export type CsvItem = { name: string; sum: number; categoryId: number | null; newCategory?: NewCategory; tags: string[] };
+/** type: what the item or note names, when it fits the category (productTypes.typeWithin) */
+export type CsvItem = { name: string; sum: number; categoryId: number | null; newCategory?: NewCategory; tags: string[]; type: ProductType | null };
 export type CsvOperation = {
   kind: 'expense' | 'income';
   occurredAt: string;
@@ -197,6 +199,7 @@ export function parseOperationRows(
       sum: Math.abs(amount),
       categoryId: category?.id ?? null,
       newCategory: create,
+      type: kind === 'expense' && (itemName || note) ? typeWithin(guessType(itemName || note), category?.key) : null,
       tags: [...new Set(cell(row, 'tags').split(/[,;\s]+/).map(normalizeTag).filter(Boolean))],
     };
     // rows with one operation number are the items of one operation
