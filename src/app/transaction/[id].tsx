@@ -32,6 +32,8 @@ import {
   setItemType,
   setStoreCategory,
   setTransactionCategory,
+  isWholeReceipt,
+  splitReceiptByItems,
   setTypeCategory,
   typeCategoryId,
   setTransactionDate,
@@ -257,10 +259,18 @@ export default function TransactionScreen() {
           <>
             <View style={s.itemsHeader}>
               <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>
-              <Tap highlight onPress={() => setPicking({ mode: 'all' })} hitSlop={8} accessibilityRole="button" style={s.allOne}>
-                <Icon name="category" size={16} color={c.text} />
-                <Text style={s.allOneText}>{t('tx.allOne')}</Text>
-              </Tap>
+              {/* put into one category by this button: the way back, for as long as nothing else was picked */}
+              {isWholeReceipt(items) ? (
+                <Tap highlight onPress={() => splitReceiptByItems(id)} hitSlop={8} accessibilityRole="button" style={s.allOne}>
+                  <Icon name="refresh" size={16} color={c.text} />
+                  <Text style={s.allOneText}>{t('tx.byItems')}</Text>
+                </Tap>
+              ) : (
+                <Tap highlight onPress={() => setPicking({ mode: 'all' })} hitSlop={8} accessibilityRole="button" style={s.allOne}>
+                  <Icon name="category" size={16} color={c.text} />
+                  <Text style={s.allOneText}>{t('tx.allOne')}</Text>
+                </Tap>
+              )}
             </View>
             {uncategorized.length > 0 && (
               <Animated.View exiting={FadeOut.duration(200)}>

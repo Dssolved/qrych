@@ -50,6 +50,7 @@ export const en: Resources = {
     uncategorized_other: '{{count}} uncategorized',
     sortOut: 'Sort out',
     allOne: 'All in one category',
+    byItems: 'Sort by item',
     allOneTitle: 'Category for the whole receipt',
     deleted: 'Operation deleted',
     itemDeleted: 'Item deleted',

@@ -23,7 +23,9 @@ export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */
 /** catalog: the type the national catalog gave, through its default category or the user's type rule */
-export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import' | 'catalog';
+// 'receipt': the whole receipt was put into one category («Всё в одну категорию»); nothing is learned from it,
+// and «Разложить по товарам» gives its items back to the guessing
+export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import' | 'catalog' | 'receipt';
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
