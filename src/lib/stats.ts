@@ -210,6 +210,8 @@ export function monthForecast(
   const before = monthsBetween(shiftMonthKey(month, -USUAL_UNITS.month) + '-01', `${month}-01`).filter((m) => (totals.get(m) ?? 0) > 0);
   const usualFixed = before.length ? before.reduce((a, m) => a + (fixed.get(m) ?? 0), 0) / before.length : null;
   const total = totals.get(month) ?? 0;
+  // nothing recorded yet: a forecast would be the usual fixed part alone, which reads as a real pace
+  if (total === 0) return null;
   const paidFixed = fixed.get(month) ?? 0;
   if (everyday) return (Math.max(0, total - paidFixed) / day) * days;
   return forecast({ total, fixed: paidFixed, usualFixed, elapsed: day, days });

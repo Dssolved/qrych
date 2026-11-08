@@ -99,6 +99,10 @@ describe('forecast in the trend chart', () => {
     expect(s.monthForecast('2026-11', totals, fixed, new Date(2026, 10, 10))).toBe(270);
     expect(s.monthForecast('2026-11', totals, fixed, new Date(2026, 10, 10), true)).toBe(120);
   });
+
+  it('none for a month with nothing recorded yet: there is no pace to go by', () => {
+    expect(s.monthForecast('2026-12', totals, fixed, new Date(2026, 11, 10))).toBeNull();
+  });
 });
 
 describe('chart step', () => {

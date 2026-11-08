@@ -147,7 +147,8 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
             : 'early'
           : !current
             ? 'done'
-            : elapsed >= paceFrom
+            : // an empty period has no pace yet: "-69% by the pace" on zero spent misleads
+              elapsed >= paceFrom && total > 0
               ? 'pace'
               : 'early';
     /** What the selected period counts as against a usual unit: actual, its pace, or a month of the year. */
