@@ -44,6 +44,7 @@ import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
+import type { ProductType } from '@/lib/productTypes';
 import { useSettings } from '@/lib/settings';
 import { showOffer, showUndo } from '@/lib/undo';
 import { openScreen } from '@/lib/nav';
@@ -74,6 +75,10 @@ export default function TransactionScreen() {
   const always = pickKey != null && alwaysFor === pickKey;
   const setAlways = (on: boolean) => setAlwaysFor(on ? pickKey : null);
   const { learnStyle } = useSettings();
+  // variant C: after the pick, a sheet asks «only this one / all of them»
+  const [asking, setAsking] = useState<
+    { kind: 'type'; type: ProductType; categoryId: number; current: number | null } | { kind: 'store'; bin: string; categoryId: number }
+  >();
   const [renaming, setRenaming] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [lastItemAsk, setLastItemAsk] = useState(false);
@@ -134,6 +139,9 @@ export default function TransactionScreen() {
       if (bin) {
         if (learnStyle === 'toggle') {
           if (asked) setStoreCategory(bin, categoryId);
+        } else if (learnStyle === 'sheet') {
+          // after the picker has gone: iOS cannot show a sheet while another is closing
+          setTimeout(() => setAsking({ kind: 'store', bin, categoryId }), SHEET_CLOSE_MS);
         } else {
           showOffer(t('learn.askStore', { store: tx.storeName ?? '', category: cats.name(categoryId) }), t('learn.yes'), () => setStoreCategory(bin, categoryId));
         }
@@ -144,9 +152,13 @@ export default function TransactionScreen() {
     setItemCategory(pickedItem.id, categoryId);
     // the type too, when it goes elsewhere than this pick: «„Соки“ — всегда в „Напитки“?»
     const type = pickedItem.type;
-    if (type && typeCategoryId(type) !== categoryId) {
+    const current = type ? typeCategoryId(type) : null;
+    if (type && current !== categoryId) {
       if (learnStyle === 'toggle') {
         if (asked) setTypeCategory(type, categoryId);
+      } else if (learnStyle === 'sheet') {
+        // not in sort-out mode: the next item's picker opens right away, a question would cover it
+        if (!picking.sortOut) setTimeout(() => setAsking({ kind: 'type', type, categoryId, current }), SHEET_CLOSE_MS);
       } else {
         showOffer(t('learn.askType', { type: t(`ptype.${type}`), category: cats.name(categoryId) }), t('learn.yes'), () => setTypeCategory(type, categoryId));
       }
@@ -243,9 +255,10 @@ export default function TransactionScreen() {
           <>
             <View style={s.itemsHeader}>
               <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>
-              <Pressable onPress={() => setPicking({ mode: 'all' })} hitSlop={8}>
-                <Text style={s.link}>{t('tx.allOne')}</Text>
-              </Pressable>
+              <Tap highlight onPress={() => setPicking({ mode: 'all' })} hitSlop={8} accessibilityRole="button" style={s.allOne}>
+                <Icon name="category" size={16} color={c.text} />
+                <Text style={s.allOneText}>{t('tx.allOne')}</Text>
+              </Tap>
             </View>
             {uncategorized.length > 0 && (
               <Animated.View exiting={FadeOut.duration(200)}>
@@ -331,9 +344,36 @@ export default function TransactionScreen() {
         }
       />
 
+      <ConfirmSheet
+        visible={!!asking}
+        title={
+          asking?.kind === 'type'
+            ? t('learn.askTypeTitle', { type: t(`ptype.${asking.type}`), category: cats.name(asking.categoryId) })
+            : asking
+              ? t('learn.askStoreTitle', { store: tx.storeName ?? '', category: cats.name(asking.categoryId) })
+              : ''
+        }
+        lines={
+          asking?.kind === 'type'
+            ? [t('learn.askTypeText', { type: t(`ptype.${asking.type}`), current: cats.name(asking.current) })]
+            : asking
+              ? [t('learn.askStoreText')]
+              : []
+        }
+        cancel={asking?.kind === 'type' ? t('learn.askTypeOne') : t('learn.askStoreOne')}
+        confirm={asking?.kind === 'type' ? t('learn.askTypeAll') : t('learn.askStoreAll')}
+        onConfirm={() => {
+          if (asking?.kind === 'type') setTypeCategory(asking.type, asking.categoryId);
+          else if (asking) setStoreCategory(asking.bin, asking.categoryId);
+          setAsking(undefined);
+        }}
+        onClose={() => setAsking(undefined)}
+      />
+
       <TypePicker
         visible={pickingType && !!pickedItem}
         value={pickedItem?.type ?? null}
+        fromCatalog={typeSource === 'catalog'}
         onClose={() => setPickingType(false)}
         onPick={(type) => {
           if (pickedItem) setItemType(pickedItem.id, type);
@@ -511,6 +551,8 @@ const useStyles = makeStyles((c, t) =>
     itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
     section: { ...t.subhead, fontWeight: '600', color: c.muted },
     link: { ...t.subhead, fontWeight: '600', color: c.accent },
+    allOne: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surface },
+    allOneText: { ...t.subhead, fontWeight: '600', color: c.text },
     sortOut: {
       flexDirection: 'row',
       justifyContent: 'space-between',

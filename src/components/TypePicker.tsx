@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -5,6 +6,7 @@ import { PRODUCT_TYPES, type ProductType } from '@/lib/productTypes';
 import { makeStyles } from '@/lib/theme';
 
 import { Tap } from './Tap';
+import { Button } from './ui';
 
 // types grouped by the section their default category is in, in the order of the category grid
 const GROUPS = (() => {
@@ -16,21 +18,55 @@ const GROUPS = (() => {
   return [...groups];
 })();
 
-/** «Что это за товар»: every product type as a chip, grouped by section; the current one is marked. */
-export function TypePicker({
-  visible,
+/**
+ * «Что это за товар»: every product type as a chip, grouped by section; the current one is marked.
+ * fromCatalog: the type came from the national catalog — another pick asks first, in the same sheet.
+ */
+export function TypePicker(props: {
+  visible: boolean;
+  value: ProductType | null;
+  fromCatalog?: boolean;
+  onPick: (type: ProductType) => void;
+  onClose: () => void;
+}) {
+  return props.visible ? <TypeSheet {...props} /> : null;
+}
+
+function TypeSheet({
   value,
+  fromCatalog,
   onPick,
   onClose,
 }: {
-  visible: boolean;
   value: ProductType | null;
+  fromCatalog?: boolean;
   onPick: (type: ProductType) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const s = useStyles();
-  if (!visible) return null;
+  const [confirming, setConfirming] = useState<ProductType | null>(null);
+  const pick = (type: ProductType) => {
+    if (type === value) return onClose();
+    if (fromCatalog && value) return setConfirming(type);
+    onPick(type);
+  };
+  if (confirming && value) {
+    return (
+      <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+        <Pressable style={s.backdrop} onPress={onClose} />
+        <View style={[s.sheet, s.confirm]}>
+          <View style={s.handle} />
+          <Text style={s.confirmTitle}>{t('learn.changeTypeTitle', { type: t(`ptype.${confirming}`) })}</Text>
+          <Text style={s.confirmText}>{t('learn.changeTypeText', { current: t(`ptype.${value}`) })}</Text>
+          <View style={s.buttons}>
+            <Button title={t('common.cancel')} onPress={() => setConfirming(null)} style={{ flex: 1 }} />
+            <Button title={t('learn.changeType')} variant="primary" onPress={() => onPick(confirming)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Modal>
+    );
+  }
   return (
     <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} />
@@ -45,7 +81,7 @@ export function TypePicker({
                 {types.map((type) => (
                   <Tap
                     key={type}
-                    onPress={() => onPick(type)}
+                    onPress={() => pick(type)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: type === value }}
                     style={[s.chip, type === value && s.chipOn]}>
@@ -75,5 +111,9 @@ const useStyles = makeStyles((c, t) =>
     chipOn: { backgroundColor: c.accent },
     chipText: { ...t.subhead, color: c.text },
     chipTextOn: { color: c.onAccent, fontWeight: '600' },
+    confirm: { paddingHorizontal: 16, paddingBottom: 32, gap: 8 },
+    confirmTitle: { ...t.title, color: c.text },
+    confirmText: { ...t.body, color: c.muted },
+    buttons: { flexDirection: 'row', gap: 8, marginTop: 12 },
   }),
 );

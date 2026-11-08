@@ -95,10 +95,11 @@ function SettingsScreen() {
               options={DESIGN_BASES.map((b) => ({ value: b, label: b }))}
             />
             <Text style={s.h}>Learn types · dev</Text>
-            <Segmented<'banner' | 'toggle'>
+            <Segmented<'sheet' | 'banner' | 'toggle'>
               value={settings.learnStyle}
               onChange={(learnStyle) => updateSettings({ learnStyle })}
               options={[
+                { value: 'sheet', label: 'C · sheet' },
                 { value: 'banner', label: 'A · banner' },
                 { value: 'toggle', label: 'B · switch' },
               ]}
