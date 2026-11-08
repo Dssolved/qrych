@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { catalogType, tnvedType } from './catalogType';
-import { PRODUCT_TYPES } from './productTypes';
+import { PRODUCT_TYPES, typeWithin } from './productTypes';
 import { DEFAULT_CATEGORIES } from '../db/defaultCategories';
 
 // synthetic cards in the shapes the national catalog returns (DECISIONS «Автокатегории: Нацкаталог и типы товара»)
@@ -53,5 +53,15 @@ describe('type names', () => {
       expect(ru.ptype[type as keyof typeof ru.ptype], type).toBeTruthy();
       expect(en.ptype[type as keyof typeof en.ptype], type).toBeTruthy();
     }
+  });
+});
+
+describe('type within a category', () => {
+  it('kept only in the same section', () => {
+    expect(typeWithin('coffee', 'food.drinks')).toBe('coffee');
+    expect(typeWithin('coffee', 'food')).toBe('coffee');
+    expect(typeWithin('coffee', 'cafe.fastfood')).toBeNull();
+    expect(typeWithin('coffee', null)).toBeNull();
+    expect(typeWithin(null, 'food')).toBeNull();
   });
 });

@@ -34,6 +34,7 @@ const tx = (externalId: string, categoryKey: string, kind: 'expense' | 'income' 
   total: 100000,
   note: 'заметка',
   categoryKey,
+  type: null,
 });
 
 describe('categories for the MM import (migration 0008)', () => {

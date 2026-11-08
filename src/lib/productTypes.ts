@@ -78,5 +78,15 @@ export type ProductType = keyof typeof PRODUCT_TYPES;
 
 export const isProductType = (key: string | null | undefined): key is ProductType => !!key && key in PRODUCT_TYPES;
 
+/**
+ * The type a text names, kept only when it belongs to the same section as the category the item is in:
+ * an import's category comes from its own mapping, and a note like «кофе с Сашей» under Transport must
+ * not show up as «Coffee» inside Transport. categoryKey: the item's built-in category key (null: own one).
+ */
+export function typeWithin(type: ProductType | null, categoryKey: string | null | undefined): ProductType | null {
+  if (!type || !categoryKey) return null;
+  return PRODUCT_TYPES[type].split('.')[0] === categoryKey.split('.')[0] ? type : null;
+}
+
 /** The default category key of a type. */
 export const typeCategory = (type: ProductType | null | undefined): string | null => (type ? PRODUCT_TYPES[type] : null);
