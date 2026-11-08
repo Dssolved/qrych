@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { Kind } from '@/db/schema';
 import { useKeyboardPadding } from '@/hooks/useKeyboardPadding';
@@ -17,12 +18,14 @@ type Props = {
   selectedId?: number | null;
   /** above the categories, for what else is set on the same thing */
   header?: ReactNode;
+  /** a second step shown in this same sheet instead of the categories (the item's type): no second sheet slides over */
+  step?: ReactNode;
   onPick: (categoryId: number) => void;
   onClose: () => void;
 };
 
 /** The same category grid as on manual entry, in a sheet. */
-export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, onPick, onClose }: Props) {
+export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, onPick, onClose }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
   const aboveKeyboard = useKeyboardPadding(8);
@@ -33,15 +36,25 @@ export function CategoryPicker({ visible, kind, title, subtitle, selectedId, hea
       style={[s.sheet, aboveKeyboard]}
       noInset
       title={
+        step ? undefined : (
         <>
           <Text style={s.title} numberOfLines={2}>
             {title ?? t('picker.title')}
           </Text>
           {subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
         </>
+        )
       }>
-      {header && <View style={s.header}>{header}</View>}
-      <Panel kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
+      {step ? (
+        <Animated.View key="step" entering={FadeIn.duration(180)} style={s.step}>
+          {step}
+        </Animated.View>
+      ) : (
+        <Animated.View key="main" entering={FadeIn.duration(180)} style={s.step}>
+          {header && <View style={s.header}>{header}</View>}
+          <Panel kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
+        </Animated.View>
+      )}
     </BottomSheet>
   );
 }
@@ -58,5 +71,6 @@ const useStyles = makeStyles((c, t) =>
     title: { ...t.headline, color: c.text },
     subtitle: { ...t.footnote, color: c.muted, marginTop: 2 },
     header: { marginVertical: 4 },
+    step: { flexShrink: 1 },
   }),
 );

@@ -18,6 +18,8 @@ const IN_MS = 260;
 /** A pull further than this, or a quick flick, closes the sheet. */
 const CLOSE_DISTANCE = 80;
 const CLOSE_VELOCITY = 0.8;
+/** A pull that starts this far from the sheet's top edge takes the sheet: the handle, the title and some room. */
+const TOP_ZONE = 72;
 const BACK = { damping: 20, stiffness: 220 };
 
 type Props = {
@@ -42,6 +44,7 @@ export function BottomSheet({ visible, onClose, title, children, style, noInset 
   if (visible && (shown.title !== title || shown.children !== children)) setShown({ title, children });
 
   const height = useSharedValue(800);
+  const top = useSharedValue(0); // the sheet's top edge on screen, where it rests
   const offset = useSharedValue(800); // how far below its place the sheet is
   const fade = useSharedValue(0);
 
@@ -63,7 +66,9 @@ export function BottomSheet({ visible, onClose, title, children, style, noInset 
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        // capture: a pull in the top strip is the sheet's even over a button or a list; a tap there stays the button's
+        onMoveShouldSetPanResponderCapture: (_, g) => g.y0 - top.get() < TOP_ZONE && g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => offset.set(Math.max(0, g.dy)),
         onPanResponderRelease: (_, g) => {
           if (g.dy > CLOSE_DISTANCE || g.vy > CLOSE_VELOCITY) onClose();
@@ -71,7 +76,7 @@ export function BottomSheet({ visible, onClose, title, children, style, noInset 
         },
         onPanResponderTerminate: () => offset.set(withSpring(0, BACK)),
       }),
-    [offset, onClose],
+    [offset, top, onClose],
   );
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.get() }));
@@ -85,9 +90,13 @@ export function BottomSheet({ visible, onClose, title, children, style, noInset 
       </Animated.View>
       <View style={s.place} pointerEvents="box-none">
         <Animated.View
+          {...pan.panHandlers}
           style={[s.sheet, !noInset && { paddingBottom: insets.bottom + 12 }, style, sheetStyle]}
-          onLayout={(e) => height.set(e.nativeEvent.layout.height + 40)}>
-          <View {...pan.panHandlers} style={s.top}>
+          onLayout={(e) => {
+            height.set(e.nativeEvent.layout.height + 40);
+            top.set(e.nativeEvent.layout.y);
+          }}>
+          <View style={s.top}>
             <View style={s.handle} />
             {shown.title}
           </View>
@@ -108,7 +117,6 @@ const useStyles = makeStyles((c) =>
       borderTopRightRadius: 24,
       paddingHorizontal: SHEET_EDGE,
     },
-    // the whole top is the place to pull the sheet down by, not only the thin handle
     top: { paddingBottom: 4 },
     handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
   }),

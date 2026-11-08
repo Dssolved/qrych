@@ -10,7 +10,7 @@ import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
 import { ItemTypeRow } from '@/components/ItemTypeRow';
 import { LearnSheet, type Learning } from '@/components/LearnSheet';
-import { TypePicker } from '@/components/TypePicker';
+import { TypeChooser } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
@@ -330,9 +330,23 @@ export default function TransactionScreen() {
             : undefined
         }
         selectedId={pickedItem?.categoryId}
-        onClose={() => setPicking(undefined)}
+        // the type step goes back to the categories; the categories close the sheet
+        onClose={() => (pickingType ? setPickingType(false) : setPicking(undefined))}
         onPick={onPick}
         key={pickedItem?.id ?? 'all'}
+        step={
+          pickingType && pickedItem ? (
+            <TypeChooser
+              value={pickedItem.type ?? null}
+              fromCatalog={typeSource === 'catalog'}
+              onBack={() => setPickingType(false)}
+              onPick={(type) => {
+                setItemType(pickedItem.id, type);
+                setPickingType(false);
+              }}
+            />
+          ) : undefined
+        }
         header={
           pickedItem ? (
             <View>
@@ -355,17 +369,6 @@ export default function TransactionScreen() {
           setAsking(undefined);
         }}
         onClose={() => setAsking(undefined)}
-      />
-
-      <TypePicker
-        visible={pickingType && !!pickedItem}
-        value={pickedItem?.type ?? null}
-        fromCatalog={typeSource === 'catalog'}
-        onClose={() => setPickingType(false)}
-        onPick={(type) => {
-          if (pickedItem) setItemType(pickedItem.id, type);
-          setPickingType(false);
-        }}
       />
 
       <CalendarSheet

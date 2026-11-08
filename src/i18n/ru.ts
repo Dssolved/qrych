@@ -290,6 +290,7 @@ export const ru = {
     tobacco: 'Весь табак',
   },
   learn: {
+    backToCategories: 'К категориям',
     type: 'Тип: {{type}}',
     typeNone: 'Тип не определён — выбрать',
     fromCatalog: 'Нацкаталог',

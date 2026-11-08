@@ -292,6 +292,7 @@ export const en: Resources = {
     tobacco: 'All tobacco',
   },
   learn: {
+    backToCategories: 'Back to categories',
     type: 'Type: {{type}}',
     typeNone: 'Type unknown — pick one',
     fromCatalog: 'national catalog',

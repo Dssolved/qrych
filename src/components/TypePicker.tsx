@@ -7,7 +7,6 @@ import { typeCategoryId } from '@/db/repo';
 import { PRODUCT_TYPES, type ProductType } from '@/lib/productTypes';
 import { makeStyles, usePalette } from '@/lib/theme';
 
-import { BottomSheet } from './BottomSheet';
 import { CategoryChip } from './CategoryChip';
 import { Icon } from './Icon';
 import { Tap } from './Tap';
@@ -42,39 +41,24 @@ const GROUPS: Group[] = (() => {
  * «Тип товара»: every product type as a chip, grouped by section; the current one is checked.
  * fromCatalog: the type came from the national catalog — another pick asks first, in the same sheet.
  */
-export function TypePicker(props: {
-  visible: boolean;
-  value: ProductType | null;
-  fromCatalog?: boolean;
-  onPick: (type: ProductType) => void;
-  onClose: () => void;
-}) {
-  const { visible, onClose } = props;
-  const s = useStyles();
-  return (
-    <BottomSheet visible={visible} onClose={onClose} style={s.sheet} noInset>
-      <TypeSheet {...props} />
-    </BottomSheet>
-  );
-}
-
-function TypeSheet({
+export function TypeChooser({
   value,
   fromCatalog,
   onPick,
-  onClose,
+  onBack,
 }: {
   value: ProductType | null;
   fromCatalog?: boolean;
   onPick: (type: ProductType) => void;
-  onClose: () => void;
+  /** back to the categories, in the same sheet */
+  onBack: () => void;
 }) {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
   const [confirming, setConfirming] = useState<ProductType | null>(null);
   const pick = (type: ProductType) => {
-    if (type === value) return onClose();
+    if (type === value) return onBack();
     if (fromCatalog && value) return setConfirming(type);
     onPick(type);
   };
@@ -103,6 +87,10 @@ function TypeSheet({
       ) : (
         <View style={s.list}>
           <View style={s.head}>
+            <Tap onPress={onBack} hitSlop={8} accessibilityRole="button" style={s.back}>
+              <Icon name="chevronLeft" size={20} color={c.muted} />
+              <Text style={s.backText}>{t('learn.backToCategories')}</Text>
+            </Tap>
             <Text style={s.title}>{t('learn.pickType')}</Text>
             {value && <Text style={s.current}>{t('learn.typeNow', { type: t(`ptype.${value}`) })}</Text>}
           </View>
@@ -126,9 +114,10 @@ function TypeSheet({
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    sheet: { maxHeight: '82%' },
     list: { flexShrink: 1 },
     head: { paddingBottom: 12, gap: 2 },
+    back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', marginLeft: -4, marginBottom: 6 },
+    backText: { ...t.subhead, color: c.muted },
     title: { ...t.title, color: c.text },
     current: { ...t.subhead, color: c.muted },
     content: { paddingBottom: 32, gap: 12 },
