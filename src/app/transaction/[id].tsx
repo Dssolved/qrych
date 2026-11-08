@@ -1,4 +1,4 @@
-import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -53,6 +53,7 @@ export default function TransactionScreen() {
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
+  const navigation = useNavigation();
   const tx = useDbQuery(() => getTransaction(id), ['transactions'], id);
   const items = useDbQuery(() => getItems(id), ['items'], id);
   const groupId = tx?.parentId ?? null;
@@ -77,6 +78,14 @@ export default function TransactionScreen() {
     const timer = setInterval(() => checkReceipt(id, { quiet: true }).catch(() => {}), 30_000);
     return () => clearInterval(timer);
   }, [id, waiting, stale]);
+
+  // the operation is gone while its screen is in front (deleted elsewhere, or a screen opened for a
+  // receipt that was then deleted): leave instead of a blank page with a back button and a trash can
+  useEffect(() => {
+    if (tx || !navigation.isFocused()) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [tx, navigation]);
 
   if (!tx) return null;
   if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;

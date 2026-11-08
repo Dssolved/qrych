@@ -491,7 +491,9 @@ function UsualNumbers({ tl, period, kind }: { tl: Timeline; period: Period; kind
   const c = usePalette();
   const money = useStatMoney();
   const expense = kind === 'expense';
-  const d = tl.usual && tl.state !== 'early' ? change(tl.totalComparable, tl.usual.total) : null;
+  // a month or week with nothing recorded (a future one, or a gap) has nothing to compare: no "-100%"
+  const empty = tl.total === 0 && period.kind !== 'year';
+  const d = tl.usual && tl.state !== 'early' && !empty ? change(tl.totalComparable, tl.usual.total) : null;
   // less spending is good, more income is good
   const color = d == null || Math.round(d * 100) === 0 ? c.text : d < 0 === expense ? c.income : c.expense;
   let caption: string;
@@ -501,7 +503,8 @@ function UsualNumbers({ tl, period, kind }: { tl: Timeline; period: Period; kind
       period.kind === 'week'
         ? t('stats.weekStarted')
         : t('stats.monthStarted', { month: formatDate(parseDay(period.start), { month: 'long' }, loc).replace(/^./, (x) => x.toUpperCase()) });
-  } else if (!tl.usual || d == null) caption = t('stats.noPrev');
+  } else if (tl.usual && empty) caption = t('stats.usually', { value: money(roundLevel(tl.usual.total), { currency: false }) });
+  else if (!tl.usual || d == null) caption = t('stats.noPrev');
   else {
     caption =
       period.kind === 'year'

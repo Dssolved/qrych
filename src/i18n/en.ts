@@ -17,7 +17,7 @@ export const en: Resources = {
     hint: 'Point the camera at the receipt QR code',
     stuckHint: 'Not reading? Move closer, hold steady, turn on the torch in the dark',
     manual: 'Enter manually',
-    loading: 'Loading receipt…',
+    loading: 'Receipt read, loading…',
     permission: 'Camera access is needed to scan receipt QR codes',
     allow: 'Allow',
   },

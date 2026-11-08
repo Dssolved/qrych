@@ -24,6 +24,7 @@ import { Button } from '@/components/ui';
 import { addReceiptFromQr } from '@/db/repo';
 import { toLocalIso } from '@/lib/dates';
 import { thrownText } from '@/lib/errors';
+import { parseQrUrl } from '@/lib/ofd';
 import { addScanLog } from '@/lib/scanLog';
 import { usePalette, useTypography } from '@/lib/theme';
 
@@ -54,10 +55,15 @@ export default function ScanScreen() {
   // timings of this visit for the scan log; a visit without a receipt is logged on close
   const visit = useRef({ start: 0, cameraAt: 0, foreign: 0, torch: false, logged: false });
 
+  // the screen is still open: a receipt that finishes loading after it closed opens nothing
+  const alive = useRef(true);
+
   useEffect(() => {
     const v = visit.current;
     v.start = performance.now();
+    alive.current = true;
     return () => {
+      alive.current = false;
       if (v.logged) return;
       addScanLog({
         at: toLocalIso(new Date()),
@@ -122,11 +128,15 @@ export default function ScanScreen() {
   const handle = async (data: string) => {
     if (locked.current || data === lastForeign.current) return;
     locked.current = true;
-    setPhase('loading');
     setMessage(undefined);
     const v = visit.current;
     const readAt = performance.now();
     try {
+      // a foreign code throws here, before any signal that a receipt was read
+      parseQrUrl(data);
+      // the code is read: say so now, OFD may take seconds on a fresh receipt
+      setPhase('loading');
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       const res = await addReceiptFromQr(data);
       v.logged = true;
       addScanLog({
@@ -139,11 +149,16 @@ export default function ScanScreen() {
         foreign: v.foreign,
         torch: v.torch,
       });
+      // left while OFD was answering: the receipt is saved and waits in the list, no screen jumps in
+      if (!alive.current) return;
       setPhase('success');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // let the success state register before the screen changes
-      setTimeout(() => router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } }), 320);
+      setTimeout(() => {
+        if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } });
+      }, 320);
     } catch (e) {
+      if (!alive.current) return;
       v.foreign += 1;
       lastForeign.current = data;
       setMessage(thrownText(t, e));
@@ -176,7 +191,9 @@ export default function ScanScreen() {
             enableTorch={torch}
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onCameraReady={onCameraReady}
-            onBarcodeScanned={phase === 'scanning' ? ({ data }) => handle(data) : undefined}
+            // always set: switching it off makes expo-camera rebuild the camera on Android, the preview
+            // froze right when a code was read; repeats are stopped by `locked` in handle
+            onBarcodeScanned={({ data }) => handle(data)}
           />
           {size.width > 0 && <Dim width={size.width} height={size.height} lift={LIFT} />}
           <View style={[s.center, { paddingBottom: LIFT * 2 }]} pointerEvents="none">

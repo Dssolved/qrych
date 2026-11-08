@@ -5,8 +5,10 @@ import { autoBackupDue, backupFileName, folderLabel, ownBackups } from './backup
 describe('auto backup', () => {
   const on = { autoBackup: true, backupDir: 'content://x', lastBackupAt: '2026-11-02T14:05:00' };
 
-  it('runs once a day, only when on and a folder is picked', () => {
-    expect(autoBackupDue(on, new Date(2026, 10, 3, 14, 4))).toBe(false);
+  it('runs once a calendar day, only when on and a folder is picked', () => {
+    expect(autoBackupDue(on, new Date(2026, 10, 2, 23, 59))).toBe(false);
+    // the next morning counts, though 24 h have not passed
+    expect(autoBackupDue(on, new Date(2026, 10, 3, 0, 1))).toBe(true);
     expect(autoBackupDue(on, new Date(2026, 10, 3, 14, 5))).toBe(true);
     expect(autoBackupDue({ ...on, lastBackupAt: null })).toBe(true);
     expect(autoBackupDue({ ...on, autoBackup: false }, new Date(2027, 0, 1))).toBe(false);
