@@ -32,6 +32,8 @@ import {
   setItemType,
   setStoreCategory,
   setTransactionCategory,
+  isWholeReceipt,
+  splitReceiptByItems,
   setTypeCategory,
   typeCategoryId,
   setTransactionDate,
@@ -257,10 +259,16 @@ export default function TransactionScreen() {
           <>
             <View style={s.itemsHeader}>
               <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>
-              <Tap highlight onPress={() => setPicking({ mode: 'all' })} hitSlop={8} accessibilityRole="button" style={s.allOne}>
-                <Icon name="category" size={16} color={c.text} />
-                <Text style={s.allOneText}>{t('tx.allOne')}</Text>
-              </Tap>
+              {/* put into one category by this button: the way back, for as long as nothing else was picked */}
+              {isWholeReceipt(items) ? (
+                <Tap highlight onPress={() => splitReceiptByItems(id)} hitSlop={8} accessibilityRole="button" style={s.allOne}>
+                  <Text style={s.allOneText}>{t('tx.byItems')}</Text>
+                </Tap>
+              ) : (
+                <Tap highlight onPress={() => setPicking({ mode: 'all' })} hitSlop={8} accessibilityRole="button" style={s.allOne}>
+                  <Text style={s.allOneText}>{t('tx.allOne')}</Text>
+                </Tap>
+              )}
             </View>
             {uncategorized.length > 0 && (
               <Animated.View exiting={FadeOut.duration(200)}>
@@ -538,8 +546,9 @@ const useStyles = makeStyles((c, t) =>
     itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
     section: { ...t.subhead, fontWeight: '600', color: c.muted },
     link: { ...t.subhead, fontWeight: '600', color: c.accent },
-    allOne: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surface },
-    allOneText: { ...t.subhead, fontWeight: '600', color: c.text },
+    // a quiet secondary action: text only (a category icon here looked like the item type rows)
+    allOne: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: c.surface },
+    allOneText: { ...t.footnote, fontWeight: '600', color: c.text },
     sortOut: {
       flexDirection: 'row',
       justifyContent: 'space-between',

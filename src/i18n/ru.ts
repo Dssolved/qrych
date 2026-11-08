@@ -48,6 +48,7 @@ export const ru = {
     uncategorized_other: '{{count}} без категории',
     sortOut: 'Разобрать',
     allOne: 'Всё в одну категорию',
+    byItems: 'Разложить по товарам',
     allOneTitle: 'Категория для всего чека',
     deleted: 'Операция удалена',
     itemDeleted: 'Позиция удалена',

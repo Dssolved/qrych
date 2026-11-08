@@ -731,12 +731,24 @@ export function setItemCategory(itemId: number, categoryId: number) {
  * Puts every item of a receipt into one category (pharmacy, cafe...) and remembers it for the store,
  * so future receipts from there land in the same category unless a product rule says otherwise.
  */
+/**
+ * «Всё в одну категорию»: only this receipt. Nothing is learned for its products — a canteen lunch in «Кафе»
+ * must not send mayonnaise from other stores there (DECISIONS «Всё в одну категорию: только этот чек»).
+ */
 export function setTransactionCategory(txId: number, categoryId: number) {
-  const list = db.select().from(items).where(eq(items.transactionId, txId)).all();
-  db.transaction((t) => {
-    t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.transactionId, txId)).run();
-    list.forEach((it) => learn(t, it, categoryId));
-  });
+  db.update(items).set({ categoryId, categorySource: 'receipt' }).where(eq(items.transactionId, txId)).run();
+}
+
+/** All items of the receipt were put into one category by «Всё в одну категорию». */
+export const isWholeReceipt = (list: Pick<Item, 'categorySource'>[]) => list.length > 0 && list.every((it) => it.categorySource === 'receipt');
+
+/** «Разложить по товарам»: the receipt's items go back to the guessing, as before «Всё в одну категорию». */
+export function splitReceiptByItems(txId: number) {
+  db.update(items)
+    .set({ categorySource: null })
+    .where(and(eq(items.transactionId, txId), eq(items.categorySource, 'receipt')))
+    .run();
+  reguessItems(eq(items.transactionId, txId));
 }
 
 // ---------- learning by type and by store (DECISIONS «Автокатегории: Нацкаталог и типы товара») ----------
