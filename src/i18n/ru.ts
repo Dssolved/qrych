@@ -282,6 +282,7 @@ export const ru = {
     fromDictionary: 'по названию',
     fromUser: 'выбран вручную',
     pickType: 'Тип товара',
+    typeNow: 'Сейчас: {{type}}',
     nowIn: 'теперь в',
     nextTime: 'А в следующий раз?',
     onlyProduct: 'Только этот товар',

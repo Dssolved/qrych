@@ -284,6 +284,7 @@ export const en: Resources = {
     fromDictionary: 'by name',
     fromUser: 'picked by you',
     pickType: 'Product type',
+    typeNow: 'Now: {{type}}',
     nowIn: 'now in',
     nextTime: 'And next time?',
     onlyProduct: 'Only this product',
