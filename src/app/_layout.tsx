@@ -18,7 +18,6 @@ import { importCollectedNotifications, recheckMismatches, recleanReceiptItemName
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
-import { useSettings } from '@/lib/settings';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
 import { perfMark, perfReport } from '@/lib/perf';
 import { DEV_FONT_FAMILIES } from '@/lib/typography';
@@ -35,10 +34,6 @@ export default function RootLayout() {
   const type = useTypography();
   const { t } = useTranslation();
   useLanguageSync();
-  // dev-only comparison of transitions (settings → Screens · dev); the real app keeps the system's
-  const { pushAnim, modalAnim } = useSettings();
-  const push = __DEV__ && pushAnim !== 'default' ? pushAnim : undefined;
-  const modal = __DEV__ && modalAnim !== 'default' ? modalAnim : undefined;
 
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(c.bg);
@@ -132,11 +127,12 @@ export default function RootLayout() {
           // iOS would show the previous screen's name here, and the tabs' route name is "(tabs)"
           headerBackButtonDisplayMode: 'minimal',
           headerTitleStyle: { fontFamily: type.family, fontWeight: '600' },
-          animation: push,
+          // picked on the phone 2026-11-08: the new screen comes from the right, the old one moves a little left
+          animation: 'ios_from_right',
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false, animation: modal }} />
+        <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false, animation: 'fade_from_bottom' }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="receipt-page/[id]" options={{ title: '', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
