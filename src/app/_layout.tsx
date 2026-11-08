@@ -13,6 +13,7 @@ import { autoBackupIfDue } from '@/db/backupFiles';
 import { db } from '@/db/client';
 import { checkPending } from '@/db/receiptChecks';
 import { ensureDefaultTags } from '@/lib/defaultTags';
+import { lookupProducts } from '@/db/catalogLookup';
 import { importCollectedNotifications, recheckMismatches, recleanReceiptItemNames, reguessReceiptItems } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
@@ -45,10 +46,15 @@ export default function RootLayout() {
     reguessReceiptItems();
   }, [success]);
 
-  // receipts OFD did not have yet: checked when the app opens and every couple of minutes while it is open
+  // receipts OFD did not have yet, and products the national catalog was not asked about: checked when
+  // the app opens, comes to the front and every couple of minutes while it is open
   useEffect(() => {
     if (!success) return;
-    const check = () => checkPending().catch(() => {});
+    const check = () => {
+      checkPending()
+        .catch(() => {})
+        .then(() => lookupProducts());
+    };
     check();
     let timer = setInterval(check, 2 * 60_000);
     const sub = AppState.addEventListener('change', (state) => {

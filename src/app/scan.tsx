@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { Button } from '@/components/ui';
+import { lookupProducts } from '@/db/catalogLookup';
 import { addReceiptFromQr } from '@/db/repo';
 import { toLocalIso } from '@/lib/dates';
 import { thrownText } from '@/lib/errors';
@@ -149,6 +150,8 @@ export default function ScanScreen() {
         foreign: v.foreign,
         torch: v.torch,
       });
+      // what the new items are: asked in the background, their categories update a moment later
+      lookupProducts();
       // left while OFD was answering: the receipt is saved and waits in the list, no screen jumps in
       if (!alive.current) return;
       setPhase('success');

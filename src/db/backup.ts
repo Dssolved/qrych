@@ -5,7 +5,7 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import journal from '../../drizzle/meta/_journal.json';
 
-import { bankNotifications, categories, categoryRules, items, merchants, transactions } from './schema';
+import { bankNotifications, categories, categoryRules, items, merchants, products, transactions } from './schema';
 
 /** What restore needs from a database: run SQL, read rows. */
 export type Sql = {
@@ -33,11 +33,13 @@ const TABLES = {
   categoryRules,
   merchants,
   bankNotifications,
+  // the national catalog cache: in the backup, so a restored phone needs no network to place its items
+  products,
 } as const satisfies Record<string, SQLiteTable>;
 type TableKey = keyof typeof TABLES;
 const TABLE_KEYS = Object.keys(TABLES) as TableKey[];
 /** may be missing in backups older than the table */
-const OPTIONAL: TableKey[] = ['bankNotifications'];
+const OPTIONAL: TableKey[] = ['bankNotifications', 'products'];
 
 export type Backup = {
   app: 'qrych';
@@ -55,7 +57,13 @@ const q = (name: string) => `"${name.replace(/"/g, '""')}"`;
 /** Every table as rows with the app's field names (the same shape drizzle selects give). */
 export function dumpDatabase(sql: Sql, exportedAt: string): Backup {
   const dump = { app: 'qrych', version: 1, schema: CURRENT_SCHEMA, exportedAt } as Backup;
+  const present = new Set(sql.all("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r.name)));
   for (const key of TABLE_KEYS) {
+    // an optional table a database does not have yet (tests dump old schemas) is an empty one
+    if (OPTIONAL.includes(key) && !present.has(getTableName(TABLES[key]))) {
+      dump[key] = [];
+      continue;
+    }
     const columns = Object.entries(getTableColumns(TABLES[key]));
     dump[key] = sql.all(`SELECT * FROM ${q(getTableName(TABLES[key]))} ORDER BY rowid`).map((row) =>
       Object.fromEntries(columns.map(([field, col]) => [field, row[col.name] ?? null])),

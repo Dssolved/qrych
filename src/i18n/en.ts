@@ -411,6 +411,8 @@ export const en: Resources = {
     receipts: 'Receipts',
     receiptsHint: 'Pending receipts are re-checked automatically when the app opens.',
     recheck: 'Check now',
+    catalogLookup: 'Look up in the national catalog',
+    catalogLookupHint: 'What a product is, by the code on the receipt, from the National Catalog of Goods: categories get more precise. Only the product code is sent.',
     data: 'Data',
     dataHint: 'Deletes transactions, receipts, learned product categories and store names. Categories stay.',
     deleteAll: 'Delete all transactions',
