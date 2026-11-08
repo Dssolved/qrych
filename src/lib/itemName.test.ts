@@ -42,5 +42,7 @@ describe('item names', () => {
     expect(guessCategoryKey(`${raw} ${name(raw)}`)).toBe('food.drinks');
     expect(guessCategoryKey('ЧАЙ ХОЛОДНЫЙ ЛИМОН-АНАНАС 1Л ПЭТ')).toBe('food.drinks');
     expect(guessCategoryKey('4870000000005 Сүзбе 5% 200гр')).toBe('food.dairy');
+    expect(guessCategoryKey('Замена аккумулятора на смартфоне')).toBe('things.electronics');
+    expect(guessCategoryKey('Детали, использованные при ремонте устройства')).toBe('things.electronics');
   });
 });
