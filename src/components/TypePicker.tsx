@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DEFAULT_CATEGORIES } from '@/db/defaultCategories';
 import { typeCategoryId } from '@/db/repo';
 import { PRODUCT_TYPES, type ProductType } from '@/lib/productTypes';
 import { makeStyles, usePalette } from '@/lib/theme';
 
+import { BottomSheet } from './BottomSheet';
 import { CategoryChip } from './CategoryChip';
 import { Icon } from './Icon';
 import { Tap } from './Tap';
@@ -48,7 +49,13 @@ export function TypePicker(props: {
   onPick: (type: ProductType) => void;
   onClose: () => void;
 }) {
-  return props.visible ? <TypeSheet {...props} /> : null;
+  const { visible, onClose } = props;
+  const s = useStyles();
+  return (
+    <BottomSheet visible={visible} onClose={onClose} style={s.sheet} noInset>
+      <TypeSheet {...props} />
+    </BottomSheet>
+  );
 }
 
 function TypeSheet({
@@ -82,13 +89,9 @@ function TypeSheet({
     );
   };
 
-  // one Modal for both steps: a second one would slide in over a sheet that has already vanished
-  return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      {confirming && value ? (
-        <View style={[s.sheet, s.confirm]}>
-          <View style={s.handle} />
+  // one sheet for both steps: a second one would slide in over a sheet that has already vanished
+  return confirming && value ? (
+        <View style={s.confirm}>
           <Text style={s.confirmTitle}>{t('learn.changeTypeQuestion', { to: t(`ptype.${confirming}`) })}</Text>
           <Text style={s.confirmText}>{t('learn.changeTypeHint', { from: t(`ptype.${value}`), to: t(`ptype.${confirming}`) })}</Text>
           <CategoryChip id={typeCategoryId(confirming)} />
@@ -98,8 +101,7 @@ function TypeSheet({
           </View>
         </View>
       ) : (
-        <View style={s.sheet}>
-          <View style={s.handle} />
+        <View style={s.list}>
           <View style={s.head}>
             <Text style={s.title}>{t('learn.pickType')}</Text>
             {value && <Text style={s.current}>{t('learn.typeNow', { type: t(`ptype.${value}`) })}</Text>}
@@ -119,20 +121,17 @@ function TypeSheet({
             ))}
           </ScrollView>
         </View>
-      )}
-    </Modal>
-  );
+      );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { maxHeight: '82%', backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 12 },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
-    head: { paddingHorizontal: 8, paddingBottom: 12, gap: 2 },
+    sheet: { maxHeight: '82%' },
+    list: { flexShrink: 1 },
+    head: { paddingBottom: 12, gap: 2 },
     title: { ...t.title, color: c.text },
     current: { ...t.subhead, color: c.muted },
-    content: { paddingHorizontal: 4, paddingBottom: 32, gap: 12 },
+    content: { paddingBottom: 32, gap: 12 },
     // each section a card of its own: its name stays readable above its types
     group: { gap: 12, padding: 14, borderRadius: 18, backgroundColor: c.surface },
     groupTitle: { ...t.headline, color: c.text },
@@ -143,7 +142,7 @@ const useStyles = makeStyles((c, t) =>
     chipOn: { backgroundColor: c.accent },
     chipText: { ...t.subhead, color: c.text },
     chipTextOn: { color: c.onAccent, fontWeight: '600' },
-    confirm: { paddingHorizontal: 16, paddingBottom: 32, gap: 8 },
+    confirm: { paddingBottom: 32, gap: 8 },
     confirmTitle: { ...t.title, color: c.text },
     confirmText: { ...t.body, color: c.muted },
     buttons: { flexDirection: 'row', gap: 8, marginTop: 12 },

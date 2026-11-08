@@ -9,6 +9,9 @@ import type { FontChoice } from './typography';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
+/** dev-only comparison of screen transitions (react-native-screens animations) */
+export type PushAnim = 'default' | 'slide_from_right' | 'ios_from_right' | 'fade';
+export type ModalAnim = 'default' | 'slide_from_bottom' | 'fade_from_bottom';
 
 /** design and font are dev-only comparison switches; the real app ignores them */
 type Settings = {
@@ -16,6 +19,8 @@ type Settings = {
   lang: LangPref;
   design: DesignBase;
   font: FontChoice;
+  pushAnim: PushAnim;
+  modalAnim: ModalAnim;
   /** daily backup into a folder on the phone (Storage Access Framework); see db/backupFiles.ts */
   autoBackup: boolean;
   /** ask the national catalog what receipt items are (db/catalogLookup.ts): only product codes leave the phone */
@@ -44,6 +49,8 @@ const DEFAULTS: Settings = {
   lang: 'system',
   design: 'ink',
   font: 'onest',
+  pushAnim: 'default',
+  modalAnim: 'default',
   hideAmounts: false,
   savedTags: [],
   defaultTagsAdded: false,

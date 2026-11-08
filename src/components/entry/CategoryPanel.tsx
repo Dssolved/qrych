@@ -124,7 +124,8 @@ function CategoryTile({ tile }: { tile: Tile }) {
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    sectionLabel: { ...t.footnote, color: c.muted, marginHorizontal: 4, marginBottom: 4, marginTop: 2 },
+    // one left edge with the chips and the tiles (the tiles' own padding is taken back by the grid's margin)
+    sectionLabel: { ...t.footnote, color: c.muted, marginBottom: 4, marginTop: 2 },
     frequent: { marginBottom: 8 },
     chips: { gap: 6 },
     freqChip: {
@@ -137,7 +138,7 @@ const useStyles = makeStyles((c, t) =>
     },
     freqChipActive: { borderColor: c.accent },
     freqText: { ...t.subhead, color: c.text },
-    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
     tileWrap: { width: '25%', padding: 3 },
     tile: {
       height: 74,

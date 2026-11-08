@@ -1,10 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BottomSheet } from '@/components/BottomSheet';
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
@@ -368,32 +368,27 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
           />
         )}
       </ConfirmSheet>
-      {iconFor != null && (
-        <IconSheet
-          kind={kind}
-          value={subDrafts[iconFor]?.icon}
-          onClose={() => setIconFor(null)}
-          onPick={(value) => {
-            setSubDrafts((list) => list.map((sub, i) => (i === iconFor ? { ...sub, icon: value } : sub)));
-            setIconFor(null);
-          }}
-        />
-      )}
+      <IconSheet
+        visible={iconFor != null}
+        kind={kind}
+        value={iconFor != null ? subDrafts[iconFor]?.icon : undefined}
+        onClose={() => setIconFor(null)}
+        onPick={(value) => {
+          setSubDrafts((list) => list.map((sub, i) => (i === iconFor ? { ...sub, icon: value } : sub)));
+          setIconFor(null);
+        }}
+      />
       <KeyboardHideButton />
     </>
   );
 }
 
 /** The icon of a subcategory that does not exist yet, so it has no screen of its own to open. */
-function IconSheet({ kind, value, onPick, onClose }: { kind: Kind; value?: string; onPick: (icon: string) => void; onClose: () => void }) {
+function IconSheet({ visible, kind, value, onPick, onClose }: { visible: boolean; kind: Kind; value?: string; onPick: (icon: string) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const s = useStyles();
-  const insets = useSafeAreaInsets();
   return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
-        <Text style={s.section}>{t('categories.icon')}</Text>
+    <BottomSheet visible={visible} onClose={onClose} title={<Text style={s.section}>{t('categories.icon')}</Text>}>
         <Grid
           items={EMOJI[kind]}
           columns={8}
@@ -403,8 +398,7 @@ function IconSheet({ kind, value, onPick, onClose }: { kind: Kind; value?: strin
             </Tap>
           )}
         />
-      </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
@@ -472,7 +466,5 @@ const useStyles = makeStyles((c, t) =>
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 8 },
   }),
 );

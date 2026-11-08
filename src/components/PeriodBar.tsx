@@ -1,8 +1,7 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useDoubleTap } from '@/hooks/useDoubleTap';
 import { useLocale } from '@/i18n';
@@ -26,6 +25,7 @@ import {
 } from '@/lib/period';
 import { makeStyles, usePalette } from '@/lib/theme';
 
+import { BottomSheet } from './BottomSheet';
 import { CalendarPicker } from './CalendarSheet';
 import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
@@ -194,13 +194,9 @@ function CustomSheet({
 }) {
   const { t } = useTranslation();
   const s = useStyles();
-  const insets = useSafeAreaInsets();
-  if (!visible) return null;
   return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={s.handle} />
+    <BottomSheet visible={visible} onClose={onClose}>
+      <View style={s.sheetBody}>
         {calendar || (
           <>
             <Text style={s.sheetTitle}>{t('stats.customTitle')}</Text>
@@ -216,7 +212,7 @@ function CustomSheet({
           </>
         )}
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
@@ -227,9 +223,7 @@ const useStyles = makeStyles((c, t) =>
     labelWrap: { minWidth: 170, alignItems: 'center', paddingVertical: 4 },
     label: { ...t.headline, color: c.text },
     sub: { ...t.caption, color: c.muted, fontVariant: ['tabular-nums'] },
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, gap: 8 },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
+    sheetBody: { gap: 8 },
     sheetTitle: { ...t.title, color: c.text, marginBottom: 4 },
     option: { backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, gap: 2, overflow: 'hidden' },
     optionText: { ...t.body, fontWeight: '600', color: c.text },

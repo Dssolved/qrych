@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { makeStyles } from '@/lib/theme';
 
+import { BottomSheet, SHEET_OUT_MS } from './BottomSheet';
 import { Button } from './ui';
 
 /** How long a closing sheet takes: iOS drops a screen change made while a modal is still going away. */
-export const SHEET_CLOSE_MS = 350;
+export const SHEET_CLOSE_MS = SHEET_OUT_MS + 130;
 
 /**
  * A question as a bottom sheet in the app's look (the system alert looks foreign): title, text, cancel / confirm.
@@ -43,14 +43,9 @@ export function ConfirmSheet({
 }) {
   const { t } = useTranslation();
   const s = useStyles();
-  const insets = useSafeAreaInsets();
-  if (!visible) return null;
   return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={s.handle} />
-        <Text style={s.title}>{title}</Text>
+    <BottomSheet visible={visible} onClose={onClose} title={<Text style={s.title}>{title}</Text>}>
+      <View style={s.body}>
         {/* a long summary (an import) scrolls; the buttons stay */}
         {lines.length > 0 && (
           <ScrollView style={s.lines} contentContainerStyle={{ gap: 6 }}>
@@ -67,15 +62,13 @@ export function ConfirmSheet({
           {confirm && <Button title={confirm} variant={danger ? 'danger' : 'primary'} onPress={onConfirm} style={s.button} />}
         </View>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, gap: 8 },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
+    body: { gap: 8, marginTop: 4 },
     title: { ...t.title, color: c.text },
     lines: { maxHeight: 420, flexGrow: 0 },
     text: { ...t.body, color: c.muted },

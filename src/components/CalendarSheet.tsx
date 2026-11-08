@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { monthGrid } from '@/lib/calendar';
 import { formatDate, isSameDay } from '@/lib/dates';
 import { makeStyles, usePalette } from '@/lib/theme';
 
+import { BottomSheet } from './BottomSheet';
 import { Tap } from './Tap';
 import { IconButton } from './ui';
 import { useLocale } from '@/i18n';
@@ -18,29 +18,18 @@ type Props = {
   onClose: () => void;
 };
 
-// Mounted only while open, so it opens on the picked day's month every time.
-export function CalendarSheet(props: Props) {
-  return props.visible ? <Sheet {...props} /> : null;
+/** The picker as a bottom sheet of its own; it opens on the picked day's month every time. */
+export function CalendarSheet({ visible, value, onPick, onClose }: Props) {
+  return (
+    <BottomSheet visible={visible} onClose={onClose}>
+      <CalendarPicker value={value} onPick={onPick} />
+    </BottomSheet>
+  );
 }
 
 /** Monday … Sunday of some week, for the weekday header. */
 const WEEK = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** The picker as a bottom sheet of its own. */
-function Sheet({ value, onPick, onClose }: Props) {
-  const s = useStyles();
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={s.handle} />
-        <CalendarPicker value={value} onPick={onPick} />
-      </View>
-    </Modal>
-  );
-}
 
 /**
  * Date picker: "Today" / "Yesterday" on top, then a month grid (weeks from Monday) with ‹ › to
@@ -123,11 +112,8 @@ export function CalendarPicker({ title, value, onPick }: { title?: string; value
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 12 },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
-    title: { ...t.title, color: c.text, paddingHorizontal: 4, marginBottom: 8 },
-    quick: { flexDirection: 'row', gap: 8, paddingHorizontal: 4 },
+    title: { ...t.title, color: c.text, marginBottom: 8 },
+    quick: { flexDirection: 'row', gap: 8 },
     quickChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surface },
     quickChipActive: { backgroundColor: c.accent },
     quickText: { ...t.subhead, fontWeight: '500', color: c.text },

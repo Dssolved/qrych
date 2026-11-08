@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { BottomSheet } from '@/components/BottomSheet';
 import { Icon } from '@/components/Icon';
 import { OperationRow } from '@/components/OperationRow';
 import { Button } from '@/components/ui';
@@ -19,19 +19,28 @@ import { makeStyles, usePalette } from '@/lib/theme';
  * Picks operations of the month to add to a group: the group's own day first, then the newest.
  * Checkboxes rather than dragging: two lists don't fit a phone screen, and several go in with one tap.
  */
-export function GroupPicker({
-  day,
-  except,
-  onAdd,
-  onClose,
-}: {
+type Props = {
   /** the group's date: "YYYY-MM-DD..." */
   day: string;
   /** operations already in the group */
   except: number[];
   onAdd: (ids: number[]) => void;
   onClose: () => void;
-}) {
+};
+
+export function GroupPicker({ visible, ...props }: Props & { visible: boolean }) {
+  const s = useStyles();
+  // the sheet stays where it is whatever is found: the keyboard takes room from the list, inside it
+  const aboveKeyboard = useKeyboardPadding();
+  return (
+    <BottomSheet visible={visible} onClose={props.onClose} style={[s.sheet, aboveKeyboard]} noInset>
+      <Picker {...props} />
+    </BottomSheet>
+  );
+}
+
+/** Its own component: the search and the ticks start empty each time the sheet opens. */
+function Picker({ day, except, onAdd }: Props) {
   const { t } = useTranslation();
   const loc = useLocale();
   const c = usePalette();
@@ -54,16 +63,11 @@ export function GroupPicker({
     return [...found.filter((row) => row.occurredAt.startsWith(today)), ...found.filter((row) => !row.occurredAt.startsWith(today))];
   }, [all, query, cats, today]);
 
-  // the sheet stays where it is whatever is found: the keyboard takes room from the list, inside it
-  const aboveKeyboard = useKeyboardPadding();
 
   const toggle = (id: number) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <Animated.View style={[s.sheet, aboveKeyboard]}>
-        <View style={s.handle} />
+    <View style={s.body}>
         <Text style={s.title}>{t('group.pickTitle')}</Text>
         <TextInput value={query} onChangeText={setQuery} placeholder={t('group.search')} placeholderTextColor={c.faint} style={s.search} returnKeyType="search" />
         <ScrollView style={s.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -87,16 +91,14 @@ export function GroupPicker({
           })}
         </ScrollView>
         <Button title={t('group.pickAdd', { n: picked.length })} variant="primary" disabled={picked.length === 0} onPress={() => onAdd(picked)} />
-      </Animated.View>
-    </Modal>
+    </View>
   );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { position: 'absolute', top: '12%', left: 0, right: 0, bottom: 0, backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, gap: 8 },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
+    sheet: { height: '88%' },
+    body: { flex: 1, gap: 8 },
     title: { ...t.title, color: c.text },
     search: { ...t.body, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
     empty: { ...t.body, color: c.muted, paddingVertical: 12 },

@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { ProductType } from '@/lib/productTypes';
 import { makeStyles } from '@/lib/theme';
 
+import { BottomSheet } from './BottomSheet';
 import { CategoryChip } from './CategoryChip';
 import { Tap } from './Tap';
 
@@ -18,19 +18,21 @@ export type Learning =
  * answers spelled out. Closing it is the first answer: only this product, or this receipt sorted item by item.
  */
 export function LearnSheet({ learning, onAll, onClose }: { learning: Learning | undefined; onAll: () => void; onClose: () => void }) {
+  return (
+    <BottomSheet visible={!!learning} onClose={onClose}>
+      {learning && <Content learning={learning} onAll={onAll} onClose={onClose} />}
+    </BottomSheet>
+  );
+}
+
+function Content({ learning, onAll, onClose }: { learning: Learning; onAll: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const s = useStyles();
-  const insets = useSafeAreaInsets();
-  if (!learning) return null;
   const isType = learning.kind === 'type';
   const count = learning.count > 0 ? t(isType ? 'learn.moved' : 'learn.movedReceipts', { count: learning.count }) : null;
 
   return (
-    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
-        <View style={s.handle} />
-
+    <View style={s.body}>
         <View style={s.what}>
           <Text style={s.subject} numberOfLines={2}>
             {isType ? learning.item : t('learn.receiptOf', { store: learning.store })}
@@ -64,16 +66,13 @@ export function LearnSheet({ learning, onAll, onClose }: { learning: Learning | 
           <Text style={s.muted}>{isType ? t('learn.allTypeHint') : t('learn.wholeStoreHint')}</Text>
           {count && <Text style={s.count}>{count}</Text>}
         </Tap>
-      </View>
-    </Modal>
+    </View>
   );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, gap: 10 },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
+    body: { gap: 10, paddingBottom: 4 },
     what: { gap: 6, paddingBottom: 4 },
     subject: { ...t.body, color: c.text },
     inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
