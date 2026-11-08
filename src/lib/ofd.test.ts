@@ -63,7 +63,7 @@ describe('parseReceipt', () => {
   it('reads items', () => {
     expect(r.items).toHaveLength(7);
     expect(r.items[3]).toMatchObject({
-      name: 'Бат.snickers 50,5',
+      name: 'Батончик snickers 50,5 г',
       brand: 'MARS',
       ntin: '0200092089208',
       quantity: 1,
@@ -76,9 +76,9 @@ describe('parseReceipt', () => {
 
 describe('helpers', () => {
   it('splitItemName keeps hyphens inside names', () => {
-    expect(splitItemName('A - B-C - D - BRAND')).toEqual({ name: 'D', brand: 'BRAND' });
+    expect(splitItemName('A - B-C - D - BRAND')).toEqual({ name: 'D', brand: 'BRAND', kazakh: 'A - B-C' });
     expect(splitItemName('Просто товар')).toEqual({ name: 'Просто товар', brand: null });
-    expect(splitItemName('Пияз - Лук - .')).toEqual({ name: 'Лук', brand: null });
+    expect(splitItemName('Пияз - Лук - .')).toEqual({ name: 'Лук', brand: null, kazakh: 'Пияз' });
   });
 
   it('cleanAddress drops repeated parts', () => {

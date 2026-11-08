@@ -20,11 +20,35 @@ describe('item names', () => {
   });
 
   it('Small shape: the short Russian part, cashier abbreviations spelled out, the brand written as a name', () => {
-    expect(name('Сұлы печеньесі 300гр - Печ.сахарное 300 - БРЕНД')).toBe('Печенье сахарное 300');
+    expect(name('Сұлы печеньесі 300гр - Печ.сахарное 300 - БРЕНД')).toBe('Печенье сахарное 300 г');
     expect(name('Жұмыртқа 10 дана - Яйцо отборное c-1 10ш - ОТБОРНОЕ')).toBe('Яйцо Отборное С1 10 шт');
     expect(name('Сиыр еті - Говядина 400 в/с - ФЕРМА')).toBe('Говядина 400 высший сорт');
     expect(name('Дәмдеуіш - Припр 30 для плова - KNORR')).toBe('Приправа 30 для плова');
     expect(name('Сәбіз 1-сұрып - Морковь 1сорт - .')).toBe('Морковь 1 сорт');
+  });
+
+  it('Small short names: glued sizes, abbreviations, units from the Kazakh part, size at the end', () => {
+    expect(name('Француз нан 250 г - Хлеб пшеничный250 - SMALL')).toBe('Хлеб пшеничный 250 г');
+    expect(name('Тест майонезі 200г - Майонез сметан.200гр - ТЕСТ')).toBe('Майонез сметанный 200 г');
+    expect(name('Тест макарондары 450гр - Макар.450 рожки - ТЕСТ')).toBe('Макароны рожки 450 г');
+    expect(name('Тест печеньесі 300гр - Печ.сахарное 300 - ТЕСТ')).toBe('Печенье сахарное 300 г');
+    expect(name('Тест майы 200гр - Масло кл. 82,5% 200г - ТЕСТ')).toBe('Масло классическое 82,5% 200 г');
+    expect(name('Қуырылған лағман 400 г - Лагман жар говяж400г - SMALL')).toBe('Лагман жареный говяж 400 г');
+    expect(name('Тауық пен картоп пирожок 90 г - Пирожок куркар90 - SMALL')).toBe('Пирожок с курицей и картофелем 90 г');
+    expect(name('Синнабон 150г - Синн/сол./карам.150г - SMALL')).toBe('Синнабон солёная карамель 150 г');
+    // no size in the Kazakh part: the number stays bare
+    expect(name('Сіркесу 9% - Уксус столовый 9%500 - ТЕСТ')).toBe('Уксус столовый 9% 500');
+    // short marks with a slash are not words
+    expect(name('Сиыр еті - Говядина 400 в/с - ФЕРМА')).toBe('Говядина 400 высший сорт');
+  });
+
+  it('a brand the till cut short is written out', () => {
+    expect(name('4870000000012 Сүзбе Presid 9%200гр')).toBe('Творог President 9% 200 г');
+  });
+
+  it('juice by the Kazakh part when the short name gives only the flavors', () => {
+    expect(name('Тест шырыны 1л алма-алмұрт - Яблоко-груша 1л - ТЕСТ')).toBe('Сок яблоко-груша 1 л');
+    expect(name('Тест шырыны 1л - Нектар персик 1л - ТЕСТ')).toBe('Нектар персик 1 л');
   });
 
   it('leaves a plain name alone', () => {
@@ -33,7 +57,7 @@ describe('item names', () => {
   });
 
   it('a brand with no letter is no brand', () => {
-    expect(splitItemName('Пияз - Лук - .')).toEqual({ name: 'Лук', brand: null });
+    expect(splitItemName('Пияз - Лук - .')).toEqual({ name: 'Лук', brand: null, kazakh: 'Пияз' });
     expect(cleanItemName('Пияз - Лук - .').brand).toBeNull();
   });
 

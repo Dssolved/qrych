@@ -13,6 +13,9 @@ describe('catalog type', () => {
     expect(catalogType(card({ categories: ['Продукты пищевые/Напитки', 'Молочные продукты', 'Кисломолочные продукты', 'Творог'] }))).toBe('cottage_cheese');
     expect(catalogType(card({ categories: ['Продукты пищевые/Напитки', 'Хлебобулочные изделия', 'Печенье/Сухари/Вафли', 'Печенье/Сухари/Вафли'] }))).toBe('cookies');
     expect(catalogType(card({ categories: ['Одежда', 'Сумки и аксессуары', 'Сумки и аксессуары', 'Пакеты (одноразовые)'] }))).toBe('bags');
+    // "минеральные воды" one level up must not win over "Соки"
+    expect(catalogType(card({ categories: ['Продукты пищевые/Напитки', 'Напитки', 'Напитки безалкогольные, минеральные воды и прочие напитки', 'Соки фруктовые восстановленные'] }))).toBe('juice');
+    expect(catalogType(card({ categories: ['Продукты пищевые/Напитки', 'Полуфабрикат, готовые блюда', 'Вторые блюда', 'Вторые блюда готовые к употреблению'], tnved: '2106909808' }))).toBe('ready_meal');
   });
 
   it('then the customs code, by its longest known prefix', () => {
