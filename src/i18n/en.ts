@@ -301,6 +301,7 @@ export const en: Resources = {
     pickType: 'Product type',
     typeNow: 'Now: {{type}}',
     nowIn: 'now in',
+    into: 'into',
     nextTime: 'And next time?',
     onlyProduct: 'Only this product',
     onlyProductHint: 'The rest as before:',

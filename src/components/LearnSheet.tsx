@@ -10,13 +10,12 @@ import { Tap } from './Tap';
 
 /** What a category pick could mean beyond this item or receipt (DECISIONS «Автокатегории: Нацкаталог и типы товара»). */
 export type Learning =
-  | { kind: 'type'; type: ProductType; item: string; categoryId: number; current: number | null; count: number }
+  | { kind: 'type'; itemId: number; type: ProductType; item: string; categoryId: number; current: number | null; count: number }
   | { kind: 'store'; bin: string; store: string; categoryId: number; count: number };
 
 /**
- * After an item's pick: says what just happened («Молоко Mileo теперь в [🐟 Рыба]») and asks about next time;
- * closing it is the first answer, only this product. After «Всё в одну категорию» nothing has changed yet: it asks
- * «only this receipt, or this one and the store's next ones», and closing it changes nothing.
+ * After a pick that could mean more than this item or receipt nothing has changed yet: it asks «only this product,
+ * or all milk» or «only this receipt, or this one and the store's next ones», and closing it changes nothing.
  */
 type Answers = { onOne: () => void; onAll: () => void; onClose: () => void };
 
@@ -41,14 +40,14 @@ function Content({ learning, onOne, onAll, onClose }: { learning: Learning } & A
             {isType ? learning.item : t('learn.receiptOf', { store: learning.store })}
           </Text>
           <View style={s.inline}>
-            <Text style={s.muted}>{isType ? t('learn.nowIn') : t('learn.wholeInto')}</Text>
+            <Text style={s.muted}>{isType ? t('learn.into') : t('learn.wholeInto')}</Text>
             <CategoryChip id={learning.categoryId} />
           </View>
         </View>
 
         <Text style={s.question}>{isType ? t('learn.nextTime') : t('learn.receiptQuestion', { store: learning.store })}</Text>
 
-        <Tap highlight scaleTo={0.98} onPress={isType ? onClose : onOne} accessibilityRole="button" style={s.option}>
+        <Tap highlight scaleTo={0.98} onPress={onOne} accessibilityRole="button" style={s.option}>
           <Text style={s.optionTitle}>{isType ? t('learn.onlyProduct') : t('learn.onlyReceipt')}</Text>
           {isType ? (
             learning.current != null ? (

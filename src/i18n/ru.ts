@@ -299,6 +299,7 @@ export const ru = {
     pickType: 'Тип товара',
     typeNow: 'Сейчас: {{type}}',
     nowIn: 'теперь в',
+    into: 'в',
     nextTime: 'А в следующий раз?',
     onlyProduct: 'Только этот товар',
     onlyProductHint: 'Остальное — как раньше:',

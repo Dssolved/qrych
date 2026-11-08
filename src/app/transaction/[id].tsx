@@ -149,14 +149,15 @@ export default function TransactionScreen() {
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
-    setItemCategory(pickedItem.id, categoryId);
-    // the whole type too? Only when it goes elsewhere now, and not in sort-out mode: the next item's
-    // picker opens right away, a question would cover it
+    // the whole type too? Asked only when it goes elsewhere now, and not in sort-out mode (the next item's picker
+    // opens right away, a question would cover it). When asked, nothing changes until the answer
     const type = pickedItem.type;
     const current = type ? typeCategoryId(type) : null;
     if (type && current !== categoryId && !picking.sortOut) {
-      ask({ kind: 'type', type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
+      ask({ kind: 'type', itemId: pickedItem.id, type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
+      return setPicking(undefined);
     }
+    setItemCategory(pickedItem.id, categoryId);
     // sort-out mode walks through the remaining uncategorized items one by one;
     // re-read them: learning from this pick may have filled the same product elsewhere in the receipt
     const next = picking.sortOut ? getItems(id).find((i) => i.categoryId == null) : undefined;
@@ -370,11 +371,14 @@ export default function TransactionScreen() {
         learning={asking}
         onOne={() => {
           if (asking?.kind === 'store') setTransactionCategory(id, asking.categoryId);
+          else if (asking) setItemCategory(asking.itemId, asking.categoryId);
           setAsking(undefined);
         }}
         onAll={() => {
-          if (asking?.kind === 'type') setTypeCategory(asking.type, asking.categoryId);
-          else if (asking) {
+          if (asking?.kind === 'type') {
+            setItemCategory(asking.itemId, asking.categoryId);
+            setTypeCategory(asking.type, asking.categoryId);
+          } else if (asking) {
             setTransactionCategory(id, asking.categoryId);
             setStoreCategory(asking.bin, asking.categoryId);
           }

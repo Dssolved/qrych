@@ -30,9 +30,17 @@ type Props = {
 export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, showStep = false, resetKey, onPick, onClose }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
-  // the tallest the categories got while open: a section with fewer tiles and the type step keep it, so the
-  // sheet never changes size (a native sheet resizing showed the old content squeezed into a strip)
+  // the height of all the categories: a section and the type step take exactly that much (a longer section
+  // scrolls inside), so the sheet never changes size (a native sheet resizing showed old content squeezed in a strip)
   const [height, setHeight] = useState<number>();
+  // the opened section: back to all categories for the next item and when the sheet opens anew
+  const [openRoot, setOpenRoot] = useState<number | null>(null);
+  const [lastKey, setLastKey] = useState(resetKey);
+  if (resetKey !== lastKey) {
+    setLastKey(resetKey);
+    setOpenRoot(null);
+  }
+  if (!visible && openRoot !== null) setOpenRoot(null);
   // the step is built on first use and then kept while the sheet is open: going back and forth costs nothing
   const [stepBuilt, setStepBuilt] = useState(false);
   if (showStep && !stepBuilt) setStepBuilt(true);
@@ -44,27 +52,21 @@ export function CategoryPicker({ visible, kind, title, subtitle, selectedId, hea
       onClose={onClose}
 >
       <View
-        style={showStep ? s.hidden : [s.main, { minHeight: height }]}
+        style={showStep ? s.hidden : openRoot == null ? s.main : [s.main, { height }]}
         onLayout={(e) => {
           const h = e.nativeEvent.layout.height;
-          if (!showStep && h > (height ?? 0)) setHeight(h);
+          if (!showStep && openRoot == null && h !== height) setHeight(h);
         }}>
         <Text style={s.title} numberOfLines={2}>
           {title ?? t('picker.title')}
         </Text>
         {subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
         {header && <View style={s.header}>{header}</View>}
-        <Panel key={resetKey} kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
+        <CategoryPanel kind={kind} categoryId={selectedId ?? null} openRoot={openRoot} onOpen={setOpenRoot} onPick={onPick} />
       </View>
       {stepBuilt && step && <View style={showStep ? { height } : s.hidden}>{step}</View>}
     </BottomSheet>
   );
-}
-
-/** Its own component: an opened section resets each time the sheet opens anew. */
-function Panel({ kind, selectedId, onPick }: { kind: Kind; selectedId: number | null; onPick: (id: number) => void }) {
-  const [openRoot, setOpenRoot] = useState<number | null>(null);
-  return <CategoryPanel kind={kind} categoryId={selectedId} openRoot={openRoot} onOpen={setOpenRoot} onPick={onPick} />;
 }
 
 const useStyles = makeStyles((c, t) =>
