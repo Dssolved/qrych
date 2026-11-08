@@ -7,6 +7,9 @@ import { makeStyles } from '@/lib/theme';
 
 import { Button } from './ui';
 
+/** How long a closing sheet takes: iOS drops a screen change made while a modal is still going away. */
+export const SHEET_CLOSE_MS = 350;
+
 /**
  * A question as a bottom sheet in the app's look (the system alert looks foreign): title, text, cancel / confirm.
  * Without `confirm` it only tells something and has one button. Change the content instead of opening a second
@@ -20,6 +23,7 @@ export function ConfirmSheet({
   cancel,
   danger = false,
   children,
+  onCancel,
   onConfirm,
   onClose,
 }: {
@@ -32,6 +36,8 @@ export function ConfirmSheet({
   danger?: boolean;
   /** an option under the text, like a switch */
   children?: ReactNode;
+  /** the cancel button does something of its own; the backdrop still only closes the sheet */
+  onCancel?: () => void;
   onConfirm?: () => void;
   onClose: () => void;
 }) {
@@ -57,7 +63,7 @@ export function ConfirmSheet({
         )}
         {children}
         <View style={s.buttons}>
-          <Button title={cancel ?? (confirm ? t('common.cancel') : t('common.ok'))} onPress={onClose} style={s.button} />
+          <Button title={cancel ?? (confirm ? t('common.cancel') : t('common.ok'))} onPress={onCancel ?? onClose} style={s.button} />
           {confirm && <Button title={confirm} variant={danger ? 'danger' : 'primary'} onPress={onConfirm} style={s.button} />}
         </View>
       </View>

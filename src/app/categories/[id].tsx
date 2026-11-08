@@ -6,7 +6,8 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
-import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
+import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
 import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
@@ -37,9 +38,6 @@ const EMOJI: Record<Kind, string[]> = {
     '💸', '🏆', '🛠️', '💻', '📦', '❤️', '🔁', '💬', '🏷️', '⭐', '🌱', '🎉',
   ],
 };
-
-/** How long a closing sheet takes: iOS drops a screen change made while a modal is still going away. */
-const SHEET_CLOSE_MS = 350;
 
 export default function CategoryEditScreen() {
   const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();
@@ -362,18 +360,12 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
         onClose={() => setDeleteAsk(false)}
         onConfirm={removeCategory}>
         {deleteInfo.operations > 0 && (
-          <Tap
-            highlight
-            onPress={() => setDeleteOperations(!deleteOperations)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: deleteOperations }}
-            style={s.deleteOption}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={s.deleteOptionTitle}>{t('categories.deleteOperations', { n: deleteInfo.operations })}</Text>
-              <Text style={s.hint}>{t(deleteOperations ? 'categories.deleteOperationsOn' : 'categories.deleteOperationsOff')}</Text>
-            </View>
-            <Toggle value={deleteOperations} />
-          </Tap>
+          <DeleteOperationsOption
+            title={t('categories.deleteOperations', { n: deleteInfo.operations })}
+            hint={t(deleteOperations ? 'categories.deleteOperationsOn' : 'categories.deleteOperationsOff')}
+            value={deleteOperations}
+            onChange={setDeleteOperations}
+          />
         )}
       </ConfirmSheet>
       {iconFor != null && (
@@ -480,8 +472,6 @@ const useStyles = makeStyles((c, t) =>
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
-    deleteOptionTitle: { ...t.callout, fontWeight: '600', color: c.text },
-    deleteOption: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 14, padding: 14, overflow: 'hidden' },
     backdrop: { flex: 1, backgroundColor: c.overlay },
     sheet: { backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 8 },
   }),

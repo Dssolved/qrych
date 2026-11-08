@@ -1,6 +1,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
+import { DEFAULT_STATS_BLOCKS, type StatsBlock } from './statsBlocks';
 import type { DesignBase } from './theme';
 import type { FontChoice } from './typography';
 
@@ -25,6 +26,15 @@ type Settings = {
   backupDirLost: boolean;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
+  /** added by hand in settings: suggested even before any operation has them */
+  savedTags: string[];
+  /** the default tags were offered once: deleting one must not bring it back */
+  defaultTagsAdded: boolean;
+  savedPlaces: string[];
+  /** palette color keys of tags; a tag without one takes the accent */
+  tagColors: Record<string, string>;
+  /** the Stats tab's blocks, in the order shown */
+  statsBlocks: StatsBlock[];
 };
 
 const DEFAULTS: Settings = {
@@ -33,6 +43,11 @@ const DEFAULTS: Settings = {
   design: 'ink',
   font: 'onest',
   hideAmounts: false,
+  savedTags: [],
+  defaultTagsAdded: false,
+  savedPlaces: [],
+  tagColors: {},
+  statsBlocks: DEFAULT_STATS_BLOCKS,
   autoBackup: false,
   backupDir: null,
   lastBackupAt: null,
@@ -60,6 +75,12 @@ export function updateSettings(patch: Partial<Settings>) {
 }
 
 export const getSettings = () => current;
+
+export function resetSettings() {
+  current = DEFAULTS;
+  Storage.setItemSync('settings', JSON.stringify(current));
+  listeners.forEach((l) => l());
+}
 
 export function useSettings(): Settings {
   return useSyncExternalStore(

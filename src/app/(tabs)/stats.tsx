@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, memo, type ReactNode, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
@@ -10,8 +10,9 @@ import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ChangeBadge, LongTrendCard, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
+import { BiggestBlock, PlacesBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
 import { Tap } from '@/components/Tap';
-import { Card, EmojiTile, Segmented } from '@/components/ui';
+import { Button, Card, EmojiTile, Segmented } from '@/components/ui';
 import { firstDay, merchantSums, pendingTotal, periodTotal, receiptCount, topProducts } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -35,6 +36,8 @@ import {
   shiftPeriod,
 } from '@/lib/period';
 import { usePerfMount } from '@/lib/perf';
+import { useSettings } from '@/lib/settings';
+import type { StatsBlock } from '@/lib/statsBlocks';
 import {
   badge,
   change,
@@ -136,6 +139,7 @@ function StatsScreen() {
             />
           )}
         />
+        <Button title={t('stats.customize')} icon="settings" onPress={() => openScreen('/stats-blocks')} />
       </ScrollView>
     </View>
   );
@@ -177,9 +181,12 @@ const PeriodStats = memo(function PeriodStats({
   const pending = useDbQuery(() => pendingTotal(period, kind), [...tables], key);
   const other = useDbQuery(() => periodTotal(period, kind === 'expense' ? 'income' : 'expense'), [...tables], key);
   const expense = kind === 'expense';
-  const stores = useDbQuery(() => (expense ? merchantSums(period) : []), [...tables], key);
-  const products = useDbQuery(() => (expense ? topProducts(period) : []), [...tables], key);
-  const receipts = useDbQuery(() => (expense ? receiptCount(period) : 0), [...tables], key);
+  const { statsBlocks } = useSettings();
+  const showStores = expense && statsBlocks.includes('stores');
+  const showProducts = expense && statsBlocks.includes('products');
+  const stores = useDbQuery(() => (showStores ? merchantSums(period) : []), [...tables], `${key}|${showStores}`);
+  const products = useDbQuery(() => (showProducts ? topProducts(period) : []), [...tables], `${key}|${showProducts}`);
+  const receipts = useDbQuery(() => (showStores || showProducts ? receiptCount(period) : 0), [...tables], `${key}|${showStores}|${showProducts}`);
 
   const long = period.kind === 'custom';
   const total = tl.total;
@@ -198,6 +205,9 @@ const PeriodStats = memo(function PeriodStats({
 
   const { shown, rest } = useMemo(() => foldSmall(buckets, total), [buckets, total]);
   const restSum = rest.reduce((a, b) => a + b.sum, 0);
+  // a tap on "the rest" lights up what it folded in
+  const restKeys = useMemo(() => new Set(rest.map((b) => String(b.id))), [rest]);
+  const lit = (key: string) => selected == null || selected === key || (selected === REST && restKeys.has(key));
   const shadeList = shades(subs.length);
   const segments: DonutSegment[] =
     drill != null
@@ -263,8 +273,21 @@ const PeriodStats = memo(function PeriodStats({
   const qrSinceText = qrSince ? formatDate(parseDay(qrSince), { day: 'numeric', month: 'long', year: 'numeric' }, loc) : '';
   const fullCount = tl.fullMonths.length;
 
-  return (
-    <>
+  const qrFew = !!qrSince && qrShare < 0.5;
+  const qrNote = restReady && expense && qrSince && (
+    <Animated.View entering={FadeIn} layout={ease}>
+      <Card style={{ gap: 10 }}>
+        <Text style={s.cardTitle}>{t('stats.stores')}</Text>
+        <Text style={s.note}>{t('stats.qrOnly', { since: qrSinceText })}</Text>
+        <Tap onPress={() => onPeriod(customPeriod(parseDay(qrSince), qrUntil))} style={s.link}>
+          <Text style={s.linkText}>{`${t('stats.showSince', { since: qrSinceText })} ›`}</Text>
+        </Tap>
+      </Card>
+    </Animated.View>
+  );
+
+  const blocks: Record<StatsBlock, ReactNode> = {
+    overview: (
       <Card style={s.hero}>
         <View style={s.heroTop}>
           <DonutChart size={148} segments={segments} selectedKey={selected} onPress={onSlice} onLongPress={onSliceLong} onCenterPress={onCenter}>
@@ -309,7 +332,9 @@ const PeriodStats = memo(function PeriodStats({
           </Text>
         </Text>
       </Card>
-
+    ),
+    trend: (
+      <>
       <Animated.View layout={ease}>
         {long ? (
           <LongTrendCard start={period.start} end={period.end} data={tl} color={moneyColor} today={today} onOpen={openStep} />
@@ -327,8 +352,9 @@ const PeriodStats = memo(function PeriodStats({
       </Animated.View>
 
       {restReady && long && <YearAverages tl={tl} color={moneyColor} />}
-
-      {!restReady ? null : buckets.length === 0 && pending === 0 ? (
+      </>
+    ),
+    categories: !restReady ? null : buckets.length === 0 && pending === 0 ? (
         <Text style={s.empty}>{t('stats.empty')}</Text>
       ) : (
         <Animated.View entering={FadeIn.duration(150)} layout={ease}>
@@ -364,7 +390,7 @@ const PeriodStats = memo(function PeriodStats({
                     long={long}
                     fullCount={fullCount}
                     income={!expense}
-                    dimmed={selected != null && selected !== String(b.id)}
+                    dimmed={!lit(String(b.id))}
                     onOpen={() => openCategory(b.id)}
                     onLongPress={() => onFocus({ drill: null, selected: selected === String(b.id) ? null : String(b.id) })}
                   />
@@ -394,58 +420,58 @@ const PeriodStats = memo(function PeriodStats({
             )}
           </Card>
         </Animated.View>
-      )}
-
-      {restReady && expense && qrSince && qrShare < 0.5 ? (
+      ),
+    // two blocks on few receipts would say the same thing: the note stands once
+    stores: qrFew ? qrNote : (
+      restReady && stores.length > 0 && (
         <Animated.View entering={FadeIn} layout={ease}>
-          <Card style={{ gap: 10 }}>
-            <Text style={s.cardTitle}>{t('stats.stores')}</Text>
-            <Text style={s.note}>{t('stats.qrOnly', { since: qrSinceText })}</Text>
-            <Tap onPress={() => onPeriod(customPeriod(parseDay(qrSince), qrUntil))} style={s.link}>
-              <Text style={s.linkText}>{`${t('stats.showSince', { since: qrSinceText })} ›`}</Text>
-            </Tap>
+          <Card style={s.listCard}>
+            <CardHeader title={t('stats.stores')} note={t('stats.byReceipts', { count: receipts })} />
+            {stores.map((m, i) => (
+              <View key={`${m.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.rowName} numberOfLines={1}>
+                    {m.name ?? '…'}
+                  </Text>
+                  <Text style={s.rowCaption}>{t('stats.receipts', { count: m.receipts })}</Text>
+                </View>
+                <Text style={s.rowSum}>{money(m.sum)}</Text>
+              </View>
+            ))}
           </Card>
         </Animated.View>
-      ) : (
-        <>
-          {restReady && stores.length > 0 && (
-            <Animated.View entering={FadeIn} layout={ease}>
-              <Card style={s.listCard}>
-                <CardHeader title={t('stats.stores')} note={t('stats.byReceipts', { count: receipts })} />
-                {stores.map((m, i) => (
-                  <View key={`${m.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.rowName} numberOfLines={1}>
-                        {m.name ?? '…'}
-                      </Text>
-                      <Text style={s.rowCaption}>{t('stats.receipts', { count: m.receipts })}</Text>
-                    </View>
-                    <Text style={s.rowSum}>{money(m.sum)}</Text>
-                  </View>
-                ))}
-              </Card>
-            </Animated.View>
-          )}
+      )
+    ),
+    products: qrFew ? (statsBlocks.includes('stores') ? null : qrNote) : (
+      restReady && products.length > 0 && (
+        <Animated.View entering={FadeIn} layout={ease}>
+          <Card style={s.listCard}>
+            <CardHeader title={t('stats.topProducts')} note={t('stats.byReceipts', { count: receipts })} />
+            {products.map((p, i) => (
+              <View key={`${p.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+                <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
+                <Text style={[s.rowName, { flex: 1 }]} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
+                <Text style={s.rowSum}>{money(p.sum)}</Text>
+              </View>
+            ))}
+          </Card>
+        </Animated.View>
+      )
+    ),
+    tags: restReady && <TagsBlock period={period} kind={kind} color={moneyColor} />,
+    places: restReady && <PlacesBlock period={period} kind={kind} />,
+    biggest: restReady && <BiggestBlock period={period} kind={kind} />,
+    weekdays: restReady && <WeekdaysBlock period={period} kind={kind} color={moneyColor} />,
+  };
 
-          {restReady && products.length > 0 && (
-            <Animated.View entering={FadeIn} layout={ease}>
-              <Card style={s.listCard}>
-                <CardHeader title={t('stats.topProducts')} note={t('stats.byReceipts', { count: receipts })} />
-                {products.map((p, i) => (
-                  <View key={`${p.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
-                    <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
-                    <Text style={[s.rowName, { flex: 1 }]} numberOfLines={1}>
-                      {p.name}
-                    </Text>
-                    <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
-                    <Text style={s.rowSum}>{money(p.sum)}</Text>
-                  </View>
-                ))}
-              </Card>
-            </Animated.View>
-          )}
-        </>
-      )}
+  return (
+    <>
+      {statsBlocks.map((id) => (
+        <Fragment key={id}>{blocks[id]}</Fragment>
+      ))}
     </>
   );
 });

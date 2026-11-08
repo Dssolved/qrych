@@ -50,7 +50,7 @@ export function seedDemoData() {
       if (monthsAgo > 0 && (daysAgo + monthsAgo) % 3 === 0) continue;
       const d = new Date(now.getFullYear(), now.getMonth() - monthsAgo, now.getDate() - daysAgo, 12 + (daysAgo % 8), 15);
       const amount = kind === 'income' ? tenge * 100 : Math.round(tenge * scale) * 100;
-      saveManual({ kind, amount, categoryId, parts: [], note: note ?? null, store: null, occurredAt: toLocalIso(d) });
+      saveManual({ kind, amount, categoryId, parts: [], note: note ?? null, store: null, counterparty: null, tags: [], occurredAt: toLocalIso(d) });
     }
   }
 

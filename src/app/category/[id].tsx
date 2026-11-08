@@ -171,7 +171,7 @@ export default function CategoryScreen() {
                   <Text style={s.rowName} numberOfLines={1}>
                     {p.name}
                   </Text>
-                  <Text style={s.caption}>{t('stats.timesCount', { count: p.times })}</Text>
+                  <Text style={s.caption}>{t('stats.operationsCount', { count: p.times })}</Text>
                 </View>
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
               </View>

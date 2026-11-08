@@ -23,7 +23,7 @@ const SCHEMA_WITHOUT_FIELD = 5;
  * after loading; the structural ones (ALTER / CREATE) are already in the live database, and a column
  * a backup lacks takes its default.
  */
-export const DATA_MIGRATIONS = [3, 6, 8, 10];
+export const DATA_MIGRATIONS = [3, 6, 8, 10, 15];
 
 // table key in the file → table; the order is the insert order (parents first)
 const TABLES = {

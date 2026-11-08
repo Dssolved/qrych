@@ -85,6 +85,34 @@
       "when": 1793952445261,
       "tag": "0011_strange_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1793955810882,
+      "tag": "0012_mean_felicia_hardy",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1793968354765,
+      "tag": "0013_awesome_stick",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1794043313146,
+      "tag": "0014_left_major_mapleleaf",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1794117823287,
+      "tag": "0015_group_source",
+      "breakpoints": true
     }
   ]
 }

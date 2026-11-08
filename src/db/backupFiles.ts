@@ -67,6 +67,12 @@ export function snapshotSummary(): BackupSummary | null {
   }
 }
 
+/** Forgets the snapshot: a reset of the whole app leaves no copy of the data behind. */
+export function deleteSnapshot() {
+  const file = snapshotFile();
+  if (file.exists) file.delete();
+}
+
 /** Keeps the current data to go back to: before a restore or an import. */
 export function writeSnapshot() {
   const snapshot = snapshotFile();

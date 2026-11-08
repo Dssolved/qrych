@@ -10,7 +10,7 @@ import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodSwap } from '@/components/PeriodSwap';
-import { ReceiptTile } from '@/components/ReceiptIcon';
+import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
 import { TxRow, useRowStyles } from '@/components/TxRow';
 import { EmojiTile, MonthSwitcher } from '@/components/ui';
@@ -51,6 +51,10 @@ export default function TransactionsScreen() {
     setNav((n) => ({ month: shiftMonth(n.month, delta), dir: delta }));
   };
   const swipe = useMonthSwipe(changeMonth);
+  const showMonth = (month: string) => {
+    devMark('month');
+    setNav((n) => (n.month === month ? n : { month, dir: direction(n.month, month) }));
+  };
   
 
   const toggleHidden = () => {
@@ -87,7 +91,7 @@ export default function TransactionsScreen() {
       <MonthSwitcher
         month={title.month}
         dir={title.dir}
-        onChange={(m) => changeMonth(direction(title.month, m) === 1 ? 1 : -1)}
+        onChange={showMonth}
       />
       {/* the month on screen stays until the new one is laid out, then they swap with a slide + fade */}
       <PeriodSwap
@@ -265,7 +269,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       s={r}
       onPress={() => {
         perfMark('tx');
-        openScreen(`/transaction/${tx.id}`);
+        openScreen(tx.source === 'group' ? `/group/${tx.id}` : `/transaction/${tx.id}`);
       }}
       tile={
         pending ? (
@@ -276,6 +280,8 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
               <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
             )}
           </View>
+        ) : tx.source === 'group' ? (
+          <GroupTile />
         ) : tx.source === 'qr' ? (
           <ReceiptTile colorKey={tx.colorKey} />
         ) : (
@@ -284,6 +290,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       }
       title={tx.title}
       subtitle={subtitle}
+      tags={tx.tags}
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
       amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}

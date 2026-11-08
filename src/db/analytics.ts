@@ -6,7 +6,7 @@
 // so a receipt split across categories counts in each of them. Totals are summed over what was
 // paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
 // and a receipt OFD has not given yet already has its total from the QR but no items.
-import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import type { Period } from '@/lib/period';
 
@@ -32,18 +32,20 @@ export const listMonthTransactions = (month: string): Transaction[] =>
   db
     .select()
     .from(transactions)
-    .where(inMonth(month))
+    // the operations of a group show as the group; the "+" keeps SQLite on the date index
+    .where(and(inMonth(month), sql`+${transactions.parentId} IS NULL`))
     .orderBy(desc(transactions.occurredAt), desc(transactions.id))
     .all();
 
-/** Item sums of a month's loaded transactions, for the list's category lines. */
+/** Item sums of a month's loaded transactions, for the list's category lines; a group gets its operations'. */
 export const listMonthItemSums = (month: string) =>
   db
     .select({
-      transactionId: items.transactionId,
+      transactionId: sql<number>`coalesce(${transactions.parentId}, ${transactions.id})`,
       categoryId: items.categoryId,
       sum: items.sum,
       kind: transactions.kind,
+      tags: items.tags,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
@@ -56,8 +58,8 @@ const inCategories = (ids: number[] | null) => (ids === null ? isNull(items.cate
 const inPeriod = (p: Period) =>
   and(gte(transactions.occurredAt, p.start), lt(transactions.occurredAt, p.end), eq(transactions.status, 'ok'));
 
-/** Loaded receipts and manual entries plus receipts still waiting for OFD. */
-const counted = inArray(transactions.status, ['ok', 'pending']);
+/** Loaded receipts and manual entries plus receipts still waiting for OFD; a group counts through its operations. */
+const counted = and(inArray(transactions.status, ['ok', 'pending']), ne(transactions.source, 'group'));
 
 export function categorySums(p: Period, kind: Kind) {
   return db
@@ -246,7 +248,7 @@ export function firstDay(source?: 'qr'): string | null {
 }
 
 /** Where a category's money went: store of a receipt or "Где" of a manual entry, by sum. */
-export function placeSums(p: Period, categoryIds: number[] | null, kind: Kind, limit = 5) {
+export function placeSums(p: Period, categoryIds: number[] | null | undefined, kind: Kind, limit = 5) {
   if (categoryIds?.length === 0) return [];
   return db
     .select({
@@ -256,9 +258,82 @@ export function placeSums(p: Period, categoryIds: number[] | null, kind: Kind, l
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds), sql`coalesce(${transactions.storeName}, '') <> ''`))
+    .where(and(inPeriod(p), eq(transactions.kind, kind), categoryIds === undefined ? undefined : inCategories(categoryIds), sql`coalesce(${transactions.storeName}, '') <> ''`))
     .groupBy(transactions.storeName)
     .orderBy(desc(sql`sum(${items.sum})`))
     .limit(limit)
     .all();
 }
+
+/** Adds each operation's biggest category. */
+export function withTopCategory<T extends { id: number }>(rows: T[]): (T & { categoryId: number | null })[] {
+  if (!rows.length) return [];
+  const lines = db
+    .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: items.sum })
+    .from(items)
+    .where(inArray(items.transactionId, rows.map((r) => r.id)))
+    .all();
+  return rows.map((row) => ({
+    ...row,
+    categoryId: lines.filter((l) => l.transactionId === row.id).sort((a, b) => b.sum - a.sum)[0]?.categoryId ?? null,
+  }));
+}
+
+/** The largest operations of a period; a group counts through its operations. */
+export const biggestOperations = (p: Period, kind: Kind, limit = 5) =>
+  withTopCategory(
+    db
+      .select({
+        id: transactions.id,
+        source: transactions.source,
+        total: transactions.total,
+        note: transactions.note,
+        storeName: transactions.storeName,
+        occurredAt: transactions.occurredAt,
+      })
+      .from(transactions)
+      .where(and(inPeriod(p), eq(transactions.kind, kind), ne(transactions.source, 'group')))
+      .orderBy(desc(transactions.total))
+      .limit(limit)
+      .all(),
+  );
+
+// ---------- tags ----------
+
+/** What went on each tag in a period, biggest first. An item with two tags counts in both. */
+export function tagSums(p: Period, kind: Kind) {
+  const rows = db
+    .select({ id: items.transactionId, tags: items.tags, sum: items.sum })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(inPeriod(p), eq(transactions.kind, kind), isNotNull(items.tags)))
+    .all();
+  const sums = new Map<string, { sum: number; operations: Set<number> }>();
+  for (const { id, tags, sum } of rows) {
+    for (const tag of tags ?? []) {
+      const prev = sums.get(tag) ?? { sum: 0, operations: new Set<number>() };
+      sums.set(tag, { sum: prev.sum + sum, operations: prev.operations.add(id) });
+    }
+  }
+  return [...sums].map(([tag, v]) => ({ tag, sum: v.sum, times: v.operations.size })).sort((a, b) => b.sum - a.sum);
+}
+
+/** Every item with a tag, the newest first, with how many items its operation has. */
+export const taggedItems = (tag: string, kind: Kind) =>
+  db
+    .select({
+      itemId: items.id,
+      transactionId: items.transactionId,
+      sum: items.sum,
+      categoryId: items.categoryId,
+      source: transactions.source,
+      occurredAt: transactions.occurredAt,
+      storeName: transactions.storeName,
+      note: transactions.note,
+      itemCount: sql<number>`(SELECT count(*) FROM items i WHERE i.transaction_id = ${items.transactionId})`,
+    })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(eq(transactions.kind, kind), eq(transactions.status, 'ok'), sql`EXISTS (SELECT 1 FROM json_each(${items.tags}) WHERE value = ${tag})`))
+    .orderBy(desc(transactions.occurredAt), desc(items.id))
+    .all();

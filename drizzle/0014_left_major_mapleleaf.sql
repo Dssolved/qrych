@@ -1,0 +1,1 @@
+ALTER TABLE `categories` ADD `from_import` integer DEFAULT false NOT NULL;

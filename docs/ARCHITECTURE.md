@@ -20,7 +20,7 @@ src/components/
   LazyTab.tsx            вкладка рендерится только после первого открытия
   ui.tsx                 Button, IconButton, Segmented (скользящая подложка), Toggle, Card, EmojiTile, MonthSwitcher
   Keypad.tsx             клавиатура с калькулятором (логика в lib/calc.ts)
-  CategoryPicker.tsx     нижнее меню выбора категории (в чеке)
+  CategoryPicker.tsx     нижняя панель выбора категории в чеке: та же сетка, что в ручном вводе
   CategoryRow.tsx        строка категории для управления (эмодзи, имя, число подкатегорий, ручка)
   SortableList.tsx       список с перетаскиванием за ручку (PanResponder + Reanimated, без gesture-библиотек)
   charts.tsx             DonutChart (выделение, долгое нажатие, тап по центру, оттенки), BarChart (приглушённые / выделенные столбики, группы по годам, пунктир средней, прогноз контуром), SplitBar — на react-native-svg с анимацией Reanimated
@@ -52,7 +52,7 @@ src/lib/
   mmImport.ts            разбор операций Money Manager по утверждённой таблице → операции QRych + сводка
   autocat.ts             словарь ключевых слов → ключ категории; DICTIONARY_VERSION — при смене позиции чеков от словаря раскладываются заново (reguessReceiptItems)
   calc.ts                калькулятор суммы
-  notes.ts               подсказки комментариев и #теги (теги живут в тексте комментария, отдельной таблицы нет)
+  notes.ts               подсказки комментариев, нормализация тегов (теги живут в колонке `tags`, отдельной таблицы нет)
   kaspiNotifications.ts  JS-обёртка нативного сборщика уведомлений Kaspi (на iOS — пустышка)
   nav.ts                 openScreen — переход между экранами без двойных тапов
   period.ts              периоды аналитики: полуоткрытые диапазоны дней [start, end) строками "YYYY-MM-DD"; полные месяцы, «Всё время"
@@ -65,7 +65,8 @@ src/lib/
   backupSchedule.ts      когда автобэкап, имена файлов, какие из них свои
   calendar.ts            сетка месяца для календаря
   labels.ts              подписи плиток: перенос только между словами
-  stores.ts              подсказки «Где»: сначала места выбранной категории
+  stores.ts              подсказки «Где», «От кого» и тегов: сначала то, что идёт с выбранной категорией, плюс значения из настроек
+  statsBlocks.ts         какие блоки есть на вкладке статистики и какие включены по умолчанию
   swipe.ts               когда горизонтальный жест — свайп по месяцам и куда он листает
   scanLog.ts             журнал сканов (время камеры, поиска кода, ОФД) в kv-store, последние 50
   dates.ts, money.ts, errors.ts
@@ -75,6 +76,22 @@ src/hooks/useStatsTimeline.ts  числа периода во времени д�
 src/hooks/useMonthSwipe.ts  свайп влево / вправо = соседний месяц или период (PanResponder, решения — lib/swipe.ts)
 src/hooks/useEdgeSwipeBack.ts  iOS: свайп от левого края = шаг назад на экране, открытом шторкой
 src/components/KeyboardHideButton.tsx  iOS: кнопка над клавиатурой, которая её скрывает
+src/components/entry/   шаги ручного ввода: сумма, категория, детали, подсказки, поле тегов
+src/app/group/[id].tsx  экран группы операций; новые строки до Save лежат в src/lib/groupDraft.ts
+src/components/GroupPicker.tsx  выбор готовых операций для группы
+src/app/tags.tsx, places.tsx  настройки тегов и мест на общем `components/ValueList.tsx`
+src/app/tag.tsx         статистика тега: сумма за период и за всё время, график, категории, места, операции
+src/app/stats-blocks.tsx  какие блоки показывать на вкладке статистики; добавляемые блоки в `components/StatsBlocks.tsx`
+src/components/OperationRow.tsx  строка операции в коротких списках
+src/app/backup.tsx      бэкап, восстановление, импорт и экспорт (из настроек)
+src/hooks/useTagColor.ts  цвет тега из настроек
+src/db/resetApp.ts      сброс всего приложения; встроенные категории в src/db/defaultCategories.ts
+src/lib/defaultTags.ts  теги по умолчанию
+src/i18n/plural.ts      заглушка Intl.PluralRules для Hermes
+src/lib/csv.ts, xlsx.ts, csvOperations.ts  CSV и Excel как строки таблицы и операции в них, чистые функции
+src/db/csvFiles.ts, csvWrite.ts  экспорт, выбор файла, запись импорта; общее с Money Manager в importWrite.ts
+src/hooks/useKeyboardPadding.ts  нижняя панель держит содержимое над клавиатурой
+src/hooks/useKnownValues.ts  теги и места для подсказок: из операций и из настроек
 src/lib/undo.ts          плашка «Отменить» после действия: текст и что вернуть (показывает UndoBanner)
 src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация
@@ -106,6 +123,9 @@ scripts/                 сборка/установка APK, dev-сервер, 
 
 ## Данные
 - `transactions` — операция: чек, ручная или импорт из Money Manager (`source = 'mm'`, uid MM в `external_id`). Деньги в тиынах (integer), дата — локальная строка `YYYY-MM-DDTHH:mm:ss`.
+- У операции также `counterparty` (от кого пришёл доход) и поля группы: `title`, `places`, `parent_id`.
+- Теги лежат у позиции: `items.tags`, JSON-массив. У чека и сплита своих тегов нет, они собираются с позиций (`unionTags`).
+- Сплит: операция `source = 'split'` без позиций. Его операции указывают на него `parent_id`; статистика считает их, список показывает сплит. `syncSplit` держит сумму и распускает сплит меньше чем из двух операций.
 - `items` — позиции; у каждой своя категория и `category_source`: `user` (выбрано руками), `rule` (выучено), `store` (правило магазина), `dict` (словарь).
 - `categories` — двухуровневые. У встроенных есть `key` для перевода и словаря; `renamed` — пользователь переименовал встроенную (показываем `name`, ключ остаётся); `color` — выбранный цвет раздела (ключ палитры); `archived` — скрыта из выбора и автокатегорий, но видна в истории и статистике; `fixed` — обязательные траты (аренда, подписки), ставится на разделе, подкатегории наследуют (`useCategories().isFixed`); «повседневные» = оплачено − позиции обязательных разделов. `useCategories`: `roots`/`children` — только активные (для выбора), `allRoots`/`allChildren`/`byId` — все.
 - `category_rules` — выученное: `ntin:<код>`, `name:<название>`, `bin:<БИН магазина>`.

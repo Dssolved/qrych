@@ -2,14 +2,14 @@
 import type { MmTransaction } from '@/lib/mmImport';
 
 import type { Sql } from './backup';
+import { countImported, deleteImported } from './importWrite';
 
 /** MM uids already in the database: a second import of the same file skips them. */
 export function importedMmIds(sql: Sql): Set<string> {
   return new Set(sql.all("SELECT external_id AS id FROM transactions WHERE source = 'mm' AND external_id IS NOT NULL").map((r) => String(r.id)));
 }
 
-export const countMmImported = (sql: Sql) =>
-  Number(sql.all("SELECT count(*) AS n FROM transactions WHERE source = 'mm'")[0]?.n ?? 0);
+export const countMmImported = (sql: Sql) => countImported(sql, 'mm');
 
 /**
  * Inserts the transactions in one transaction: each is one item, like a manual entry, with the
@@ -45,15 +45,4 @@ export function writeMmImport(sql: Sql, txs: MmTransaction[]): number {
   return added;
 }
 
-/** Removes everything the MM import brought in (items go with their transactions); manual entries and receipts stay. */
-export function deleteMmImport(sql: Sql) {
-  sql.exec('BEGIN IMMEDIATE');
-  try {
-    sql.exec("DELETE FROM items WHERE transaction_id IN (SELECT id FROM transactions WHERE source = 'mm')");
-    sql.exec("DELETE FROM transactions WHERE source = 'mm'");
-    sql.exec('COMMIT');
-  } catch (e) {
-    sql.exec('ROLLBACK');
-    throw e;
-  }
-}
+export const deleteMmImport = (sql: Sql) => deleteImported(sql, 'mm');

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { type GestureResponderEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Line } from 'react-native-svg';
 
+import { sliceAt } from '@/lib/donut';
 import { groupLabel } from '@/lib/stats';
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -57,11 +58,25 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
     progress.set(withTiming(1, draw));
   }, [dataKey, progress]);
 
+  // the slice is found from where the finger landed: see lib/donut.ts
+  const keyAt = (e: GestureResponderEvent) => {
+    const i = sliceAt(e.nativeEvent.locationX, e.nativeEvent.locationY, size, r, thickness, segments.map((s) => s.value));
+    return i == null ? null : segments[i].key;
+  };
+  const press = (handler: ((key: string) => void) | undefined) =>
+    handler
+      ? (e: GestureResponderEvent) => {
+          const key = keyAt(e);
+          if (key != null) handler(key);
+        }
+      : undefined;
+
   let offset = 0;
   const hole = size - 2 * (thickness + 8);
   return (
     <View style={{ width: size, height: size }}>
-      <Svg width={size} height={size}>
+      <Pressable onPress={press(onPress)} onLongPress={press(onLongPress)} delayLongPress={350} disabled={!onPress && !onLongPress} style={StyleSheet.absoluteFill}>
+      <Svg width={size} height={size} pointerEvents="none">
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surfaceAlt} strokeWidth={thickness} fill="none" />
         {total > 0 &&
           segments.map((s) => {
@@ -81,12 +96,11 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
                 start={start}
                 circumference={circumference}
                 progress={progress}
-                onPress={onPress ? () => onPress(s.key) : undefined}
-                onLongPress={onLongPress ? () => onLongPress(s.key) : undefined}
               />
             );
           })}
       </Svg>
+      </Pressable>
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none">
         {onCenterPress ? (
           <Tap onPress={onCenterPress} scaleTo={0.95} style={{ width: hole, height: hole, borderRadius: hole / 2, alignItems: 'center', justifyContent: 'center' }}>
@@ -112,8 +126,6 @@ function Segment({
   start,
   circumference,
   progress,
-  onPress,
-  onLongPress,
 }: {
   cx: number;
   r: number;
@@ -124,8 +136,6 @@ function Segment({
   start: number;
   circumference: number;
   progress: SharedValue<number>;
-  onPress?: () => void;
-  onLongPress?: () => void;
 }) {
   // the whole ring sweeps from 12 o'clock: each segment appears once the sweep reaches it
   const props = useAnimatedProps(() => {
@@ -146,9 +156,6 @@ function Segment({
       rotation={-90}
       origin={`${cx}, ${cx}`}
       animatedProps={props}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      delayLongPress={350}
     />
   );
 }

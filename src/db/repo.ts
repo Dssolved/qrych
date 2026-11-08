@@ -6,7 +6,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { DICTIONARY_VERSION, guessCategoryKey } from '@/lib/autocat';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
-import type { NoteUse } from '@/lib/notes';
+import { type NoteUse, unionTags } from '@/lib/notes';
 import type { StoreUse } from '@/lib/stores';
 import {
   fetchReceiptJson,
@@ -17,7 +17,9 @@ import {
   type ParsedReceipt,
 } from '@/lib/ofd';
 
+import { withTopCategory } from './analytics';
 import { db } from './client';
+import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
   bankNotifications,
   categories,
@@ -125,20 +127,28 @@ export function categoryDeleteInfo(id: number) {
  * keeps its name and icon; an unused one is removed for good.
  */
 export function deleteCategory(id: number, withOperations = false) {
+  db.transaction((t) => removeCategory(t, id, withOperations));
+}
+
+function removeCategory(t: Tx, id: number, withOperations: boolean) {
   const subs = subcategoryIds(id);
   const ids = [id, ...subs];
-  db.transaction((t) => {
+  {
     if (withOperations) {
       const removed = new Map<number, number>();
+      const parents = new Set<number>();
       for (const it of t.select({ transactionId: items.transactionId, sum: items.sum }).from(items).where(inArray(items.categoryId, ids)).all()) {
         removed.set(it.transactionId, (removed.get(it.transactionId) ?? 0) + it.sum);
       }
       t.delete(items).where(inArray(items.categoryId, ids)).run();
       for (const [txId, sum] of removed) {
+        const parentId = t.select({ parentId: transactions.parentId }).from(transactions).where(eq(transactions.id, txId)).get()?.parentId;
+        if (parentId != null) parents.add(parentId);
         const left = t.select({ n: count() }).from(items).where(eq(items.transactionId, txId)).get()?.n ?? 0;
         if (left === 0) t.delete(transactions).where(eq(transactions.id, txId)).run();
         else t.update(transactions).set({ total: sql`max(0, ${transactions.total} - ${sum})` }).where(eq(transactions.id, txId)).run();
       }
+      parents.forEach((parentId) => syncGroup(t, parentId));
     }
     const used = new Set(
       t.select({ id: items.categoryId }).from(items).where(inArray(items.categoryId, ids)).all().map((r) => r.id),
@@ -149,6 +159,53 @@ export function deleteCategory(id: number, withOperations = false) {
     // a subcategory that stays still points at its section, so the section stays too
     if (used.size === 0) t.delete(categories).where(eq(categories.id, id)).run();
     else t.update(categories).set({ deleted: true }).where(inArray(categories.id, [id, ...subs.filter((sub) => used.has(sub))])).run();
+  }
+}
+
+const liveSections = (t: Pick<Tx, 'select'>) =>
+  t.select({ id: categories.id }).from(categories).where(and(isNull(categories.parentId), eq(categories.deleted, false))).all().map((c) => c.id);
+
+/** How many operations have items in categories that are not deleted yet. */
+export const operationsInCategories = () =>
+  db
+    .select({ n: countDistinct(items.transactionId) })
+    .from(items)
+    .innerJoin(categories, eq(items.categoryId, categories.id))
+    .where(eq(categories.deleted, false))
+    .get()?.n ?? 0;
+
+/** Deletes every category and subcategory, as deleteCategory does each. */
+export function deleteAllCategories(withOperations: boolean) {
+  db.transaction((t) => {
+    for (const id of liveSections(t)) removeCategory(t, id, withOperations);
+  });
+}
+
+/**
+ * The built-in categories as on a fresh install: names, icons, colors, order, deleted ones back. The user's own
+ * go, except that one operations still use stays as deleted, so history keeps its name.
+ */
+export function resetCategories() {
+  db.transaction((t) => {
+    const ids = new Map<string, number>();
+    for (const c of t.select({ id: categories.id, key: categories.key }).from(categories).all()) if (c.key) ids.set(c.key, c.id);
+    for (const { key, parent, kind, name, icon, color, sortOrder, fixed } of DEFAULT_CATEGORIES) {
+      const values = { kind, parentId: parent ? ids.get(parent)! : null, name, icon, color, sortOrder, fixed, renamed: false, archived: false, deleted: false, fromImport: false };
+      const id = ids.get(key);
+      if (id != null) t.update(categories).set(values).where(eq(categories.id, id)).run();
+      else ids.set(key, t.insert(categories).values({ ...values, key }).returning({ id: categories.id }).get().id);
+    }
+    const builtIn = new Set(DEFAULT_CATEGORIES.map((c) => c.key));
+    const own = t.select({ id: categories.id, key: categories.key, parentId: categories.parentId }).from(categories).all().filter((c) => !c.key || !builtIn.has(c.key));
+    const ownIds = own.map((c) => c.id);
+    if (!ownIds.length) return;
+    t.delete(categoryRules).where(inArray(categoryRules.categoryId, ownIds)).run();
+    const used = new Set(t.select({ id: items.categoryId }).from(items).where(inArray(items.categoryId, ownIds)).all().map((r) => r.id));
+    // a used subcategory still points at its section, so that one stays too
+    const kept = new Set(own.filter((c) => used.has(c.id)).flatMap((c) => [c.id, ...(c.parentId != null && ownIds.includes(c.parentId) ? [c.parentId] : [])]));
+    const gone = own.filter((c) => !kept.has(c.id));
+    for (const c of [...gone.filter((x) => x.parentId != null), ...gone.filter((x) => x.parentId == null)]) t.delete(categories).where(eq(categories.id, c.id)).run();
+    if (kept.size) t.update(categories).set({ deleted: true }).where(inArray(categories.id, [...kept])).run();
   });
 }
 
@@ -275,9 +332,11 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
     : undefined;
 
   db.transaction((t) => {
+    // a receipt entered by hand meanwhile may have tags: they go on what OFD gives
+    const kept = unionTags(t.select({ tags: items.tags }).from(items).where(eq(items.transactionId, id)).all().map((r) => r.tags));
     t.delete(items).where(eq(items.transactionId, id)).run();
     parsed.items.forEach((it, position) =>
-      t.insert(items).values({ ...it, transactionId: id, position, ...guess(it) }).run(),
+      t.insert(items).values({ ...it, transactionId: id, position, ...guess(it), tags: kept.length ? kept : null }).run(),
     );
     t.update(transactions)
       .set({
@@ -359,15 +418,26 @@ export type ManualInput = {
   amount: number;
   /** category of what's left after the parts */
   categoryId: number;
-  /** a purchase split by category: each part is its own item, the rest stays in categoryId */
+  /** a purchase group by category: each part is its own item, the rest stays in categoryId */
   parts: { categoryId: number; amount: number }[];
   note: string | null;
   store: string | null;
+  /** who an income came from */
+  counterparty: string | null;
+  tags: string[];
   occurredAt: string;
 };
 
 /** Saves a manual entry: one item, or the main item plus parts when the purchase is split. */
 export function saveManual(input: ManualInput, id?: number): number {
+  return db.transaction((t) => {
+    const txId = writeManual(t, input, id);
+    settleInGroup(t, txId);
+    return txId;
+  });
+}
+
+function writeManual(t: Tx, input: ManualInput, id?: number): number {
   const note = input.note?.trim() || null;
   const rest = input.amount - input.parts.reduce((a, p) => a + p.amount, 0);
   if (rest <= 0 || input.parts.some((p) => p.amount <= 0)) throw new Error('parts exceed the total');
@@ -377,36 +447,35 @@ export function saveManual(input: ManualInput, id?: number): number {
     ...input.parts.map((p) => ({ name: '', sum: p.amount, categoryId: p.categoryId })),
   ];
 
-  return db.transaction((t) => {
-    // an entry imported from Money Manager stays one when edited: "delete imported" and a repeated import still know it
-    const wasImported = id ? t.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, id)).get()?.source === 'mm' : false;
-    const values = {
-      kind: input.kind,
-      total: input.amount,
-      note,
-      storeName: input.store?.trim() || null,
-      occurredAt: input.occurredAt,
-      // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
-      source: wasImported ? ('mm' as const) : ('manual' as const),
-      status: 'ok' as const,
-      lastError: null,
-    };
-    const txId = id
-      ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
-      : t
-          .insert(transactions)
-          .values(values)
-          .returning({ id: transactions.id })
-          .get().id;
-    t.delete(items).where(eq(items.transactionId, txId)).run();
-    lines.forEach((line, position) =>
-      t
-        .insert(items)
-        .values({ transactionId: txId, position, price: line.sum, ...line, categorySource: 'user' })
-        .run(),
-    );
-    return txId;
-  });
+  // an imported entry stays one when edited: "delete imported" and a repeated import still know it
+  const previous = id ? t.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, id)).get()?.source : undefined;
+  const values = {
+    kind: input.kind,
+    total: input.amount,
+    note,
+    storeName: input.store?.trim() || null,
+    counterparty: input.counterparty?.trim() || null,
+    occurredAt: input.occurredAt,
+    // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
+    source: previous === 'mm' || previous === 'csv' ? previous : ('manual' as const),
+    status: 'ok' as const,
+    lastError: null,
+  };
+  const txId = id
+    ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
+    : t
+        .insert(transactions)
+        .values(values)
+        .returning({ id: transactions.id })
+        .get().id;
+  t.delete(items).where(eq(items.transactionId, txId)).run();
+  lines.forEach((line, position) =>
+    t
+      .insert(items)
+      .values({ transactionId: txId, position, price: line.sum, ...line, categorySource: 'user', tags: input.tags.length ? input.tags : null })
+      .run(),
+  );
+  return txId;
 }
 
 // ---------- add screen suggestions ----------
@@ -445,26 +514,80 @@ export const noteHistory = (): NoteUse[] =>
     .all()
     .map((r) => ({ note: r.note!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
 
-/** Places ("Где" of manual entries, stores of receipts) with the categories bought there: for suggestions by category. */
-export const storeUses = (): StoreUse[] =>
+/** Who incomes came from, with their categories: for suggestions on the income's "from" field. */
+export const counterpartyUses = (): StoreUse[] =>
   db
+    .select({ name: transactions.counterparty, categoryId: items.categoryId, count: countDistinct(transactions.id), last: max(transactions.occurredAt) })
+    .from(transactions)
+    .innerJoin(items, eq(items.transactionId, transactions.id))
+    .where(and(isNotNull(transactions.counterparty), ne(transactions.counterparty, '')))
+    .groupBy(transactions.counterparty, items.categoryId)
+    .all()
+    .map((r) => ({ name: r.name!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
+
+/** Every place wherever it came from: "Где" of manual entries, stores of receipts, places of groups; with the categories bought there. */
+export function storeUses(): StoreUse[] {
+  const stores = db
     // purchases, not items: a receipt with ten lines is one visit
     .select({ name: transactions.storeName, categoryId: items.categoryId, count: countDistinct(transactions.id), last: max(transactions.occurredAt) })
     .from(transactions)
-    .innerJoin(items, eq(items.transactionId, transactions.id))
+    .leftJoin(items, eq(items.transactionId, transactions.id))
     .where(and(isNotNull(transactions.storeName), ne(transactions.storeName, '')))
     .groupBy(transactions.storeName, items.categoryId)
     .all()
     .map((r) => ({ name: r.name!, categoryId: r.categoryId, count: r.count, last: r.last ?? '' }));
-
-/** Every comment that has a #tag, receipts included: the tag list is built from them. */
-export const taggedNotes = () =>
-  db
-    .select({ note: transactions.note, last: transactions.occurredAt })
+  const inGroups = db
+    .select({ places: transactions.places, last: transactions.occurredAt })
     .from(transactions)
-    .where(like(transactions.note, '%#%'))
+    .where(isNotNull(transactions.places))
     .all()
-    .map((r) => ({ note: r.note!, last: r.last }));
+    .flatMap((r) => (r.places ?? []).map((name) => ({ name, categoryId: null, count: 1, last: r.last })));
+  return [...stores, ...inGroups];
+}
+
+/** Tags with the categories they go with, in the form of storeUses: suggested the same way. */
+export function tagUses(): StoreUse[] {
+  const rows = db
+    .selectDistinct({ id: items.transactionId, tags: items.tags, last: transactions.occurredAt, categoryId: items.categoryId })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(isNotNull(items.tags))
+    .all();
+  const uses = new Map<string, StoreUse>();
+  for (const { tags, last, categoryId } of rows) {
+    for (const name of tags ?? []) {
+      const key = `${name}|${categoryId}`;
+      const prev = uses.get(key);
+      uses.set(key, { name, categoryId, count: (prev?.count ?? 0) + 1, last: prev && prev.last > last ? prev.last : last });
+    }
+  }
+  return [...uses.values()];
+}
+
+export type ValueUse = { value: string; count: number; locked?: boolean };
+
+/** Every tag and the number of operations it is on. */
+export function tagCounts(): ValueUse[] {
+  const operations = new Map<string, Set<number>>();
+  for (const { id, tags } of db.select({ id: items.transactionId, tags: items.tags }).from(items).where(isNotNull(items.tags)).all()) {
+    for (const tag of tags ?? []) operations.set(tag, (operations.get(tag) ?? new Set()).add(id));
+  }
+  return [...operations].map(([value, ids]) => ({ value, count: ids.size }));
+}
+
+/** The tags of some operations, for a form that starts from them. */
+export const operationsTags = (ids: number[]) =>
+  ids.length ? unionTags(db.select({ tags: items.tags }).from(items).where(inArray(items.transactionId, ids)).all().map((r) => r.tags)) : [];
+
+/** Every place and the number of operations there. A store from a receipt is locked: it can be renamed, not removed. */
+export const placeCounts = (): ValueUse[] =>
+  db
+    .select({ name: transactions.storeName, count: count(), receipts: sql<number>`sum(${transactions.source} = 'qr')` })
+    .from(transactions)
+    .where(and(isNotNull(transactions.storeName), ne(transactions.storeName, '')))
+    .groupBy(transactions.storeName)
+    .all()
+    .map((r) => ({ value: r.name!, count: r.count, locked: r.receipts > 0 }));
 
 // ---------- editing ----------
 
@@ -515,14 +638,14 @@ function learn(t: Tx, item: Item, categoryId: number) {
     .run();
 }
 
+const saveMerchantName = (t: Tx, bin: string, name: string) =>
+  t.insert(merchants).values({ bin, name }).onConflictDoUpdate({ target: merchants.bin, set: { name } }).run();
+
 export function renameMerchant(bin: string, name: string) {
   const clean = name.trim();
   if (!clean) return;
   db.transaction((t) => {
-    t.insert(merchants)
-      .values({ bin, name: clean })
-      .onConflictDoUpdate({ target: merchants.bin, set: { name: clean } })
-      .run();
+    saveMerchantName(t, bin, clean);
     t.update(transactions).set({ storeName: clean }).where(eq(transactions.storeBin, bin)).run();
   });
 }
@@ -530,17 +653,265 @@ export function renameMerchant(bin: string, name: string) {
 export const setTransactionNote = (id: number, note: string) =>
   db.update(transactions).set({ note: note.trim() || null }).where(eq(transactions.id, id)).run();
 
+export const setItemTags = (itemId: number, tags: string[]) =>
+  db.update(items).set({ tags: tags.length ? tags : null }).where(eq(items.id, itemId)).run();
+
+function retag(t: Tx, operationIds: number[], add: string[], remove: string[]) {
+  if (!operationIds.length || (!add.length && !remove.length)) return;
+  for (const { id, tags } of t.select({ id: items.id, tags: items.tags }).from(items).where(inArray(items.transactionId, operationIds)).all()) {
+    const next = unionTags([(tags ?? []).filter((x) => !remove.includes(x)), add]);
+    t.update(items).set({ tags: next.length ? next : null }).where(eq(items.id, id)).run();
+  }
+}
+
+/** What an open group's form changed on its operations: each item's tags before that, to go back to. */
+export type GroupTagsSnapshot = Map<number, { operationId: number; tags: string[] | null }>;
+
+/**
+ * Shows a group's tags on its operations right away: every operation in the group has them, one taken out of
+ * it goes back to what it had. With no operations given, everything goes back: the group was not saved.
+ */
+export function applyGroupTags(snapshot: GroupTagsSnapshot, operationIds: number[], add: string[], remove: string[]) {
+  db.transaction((t) => {
+    if (operationIds.length) {
+      for (const { id, operationId, tags } of t.select({ id: items.id, operationId: items.transactionId, tags: items.tags }).from(items).where(inArray(items.transactionId, operationIds)).all()) {
+        if (!snapshot.has(id)) snapshot.set(id, { operationId, tags });
+      }
+    }
+    for (const [id, { operationId, tags }] of snapshot) {
+      const next = operationIds.includes(operationId) ? unionTags([(tags ?? []).filter((x) => !remove.includes(x)), add]) : (tags ?? []);
+      t.update(items).set({ tags: next.length ? next : null }).where(eq(items.id, id)).run();
+    }
+  });
+}
+
+/** Puts tags on every item of an operation and takes others off. */
+export const retagOperation = (id: number, add: string[], remove: string[]) => db.transaction((t) => retag(t, [id], add, remove));
+
+export function setTransactionDate(id: number, occurredAt: string) {
+  db.transaction((t) => {
+    t.update(transactions).set({ occurredAt }).where(eq(transactions.id, id)).run();
+    settleInGroup(t, id);
+  });
+}
+
+/** Removes one item of a receipt and takes its sum off the total; the returned function brings both back. */
+export function deleteItem(itemId: number): () => void {
+  const item = db.select().from(items).where(eq(items.id, itemId)).get();
+  if (!item) return () => {};
+  const tx = getTransaction(item.transactionId);
+  db.transaction((t) => {
+    t.delete(items).where(eq(items.id, itemId)).run();
+    t.update(transactions).set({ total: Math.max(0, (tx?.total ?? 0) - item.sum) }).where(eq(transactions.id, item.transactionId)).run();
+    if (tx?.parentId != null) syncGroup(t, tx.parentId);
+  });
+  return () =>
+    db.transaction((t) => {
+      t.insert(items).values(item).run();
+      if (tx) t.update(transactions).set({ total: tx.total }).where(eq(transactions.id, tx.id)).run();
+      if (tx?.parentId != null) syncGroup(t, tx.parentId);
+    });
+}
+
+const replaced = (list: string[], from: string, to: string | null) => [...new Set(list.flatMap((x) => (x === from ? (to ?? []) : x)))];
+
+function replaceTag(from: string, to: string | null) {
+  db.transaction((t) => {
+    for (const { id, tags } of t.select({ id: items.id, tags: items.tags }).from(items).where(isNotNull(items.tags)).all()) {
+      if (!tags?.includes(from)) continue;
+      const next = replaced(tags, from, to);
+      t.update(items).set({ tags: next.length ? next : null }).where(eq(items.id, id)).run();
+    }
+  });
+}
+
+/** Takes every tag but the given ones off all operations. */
+export function keepOnlyTags(keep: string[]) {
+  db.transaction((t) => {
+    for (const { id, tags } of t.select({ id: items.id, tags: items.tags }).from(items).where(isNotNull(items.tags)).all()) {
+      const next = (tags ?? []).filter((tag) => keep.includes(tag));
+      if (next.length !== tags?.length) t.update(items).set({ tags: next.length ? next : null }).where(eq(items.id, id)).run();
+    }
+  });
+}
+
+/** Takes a tag off every operation that has it. */
+export const deleteTag = (tag: string) => replaceTag(tag, null);
+/** Renames a tag everywhere; into a tag that exists, the two become one. */
+export const renameTag = (from: string, to: string) => replaceTag(from, to);
+
+function replaceInGroups(t: Tx, from: string, to: string | null) {
+  for (const { id, places } of t.select({ id: transactions.id, places: transactions.places }).from(transactions).where(isNotNull(transactions.places)).all()) {
+    if (!places?.includes(from)) continue;
+    const next = replaced(places, from, to);
+    t.update(transactions).set({ places: next.length ? next : null }).where(eq(transactions.id, id)).run();
+  }
+}
+
+/** Renames a place everywhere; the name holds for the store's future receipts too. */
+export function renamePlace(from: string, to: string) {
+  db.transaction((t) => {
+    const stores = t.selectDistinct({ bin: transactions.storeBin }).from(transactions).where(and(eq(transactions.storeName, from), isNotNull(transactions.storeBin))).all();
+    for (const { bin } of stores) saveMerchantName(t, bin!, to);
+    t.update(transactions).set({ storeName: to }).where(eq(transactions.storeName, from)).run();
+    replaceInGroups(t, from, to);
+  });
+}
+
+/** Clears a place from manual and imported entries and from groups; what a receipt says stays. */
+export function deletePlace(place: string) {
+  db.transaction((t) => {
+    t.update(transactions).set({ storeName: null }).where(and(eq(transactions.storeName, place), ne(transactions.source, 'qr'))).run();
+    replaceInGroups(t, place, null);
+  });
+}
+
+// ---------- groups ----------
+
+export const groupChildren = (parentId: number) =>
+  db.select({ id: transactions.id }).from(transactions).where(eq(transactions.parentId, parentId)).all().map((r) => r.id);
+
+/** A group's total follows its operations; with fewer than two left it is no group, and the one left goes back to the list. */
+function syncGroup(t: Tx, parentId: number) {
+  const children = t.select({ total: transactions.total }).from(transactions).where(eq(transactions.parentId, parentId)).all();
+  if (children.length < 2) {
+    t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, parentId)).run();
+    t.delete(transactions).where(eq(transactions.id, parentId)).run();
+    return;
+  }
+  t.update(transactions).set({ total: children.reduce((sum, c) => sum + c.total, 0) }).where(eq(transactions.id, parentId)).run();
+}
+
+/** After an operation changed: a group holds one month, so moving to another takes it out of the group. */
+function settleInGroup(t: Tx, id: number) {
+  const tx = t.select({ parentId: transactions.parentId, occurredAt: transactions.occurredAt }).from(transactions).where(eq(transactions.id, id)).get();
+  if (tx?.parentId == null) return;
+  const parent = t.select({ occurredAt: transactions.occurredAt }).from(transactions).where(eq(transactions.id, tx.parentId)).get();
+  if (parent && parent.occurredAt.slice(0, 7) !== tx.occurredAt.slice(0, 7)) {
+    t.update(transactions).set({ parentId: null }).where(eq(transactions.id, id)).run();
+  }
+  syncGroup(t, tx.parentId);
+}
+
+/** After operations were removed in bulk, past the code that keeps groups in step. */
+export function syncAllGroups() {
+  db.transaction((t) => {
+    for (const { id } of t.select({ id: transactions.id }).from(transactions).where(eq(transactions.source, 'group')).all()) syncGroup(t, id);
+  });
+}
+
+export type GroupInput = {
+  /** the group being edited */
+  id?: number;
+  title: string;
+  occurredAt: string;
+  note: string | null;
+  /** tags that go on every operation of the group, and ones that come off them: a group has none of its own */
+  addTags: string[];
+  removeTags: string[];
+  places: string[];
+  /** operations already in the database that belong to the group now */
+  existingIds: number[];
+  /** new operations entered on the group's screen */
+  newLines: ManualInput[];
+};
+
+/** Writes a group and everything entered on its screen at once: until now none of it was in the database. */
+export function saveGroup(input: GroupInput): number {
+  return db.transaction((t) => {
+    const values = {
+      kind: 'expense' as const,
+      source: 'group' as const,
+      status: 'ok' as const,
+      title: input.title.trim(),
+      occurredAt: input.occurredAt,
+      note: input.note?.trim() || null,
+      places: input.places.length ? input.places : null,
+    };
+    const id = input.id
+      ? (t.update(transactions).set(values).where(eq(transactions.id, input.id)).run(), input.id)
+      : t.insert(transactions).values({ ...values, total: 0 }).returning({ id: transactions.id }).get().id;
+    t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, id)).run();
+    const ids = [...input.existingIds, ...input.newLines.map((line) => writeManual(t, line))];
+    // an operation taken from another group must not leave that one empty
+    const others = t.selectDistinct({ parentId: transactions.parentId }).from(transactions).where(and(inArray(transactions.id, ids), isNotNull(transactions.parentId))).all();
+    t.update(transactions).set({ parentId: id }).where(inArray(transactions.id, ids)).run();
+    for (const { parentId } of others) syncGroup(t, parentId!);
+    retag(t, ids, input.addTags, input.removeTags);
+    syncGroup(t, id);
+    return id;
+  });
+}
+
+/** Deletes a group: its operations go back to the list, or go too. */
+export function deleteGroup(id: number, withOperations: boolean) {
+  db.transaction((t) => {
+    if (withOperations) t.delete(transactions).where(eq(transactions.parentId, id)).run();
+    else t.update(transactions).set({ parentId: null }).where(eq(transactions.parentId, id)).run();
+    t.delete(transactions).where(eq(transactions.id, id)).run();
+  });
+}
+
+const lineFields = {
+  id: transactions.id,
+  source: transactions.source,
+  total: transactions.total,
+  note: transactions.note,
+  storeName: transactions.storeName,
+  occurredAt: transactions.occurredAt,
+};
+
+export type GroupLine = ReturnType<typeof groupCandidates>[number];
+
+/** The operations of a group's screen, in the order given. */
+export function groupLines(ids: number[]): GroupLine[] {
+  if (!ids.length) return [];
+  const rows = withTopCategory(db.select(lineFields).from(transactions).where(inArray(transactions.id, ids)).all());
+  return ids.flatMap((id) => rows.filter((r) => r.id === id));
+}
+
+/** What can join a group of this month: expenses that are done and in no other group, the newest first. */
+export const groupCandidates = (month: string, except: number[]) =>
+  withTopCategory(
+    db
+      .select(lineFields)
+      .from(transactions)
+      .where(
+        and(
+          like(transactions.occurredAt, `${month}%`),
+          eq(transactions.kind, 'expense'),
+          eq(transactions.status, 'ok'),
+          ne(transactions.source, 'group'),
+          isNull(transactions.parentId),
+        ),
+      )
+      .orderBy(desc(transactions.occurredAt))
+      .all()
+      .filter((r) => !except.includes(r.id)),
+  );
+
 /** Deletes an operation; the returned function puts it back, same ids, for "undo" right after. */
 export function deleteTransaction(id: number): () => void {
   const tx = getTransaction(id);
   const lines = getItems(id);
-  db.delete(transactions).where(eq(transactions.id, id)).run();
+  // taking out the second to last operation dissolves a group: undo brings it back as it was
+  const parent = tx?.parentId != null ? getTransaction(tx.parentId) : undefined;
+  const siblings = parent ? groupChildren(parent.id).filter((childId) => childId !== id) : [];
+  db.transaction((t) => {
+    t.delete(transactions).where(eq(transactions.id, id)).run();
+    if (parent) syncGroup(t, parent.id);
+  });
   return () =>
     db.transaction((t) => {
+      if (parent && !getTransaction(parent.id)) t.insert(transactions).values(parent).run();
+      if (parent) t.update(transactions).set({ parentId: parent.id }).where(inArray(transactions.id, siblings)).run();
       if (tx) t.insert(transactions).values(tx).run();
       if (lines.length) t.insert(items).values(lines).run();
+      if (parent) syncGroup(t, parent.id);
     });
 }
+
+export const clearBankNotifications = () => db.delete(bankNotifications).run();
 
 /** Wipes everything except categories: transactions, items, learned rules, store names. */
 export function clearAllData() {
