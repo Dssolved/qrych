@@ -18,6 +18,8 @@ type Settings = {
   font: FontChoice;
   /** daily backup into a folder on the phone (Storage Access Framework); see db/backupFiles.ts */
   autoBackup: boolean;
+  /** dev, temporary: how «all juice here?» is asked — a banner after the pick, or a switch in the sheet */
+  learnStyle: 'banner' | 'toggle';
   /** ask the national catalog what receipt items are (db/catalogLookup.ts): only product codes leave the phone */
   catalogLookup: boolean;
   /** the picked folder's URI, kept with a persistable permission */
@@ -52,6 +54,7 @@ const DEFAULTS: Settings = {
   statsBlocks: DEFAULT_STATS_BLOCKS,
   autoBackup: false,
   catalogLookup: true,
+  learnStyle: 'banner',
   backupDir: null,
   lastBackupAt: null,
   backupDirLost: false,

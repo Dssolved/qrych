@@ -9,6 +9,8 @@ import { makeStyles } from '@/lib/theme';
 import { dismissUndo, useUndo } from '@/lib/undo';
 
 const SHOWN_MS = 5000;
+/** a question needs reading: longer than «Отменить» */
+const OFFER_MS = 8000;
 
 /** «Операция удалена · Отменить»: deleting asks nothing, a tap here within a few seconds brings it back. */
 export function UndoBanner() {
@@ -19,7 +21,7 @@ export function UndoBanner() {
 
   useEffect(() => {
     if (!undo) return;
-    const timer = setTimeout(dismissUndo, SHOWN_MS);
+    const timer = setTimeout(dismissUndo, undo.action ? OFFER_MS : SHOWN_MS);
     return () => clearTimeout(timer);
   }, [undo]);
 
@@ -40,10 +42,10 @@ export function UndoBanner() {
         }}
         accessibilityRole="button"
         style={s.banner}>
-        <Text style={s.text} numberOfLines={1}>
+        <Text style={s.text} numberOfLines={undo.action ? 2 : 1}>
           {undo.text}
         </Text>
-        <Text style={s.action}>{t('common.undo')}</Text>
+        <Text style={s.action}>{undo.action ?? t('common.undo')}</Text>
       </Tap>
     </Animated.View>
   );

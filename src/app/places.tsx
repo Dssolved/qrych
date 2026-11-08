@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { StoreRules } from '@/components/StoreRules';
 import { ValueList } from '@/components/ValueList';
 import { deletePlace, placeCounts, renamePlace } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -23,7 +24,8 @@ export default function PlacesScreen() {
         empty: t('places.empty'),
         deleteHint: t('places.deleteHint'),
         footer: uses.some((u) => u.locked) ? t('places.locked') : undefined,
-      }}
-    />
+      }}>
+      <StoreRules />
+    </ValueList>
   );
 }

@@ -124,14 +124,15 @@ export const items = sqliteTable(
 
 // The national catalog's cards of products bought, by NTIN: a cache, so each product is asked once
 // (DECISIONS «Автокатегории: Нацкаталог и типы товара»). missing: the catalog has no such product;
-// error: it did not answer, asked again after a pause that grows with attempts.
+// error: it did not answer, asked again after a pause that grows with attempts; user: the user said what
+// it is (key `name:<raw line>` for items without an NTIN), never asked again.
 export const products = sqliteTable('products', {
   ntin: text('ntin').primaryKey(),
   name: text('name'),
   tnved: text('tnved'),
   categories: text('categories', { mode: 'json' }).$type<string[]>(),
   type: text('type').$type<ProductType>(),
-  status: text('status').$type<'found' | 'missing' | 'error'>().notNull(),
+  status: text('status').$type<'found' | 'missing' | 'error' | 'user'>().notNull(),
   attempts: integer('attempts').notNull().default(0),
   checkedAt: text('checked_at').notNull(),
 });

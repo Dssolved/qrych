@@ -44,3 +44,14 @@ describe('product types', () => {
     for (const [type, category] of Object.entries(PRODUCT_TYPES)) expect(keys.has(category), `${type} → ${category}`).toBe(true);
   });
 });
+
+describe('type names', () => {
+  it('every type has a name in both languages', async () => {
+    const { ru } = await import('../i18n/ru');
+    const { en } = await import('../i18n/en');
+    for (const type of Object.keys(PRODUCT_TYPES)) {
+      expect(ru.ptype[type as keyof typeof ru.ptype], type).toBeTruthy();
+      expect(en.ptype[type as keyof typeof en.ptype], type).toBeTruthy();
+    }
+  });
+});

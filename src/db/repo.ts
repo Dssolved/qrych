@@ -226,6 +226,9 @@ function ruleKeys(item: Pick<Item, 'ntin' | 'nameRaw'>): string[] {
 
 type Guess = { categoryId: number | null; categorySource: CategorySource | null; type: ProductType | null };
 
+/** A product's key in the products table: its NTIN, or its raw receipt line for items without one. */
+const productKey = (item: { ntin: string | null; nameRaw: string | null }) => (item.ntin ? item.ntin : `name:${normalize(item.nameRaw ?? '')}`);
+
 /**
  * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
  * default category. The type comes from the national catalog's card (products table) or, without one,
@@ -247,18 +250,19 @@ function makeGuesser(storeBin: string | null) {
   );
   // a type's subcategory archived by the user: its section takes the item
   const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0])) : undefined);
+  // catalog cards and types the user picked (status 'user', keyed by NTIN or by `name:<raw line>`)
   const cardTypes = new Map(
     db
       .select({ ntin: products.ntin, type: products.type })
       .from(products)
-      .where(and(eq(products.status, 'found'), isNotNull(products.type)))
+      .where(and(inArray(products.status, ['found', 'user']), isNotNull(products.type)))
       .all()
       .map((r) => [r.ntin, r.type!]),
   );
   const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
 
   return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => {
-    const fromCard = item.ntin ? cardTypes.get(item.ntin) : undefined;
+    const fromCard = (item.ntin ? cardTypes.get(item.ntin) : undefined) ?? cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
     // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
     const type = fromCard ?? guessType(`${item.nameRaw} ${cleanItemName(item.nameRaw).name}`);
     const auto: CategorySource = fromCard ? 'catalog' : 'dict';
@@ -662,12 +666,84 @@ export function setItemCategory(itemId: number, categoryId: number) {
  * so future receipts from there land in the same category unless a product rule says otherwise.
  */
 export function setTransactionCategory(txId: number, categoryId: number) {
-  const tx = getTransaction(txId);
   const list = db.select().from(items).where(eq(items.transactionId, txId)).all();
   db.transaction((t) => {
     t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.transactionId, txId)).run();
     list.forEach((it) => learn(t, it, categoryId));
-    if (tx?.storeBin) upsertRule(t, `bin:${tx.storeBin}`, categoryId);
+  });
+}
+
+// ---------- learning by type and by store (DECISIONS «Автокатегории: Нацкаталог и типы товара») ----------
+
+/** The category a type goes to now: the user's rule for it, else its default (or that section, if archived). */
+export function typeCategoryId(type: ProductType): number | null {
+  const rule = db.select().from(categoryRules).where(eq(categoryRules.key, `type:${type}`)).get();
+  const active = activeCategoryIds();
+  if (rule && active.has(rule.categoryId)) return rule.categoryId;
+  const key = typeCategory(type);
+  if (!key) return null;
+  const byKey = (k: string) => db.select({ id: categories.id }).from(categories).where(eq(categories.key, k)).get()?.id;
+  const id = byKey(key);
+  if (id != null && active.has(id)) return id;
+  const root = byKey(key.split('.')[0]);
+  return root != null && active.has(root) ? root : null;
+}
+
+/** Where an item's type came from, for «Тип: Соки · Нацкаталог». */
+export function itemTypeSource(item: Pick<Item, 'ntin' | 'nameRaw' | 'type'>): 'user' | 'catalog' | 'dictionary' | null {
+  if (!item.type) return null;
+  const card = db.select({ status: products.status, type: products.type }).from(products).where(eq(products.ntin, productKey(item))).get();
+  if (card?.status === 'user') return 'user';
+  return card?.status === 'found' && card.type === item.type ? 'catalog' : 'dictionary';
+}
+
+/** "All juice goes here": a rule for the type; items of it that were guessed follow at once. */
+export function setTypeCategory(type: ProductType, categoryId: number) {
+  db.transaction((t) => upsertRule(t, `type:${type}`, categoryId));
+  reguessItems(eq(items.type, type));
+}
+
+/**
+ * The user says what a product is: kept for the product (by NTIN, or by its raw line), above the catalog;
+ * every item of it gets the type, and the guessed ones its category.
+ */
+export function setItemType(itemId: number, type: ProductType) {
+  const item = db.select().from(items).where(eq(items.id, itemId)).get();
+  if (!item) return;
+  const ntin = productKey(item);
+  const checkedAt = toLocalIso(new Date());
+  db.insert(products)
+    .values({ ntin, type, status: 'user', attempts: 0, checkedAt })
+    .onConflictDoUpdate({ target: products.ntin, set: { type, status: 'user', checkedAt } })
+    .run();
+  reguessItems(item.ntin ? eq(items.ntin, item.ntin) : eq(items.nameRaw, item.nameRaw ?? ''));
+}
+
+/** "This store always goes here": its receipts are put whole into the category, above types. */
+export function setStoreCategory(bin: string, categoryId: number) {
+  db.transaction((t) => upsertRule(t, `bin:${bin}`, categoryId));
+  reguessItems(eq(transactions.storeBin, bin));
+}
+
+export function clearStoreCategory(bin: string) {
+  db.delete(categoryRules).where(eq(categoryRules.key, `bin:${bin}`)).run();
+  reguessItems(eq(transactions.storeBin, bin));
+}
+
+/** Stores with a "whole receipt into one category" rule, with the name they are shown by. */
+export function listStoreRules(): { bin: string; name: string; categoryId: number }[] {
+  const rules = db.select().from(categoryRules).where(like(categoryRules.key, 'bin:%')).all();
+  return rules.map((r) => {
+    const bin = r.key.slice(4);
+    const merchant = db.select().from(merchants).where(eq(merchants.bin, bin)).get();
+    const fromReceipt = db
+      .select({ name: transactions.storeName })
+      .from(transactions)
+      .where(eq(transactions.storeBin, bin))
+      .orderBy(desc(transactions.occurredAt))
+      .limit(1)
+      .get();
+    return { bin, name: merchant?.name ?? fromReceipt?.name ?? bin, categoryId: r.categoryId };
   });
 }
 

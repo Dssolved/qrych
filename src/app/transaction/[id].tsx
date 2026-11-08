@@ -8,6 +8,8 @@ import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
+import { AlwaysRow, ItemTypeRow } from '@/components/ItemTypeRow';
+import { TypePicker } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
@@ -22,8 +24,13 @@ import {
   renameMerchant,
   retagOperation,
   setItemTags,
+  itemTypeSource,
   setItemCategory,
+  setItemType,
+  setStoreCategory,
   setTransactionCategory,
+  setTypeCategory,
+  typeCategoryId,
   setTransactionDate,
   setTransactionNote,
 } from '@/db/repo';
@@ -37,7 +44,8 @@ import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
-import { showUndo } from '@/lib/undo';
+import { useSettings } from '@/lib/settings';
+import { showOffer, showUndo } from '@/lib/undo';
 import { openScreen } from '@/lib/nav';
 import { useLocale } from '@/i18n';
 
@@ -59,6 +67,13 @@ export default function TransactionScreen() {
   const groupId = tx?.parentId ?? null;
   const group = useDbQuery(() => (groupId != null ? getTransaction(groupId) : undefined), ['transactions'], groupId ?? 0);
   const [picking, setPicking] = useState<Picking>();
+  const [pickingType, setPickingType] = useState(false);
+  // variant B: the switch in the sheet, on for the sheet it was switched in only
+  const pickKey = picking ? (picking.mode === 'all' ? 'all' : picking.itemId) : null;
+  const [alwaysFor, setAlwaysFor] = useState<string | number | null>(null);
+  const always = pickKey != null && alwaysFor === pickKey;
+  const setAlways = (on: boolean) => setAlwaysFor(on ? pickKey : null);
+  const { learnStyle } = useSettings();
   const [renaming, setRenaming] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [lastItemAsk, setLastItemAsk] = useState(false);
@@ -94,6 +109,7 @@ export default function TransactionScreen() {
   const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
+  const typeSource = pickedItem ? itemTypeSource(pickedItem) : null;
 
   const retry = () => checkReceipt(id, { quiet: true }).catch(() => {});
 
@@ -109,12 +125,32 @@ export default function TransactionScreen() {
   };
 
   const onPick = (categoryId: number) => {
+    const asked = always;
+    setAlways(false);
     if (picking?.mode === 'all') {
       setTransactionCategory(id, categoryId);
+      // the whole store only when asked to (DECISIONS «Автокатегории: Нацкаталог и типы товара»)
+      const bin = tx.storeBin;
+      if (bin) {
+        if (learnStyle === 'toggle') {
+          if (asked) setStoreCategory(bin, categoryId);
+        } else {
+          showOffer(t('learn.askStore', { store: tx.storeName ?? '', category: cats.name(categoryId) }), t('learn.yes'), () => setStoreCategory(bin, categoryId));
+        }
+      }
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
     setItemCategory(pickedItem.id, categoryId);
+    // the type too, when it goes elsewhere than this pick: «„Соки“ — всегда в „Напитки“?»
+    const type = pickedItem.type;
+    if (type && typeCategoryId(type) !== categoryId) {
+      if (learnStyle === 'toggle') {
+        if (asked) setTypeCategory(type, categoryId);
+      } else {
+        showOffer(t('learn.askType', { type: t(`ptype.${type}`), category: cats.name(categoryId) }), t('learn.yes'), () => setTypeCategory(type, categoryId));
+      }
+    }
     // sort-out mode walks through the remaining uncategorized items one by one;
     // re-read them: learning from this pick may have filled the same product elsewhere in the receipt
     const next = picking.sortOut ? getItems(id).find((i) => i.categoryId == null) : undefined;
@@ -274,7 +310,35 @@ export default function TransactionScreen() {
         onClose={() => setPicking(undefined)}
         onPick={onPick}
         key={pickedItem?.id ?? 'all'}
-        header={pickedItem && <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />}
+        header={
+          pickedItem ? (
+            <View>
+              <ItemTypeRow
+                type={pickedItem.type}
+                source={typeSource}
+                onPress={() => setPickingType(true)}
+                always={
+                  learnStyle === 'toggle' && pickedItem.type
+                    ? { label: t('learn.typeAlways', { type: t(`ptype.${pickedItem.type}`) }), value: always, onChange: setAlways }
+                    : undefined
+                }
+              />
+              <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
+            </View>
+          ) : learnStyle === 'toggle' && tx.storeBin ? (
+            <AlwaysRow label={t('learn.storeAlways', { store: tx.storeName ?? '' })} value={always} onChange={setAlways} />
+          ) : undefined
+        }
+      />
+
+      <TypePicker
+        visible={pickingType && !!pickedItem}
+        value={pickedItem?.type ?? null}
+        onClose={() => setPickingType(false)}
+        onPick={(type) => {
+          if (pickedItem) setItemType(pickedItem.id, type);
+          setPickingType(false);
+        }}
       />
 
       <CalendarSheet
