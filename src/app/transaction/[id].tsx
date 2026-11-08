@@ -44,7 +44,7 @@ import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { unionTags } from '@/lib/notes';
 import { formatMoney } from '@/lib/money';
-import { cleanAddress } from '@/lib/ofd';
+import { cleanAddress, needsPage, parseQrUrl } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { showUndo } from '@/lib/undo';
@@ -78,6 +78,18 @@ export default function TransactionScreen() {
   const retrying = useChecking().has(id);
   const waiting = tx?.status === 'pending';
   const stale = !!tx && isStale(tx.occurredAt);
+  // a receipt its OFD shows only on a page with a «я не робот» check: the user opens it, nothing to poll
+  const onPage = waiting && !!tx?.qrUrl && pageOnly(tx.qrUrl);
+  const openPage = () => openScreen({ pathname: '/receipt-page/[id]', params: { id: String(id) } });
+
+  // just scanned: the page opens right away, closing it comes back here to the saved amount and date
+  const pageOpened = useRef(false);
+  useEffect(() => {
+    if (notice !== 'needsPage' || !onPage || pageOpened.current) return;
+    pageOpened.current = true;
+    openPage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice, onPage]);
 
   // a receipt read while it is on screen needs no banner
   useEffect(() => {
@@ -87,10 +99,10 @@ export default function TransactionScreen() {
 
   // standing at the till waiting for OFD: check often while this receipt is open
   useEffect(() => {
-    if (!waiting || stale) return;
+    if (!waiting || stale || onPage) return;
     const timer = setInterval(() => checkReceipt(id, { quiet: true }).catch(() => {}), 30_000);
     return () => clearInterval(timer);
-  }, [id, waiting, stale]);
+  }, [id, waiting, stale, onPage]);
 
   // the operation is gone while its screen is in front (deleted elsewhere, or a screen opened for a
   // receipt that was then deleted): leave instead of a blank page with a back button and a trash can
@@ -192,7 +204,18 @@ export default function TransactionScreen() {
         </Card>
         )}
 
-        {tx.status !== 'ok' && (
+        {onPage && (
+          <Card style={{ gap: 8 }}>
+            <View style={s.statusRow}>
+              <Icon name="pending" size={20} color={c.warning} />
+              <Text style={s.statusTitle}>{t('tx.pageTitle')}</Text>
+            </View>
+            <Text style={s.muted}>{t('tx.pageBody')}</Text>
+            <Button title={t('tx.openPage')} icon="qr" variant="primary" onPress={openPage} style={{ marginTop: 6 }} />
+            <Button title={t('tx.manual')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })} />
+          </Card>
+        )}
+        {tx.status !== 'ok' && !onPage && (
           <Card style={{ gap: 8 }}>
             <View style={s.statusRow}>
               <Icon name={tx.status === 'error' ? 'warning' : 'pending'} size={20} color={c.warning} />
@@ -486,6 +509,14 @@ function NoteField({ id, initial }: { id: number; initial: string }) {
       style={s.noteInput}
     />
   );
+}
+
+function pageOnly(qrUrl: string): boolean {
+  try {
+    return needsPage(parseQrUrl(qrUrl));
+  } catch {
+    return false;
+  }
 }
 
 const useStyles = makeStyles((c, t) =>

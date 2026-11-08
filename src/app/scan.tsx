@@ -158,7 +158,9 @@ export default function ScanScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // let the success state register before the screen changes
       setTimeout(() => {
-        if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } });
+        // a receipt shown only on its OFD page: the receipt screen opens that page right away
+        const notice = res.status === 'pending' && res.error === 'needsPage' ? 'needsPage' : res.status;
+        if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice } });
       }, 320);
     } catch (e) {
       if (!alive.current) return;
