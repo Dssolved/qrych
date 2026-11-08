@@ -8,7 +8,8 @@ import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
-import { AlwaysRow, ItemTypeRow } from '@/components/ItemTypeRow';
+import { ItemTypeRow } from '@/components/ItemTypeRow';
+import { LearnSheet, type Learning } from '@/components/LearnSheet';
 import { TypePicker } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
 import { TagPills } from '@/components/TagPills';
@@ -24,6 +25,8 @@ import {
   renameMerchant,
   retagOperation,
   setItemTags,
+  countStoreReceipts,
+  countTypeMoves,
   itemTypeSource,
   setItemCategory,
   setItemType,
@@ -44,9 +47,7 @@ import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
-import type { ProductType } from '@/lib/productTypes';
-import { useSettings } from '@/lib/settings';
-import { showOffer, showUndo } from '@/lib/undo';
+import { showUndo } from '@/lib/undo';
 import { openScreen } from '@/lib/nav';
 import { useLocale } from '@/i18n';
 
@@ -69,16 +70,8 @@ export default function TransactionScreen() {
   const group = useDbQuery(() => (groupId != null ? getTransaction(groupId) : undefined), ['transactions'], groupId ?? 0);
   const [picking, setPicking] = useState<Picking>();
   const [pickingType, setPickingType] = useState(false);
-  // variant B: the switch in the sheet, on for the sheet it was switched in only
-  const pickKey = picking ? (picking.mode === 'all' ? 'all' : picking.itemId) : null;
-  const [alwaysFor, setAlwaysFor] = useState<string | number | null>(null);
-  const always = pickKey != null && alwaysFor === pickKey;
-  const setAlways = (on: boolean) => setAlwaysFor(on ? pickKey : null);
-  const { learnStyle } = useSettings();
-  // variant C: after the pick, a sheet asks «only this one / all of them»
-  const [asking, setAsking] = useState<
-    { kind: 'type'; type: ProductType; categoryId: number; current: number | null } | { kind: 'store'; bin: string; categoryId: number }
-  >();
+  // after a pick that could mean more than this item or receipt: «only this product, or all such?»
+  const [asking, setAsking] = useState<Learning>();
   const [renaming, setRenaming] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [lastItemAsk, setLastItemAsk] = useState(false);
@@ -129,39 +122,25 @@ export default function TransactionScreen() {
     showUndo(t('tx.itemDeleted'), deleteItem(itemId));
   };
 
+  // the questions come after the picker has gone: iOS cannot show a sheet while another is closing
+  const ask = (learning: Learning) => setTimeout(() => setAsking(learning), SHEET_CLOSE_MS);
+
   const onPick = (categoryId: number) => {
-    const asked = always;
-    setAlways(false);
     if (picking?.mode === 'all') {
       setTransactionCategory(id, categoryId);
       // the whole store only when asked to (DECISIONS «Автокатегории: Нацкаталог и типы товара»)
       const bin = tx.storeBin;
-      if (bin) {
-        if (learnStyle === 'toggle') {
-          if (asked) setStoreCategory(bin, categoryId);
-        } else if (learnStyle === 'sheet') {
-          // after the picker has gone: iOS cannot show a sheet while another is closing
-          setTimeout(() => setAsking({ kind: 'store', bin, categoryId }), SHEET_CLOSE_MS);
-        } else {
-          showOffer(t('learn.askStore', { store: tx.storeName ?? '', category: cats.name(categoryId) }), t('learn.yes'), () => setStoreCategory(bin, categoryId));
-        }
-      }
+      if (bin) ask({ kind: 'store', bin, store: tx.storeName ?? '', categoryId, count: countStoreReceipts(bin, id) });
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
     setItemCategory(pickedItem.id, categoryId);
-    // the type too, when it goes elsewhere than this pick: «„Соки“ — всегда в „Напитки“?»
+    // the whole type too? Only when it goes elsewhere now, and not in sort-out mode: the next item's
+    // picker opens right away, a question would cover it
     const type = pickedItem.type;
     const current = type ? typeCategoryId(type) : null;
-    if (type && current !== categoryId) {
-      if (learnStyle === 'toggle') {
-        if (asked) setTypeCategory(type, categoryId);
-      } else if (learnStyle === 'sheet') {
-        // not in sort-out mode: the next item's picker opens right away, a question would cover it
-        if (!picking.sortOut) setTimeout(() => setAsking({ kind: 'type', type, categoryId, current }), SHEET_CLOSE_MS);
-      } else {
-        showOffer(t('learn.askType', { type: t(`ptype.${type}`), category: cats.name(categoryId) }), t('learn.yes'), () => setTypeCategory(type, categoryId));
-      }
+    if (type && current !== categoryId && !picking.sortOut) {
+      ask({ kind: 'type', type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
     }
     // sort-out mode walks through the remaining uncategorized items one by one;
     // re-read them: learning from this pick may have filled the same product elsewhere in the receipt
@@ -330,39 +309,16 @@ export default function TransactionScreen() {
                 type={pickedItem.type}
                 source={typeSource}
                 onPress={() => setPickingType(true)}
-                always={
-                  learnStyle === 'toggle' && pickedItem.type
-                    ? { label: t('learn.typeAlways', { type: t(`ptype.${pickedItem.type}`) }), value: always, onChange: setAlways }
-                    : undefined
-                }
               />
               <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
             </View>
-          ) : learnStyle === 'toggle' && tx.storeBin ? (
-            <AlwaysRow label={t('learn.storeAlways', { store: tx.storeName ?? '' })} value={always} onChange={setAlways} />
           ) : undefined
         }
       />
 
-      <ConfirmSheet
-        visible={!!asking}
-        title={
-          asking?.kind === 'type'
-            ? t('learn.askTypeTitle', { type: t(`ptype.${asking.type}`), category: cats.name(asking.categoryId) })
-            : asking
-              ? t('learn.askStoreTitle', { store: tx.storeName ?? '', category: cats.name(asking.categoryId) })
-              : ''
-        }
-        lines={
-          asking?.kind === 'type'
-            ? [t('learn.askTypeText', { type: t(`ptype.${asking.type}`), current: cats.name(asking.current) })]
-            : asking
-              ? [t('learn.askStoreText')]
-              : []
-        }
-        cancel={asking?.kind === 'type' ? t('learn.askTypeOne') : t('learn.askStoreOne')}
-        confirm={asking?.kind === 'type' ? t('learn.askTypeAll') : t('learn.askStoreAll')}
-        onConfirm={() => {
+      <LearnSheet
+        learning={asking}
+        onAll={() => {
           if (asking?.kind === 'type') setTypeCategory(asking.type, asking.categoryId);
           else if (asking) setStoreCategory(asking.bin, asking.categoryId);
           setAsking(undefined);

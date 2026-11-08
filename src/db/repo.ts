@@ -697,6 +697,28 @@ export function itemTypeSource(item: Pick<Item, 'ntin' | 'nameRaw' | 'type'>): '
   return card?.status === 'found' && card.type === item.type ? 'catalog' : 'dictionary';
 }
 
+/** How many other purchases of a type a rule would move: guessed ones in another category. */
+export function countTypeMoves(type: ProductType, categoryId: number, exceptItemId: number): number {
+  return (
+    db
+      .select({ n: count() })
+      .from(items)
+      .where(
+        and(
+          eq(items.type, type),
+          ne(items.id, exceptItemId),
+          inArray(items.categorySource, GUESSED),
+          or(isNull(items.categoryId), ne(items.categoryId, categoryId)),
+        ),
+      )
+      .get()?.n ?? 0
+  );
+}
+
+/** How many other receipts of a store there are. */
+export const countStoreReceipts = (bin: string, exceptTxId: number) =>
+  db.select({ n: count() }).from(transactions).where(and(eq(transactions.storeBin, bin), ne(transactions.id, exceptTxId))).get()?.n ?? 0;
+
 /** "All juice goes here": a rule for the type; items of it that were guessed follow at once. */
 export function setTypeCategory(type: ProductType, categoryId: number) {
   db.transaction((t) => upsertRule(t, `type:${type}`, categoryId));

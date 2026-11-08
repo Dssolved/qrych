@@ -5,6 +5,9 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { PRODUCT_TYPES, type ProductType } from '@/lib/productTypes';
 import { makeStyles } from '@/lib/theme';
 
+import { typeCategoryId } from '@/db/repo';
+
+import { CategoryChip } from './CategoryChip';
 import { Tap } from './Tap';
 import { Button } from './ui';
 
@@ -57,11 +60,12 @@ function TypeSheet({
         <Pressable style={s.backdrop} onPress={onClose} />
         <View style={[s.sheet, s.confirm]}>
           <View style={s.handle} />
-          <Text style={s.confirmTitle}>{t('learn.changeTypeTitle', { type: t(`ptype.${confirming}`) })}</Text>
-          <Text style={s.confirmText}>{t('learn.changeTypeText', { current: t(`ptype.${value}`) })}</Text>
+          <Text style={s.confirmTitle}>{t('learn.changeTypeQuestion', { to: t(`ptype.${confirming}`) })}</Text>
+          <Text style={s.confirmText}>{t('learn.changeTypeHint', { from: t(`ptype.${value}`), to: t(`ptype.${confirming}`) })}</Text>
+          <CategoryChip id={typeCategoryId(confirming)} />
           <View style={s.buttons}>
-            <Button title={t('common.cancel')} onPress={() => setConfirming(null)} style={{ flex: 1 }} />
-            <Button title={t('learn.changeType')} variant="primary" onPress={() => onPick(confirming)} style={{ flex: 1 }} />
+            <Button title={t('learn.changeTypeNo')} onPress={() => setConfirming(null)} style={{ flex: 1 }} />
+            <Button title={t('learn.changeTypeYes')} variant="primary" onPress={() => onPick(confirming)} style={{ flex: 1 }} />
           </View>
         </View>
       </Modal>
