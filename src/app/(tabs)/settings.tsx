@@ -9,8 +9,9 @@ import { Icon, type IconName } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
-import { Button, Card, Segmented } from '@/components/ui';
+import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
+import { lookupProducts } from '@/db/catalogLookup';
 import { checkPending } from '@/db/receiptChecks';
 import { resetApp } from '@/db/resetApp';
 import { clearAllData, listBankNotifications } from '@/db/repo';
@@ -120,6 +121,25 @@ function SettingsScreen() {
         <Text style={s.h}>{t('settings.receipts')}</Text>
         <Text style={s.muted}>{t('settings.receiptsHint')}</Text>
         <Button title={t('settings.recheck')} icon="refresh" disabled={busy} onPress={() => run(() => checkPending({ minIntervalMs: 0, all: true }))} />
+      </Card>
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <Tap
+          highlight
+          onPress={() => {
+            const on = !settings.catalogLookup;
+            updateSettings({ catalogLookup: on });
+            if (on) lookupProducts();
+          }}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: settings.catalogLookup }}
+          style={s.navRow}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.h}>{t('settings.catalogLookup')}</Text>
+            <Text style={s.muted}>{t('settings.catalogLookupHint')}</Text>
+          </View>
+          <Toggle value={settings.catalogLookup} />
+        </Tap>
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>

@@ -9,6 +9,8 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+import type { ProductType } from '@/lib/productTypes';
+
 // Money is stored as integer tiyn (1 ₸ = 100 tiyn) to avoid float rounding.
 // Dates are local wall-clock ISO strings ("2026-10-30T17:08:42"), the same as on the receipt,
 // so month filters are plain string prefixes and there is no timezone shifting.
@@ -20,7 +22,8 @@ export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group';
 export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */
-export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import';
+/** catalog: the type the national catalog gave, through its default category or the user's type rule */
+export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import' | 'catalog';
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -110,12 +113,28 @@ export const items = sqliteTable(
     categorySource: text('category_source').$type<CategorySource>(),
     // on the smallest unit, like a category: a receipt's tag covers what it was put on, not the whole sum
     tags: text('tags', { mode: 'json' }).$type<string[]>(),
+    // what the product is (src/lib/productTypes.ts): from the national catalog or the dictionary
+    type: text('type').$type<ProductType>(),
   },
   (t) => [
     index('items_transaction_idx').on(t.transactionId),
     index('items_category_idx').on(t.categoryId),
   ],
 );
+
+// The national catalog's cards of products bought, by NTIN: a cache, so each product is asked once
+// (DECISIONS «Автокатегории: Нацкаталог и типы товара»). missing: the catalog has no such product;
+// error: it did not answer, asked again after a pause that grows with attempts.
+export const products = sqliteTable('products', {
+  ntin: text('ntin').primaryKey(),
+  name: text('name'),
+  tnved: text('tnved'),
+  categories: text('categories', { mode: 'json' }).$type<string[]>(),
+  type: text('type').$type<ProductType>(),
+  status: text('status').$type<'found' | 'missing' | 'error'>().notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  checkedAt: text('checked_at').notNull(),
+});
 
 // Learned "product -> category" mapping. key is `ntin:<code>` or `name:<normalized name>`.
 export const categoryRules = sqliteTable('category_rules', {
@@ -152,5 +171,6 @@ export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type NewTransaction = typeof transactions.$inferInsert;
 export type Item = typeof items.$inferSelect;
+export type Product = typeof products.$inferSelect;
 export type NewItem = typeof items.$inferInsert;
 export type BankNotification = typeof bankNotifications.$inferSelect;

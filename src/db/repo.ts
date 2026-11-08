@@ -1,10 +1,12 @@
 import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, or, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
 
-import { DICTIONARY_VERSION, guessCategoryKey } from '@/lib/autocat';
+import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
+import { type ProductType, typeCategory } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
 import { type NoteUse, unionTags } from '@/lib/notes';
@@ -30,6 +32,7 @@ import {
   items,
   type Kind,
   merchants,
+  products,
   type Transaction,
   transactions,
 } from './schema';
@@ -221,11 +224,15 @@ function ruleKeys(item: Pick<Item, 'ntin' | 'nameRaw'>): string[] {
   return keys;
 }
 
-type Guess = { categoryId: number | null; categorySource: CategorySource | null };
+type Guess = { categoryId: number | null; categorySource: CategorySource | null; type: ProductType | null };
 
-/** Learned product rule -> whole-store rule -> keyword dictionary. */
+/**
+ * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
+ * default category. The type comes from the national catalog's card (products table) or, without one,
+ * from the dictionary over the raw and the cleaned name (DECISIONS «Автокатегории: Нацкаталог и типы товара»).
+ */
 function makeGuesser(storeBin: string | null) {
-  // archived categories are never guessed: neither by a learned rule nor by the dictionary
+  // archived categories are never guessed: neither by a learned rule nor by a type
   const active = activeCategoryIds();
   const rules = new Map(
     db.select().from(categoryRules).all().filter((r) => active.has(r.categoryId)).map((r) => [r.key, r.categoryId]),
@@ -238,18 +245,33 @@ function makeGuesser(storeBin: string | null) {
       .filter((c) => c.key && active.has(c.id))
       .map((c) => [c.key!, c.id]),
   );
+  // a type's subcategory archived by the user: its section takes the item
+  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0])) : undefined);
+  const cardTypes = new Map(
+    db
+      .select({ ntin: products.ntin, type: products.type })
+      .from(products)
+      .where(and(eq(products.status, 'found'), isNotNull(products.type)))
+      .all()
+      .map((r) => [r.ntin, r.type!]),
+  );
   const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
 
   return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => {
+    const fromCard = item.ntin ? cardTypes.get(item.ntin) : undefined;
+    // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
+    const type = fromCard ?? guessType(`${item.nameRaw} ${cleanItemName(item.nameRaw).name}`);
+    const auto: CategorySource = fromCard ? 'catalog' : 'dict';
     for (const key of ruleKeys(item)) {
       const id = rules.get(key);
-      if (id) return { categoryId: id, categorySource: 'rule' };
+      if (id) return { categoryId: id, categorySource: 'rule', type };
     }
-    if (storeCategory) return { categoryId: storeCategory, categorySource: 'store' };
-    // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
-    const dictKey = guessCategoryKey(`${item.nameRaw} ${cleanItemName(item.nameRaw).name}`);
-    const id = dictKey ? byKey.get(dictKey) : undefined;
-    return id ? { categoryId: id, categorySource: 'dict' } : { categoryId: null, categorySource: null };
+    if (storeCategory) return { categoryId: storeCategory, categorySource: 'store', type };
+    if (!type) return { categoryId: null, categorySource: null, type: null };
+    const byType = rules.get(`type:${type}`);
+    if (byType) return { categoryId: byType, categorySource: 'rule', type };
+    const id = categoryOf(typeCategory(type));
+    return id ? { categoryId: id, categorySource: auto, type } : { categoryId: null, categorySource: null, type };
   };
 }
 
@@ -378,10 +400,6 @@ export function recheckMismatches() {
   }
 }
 
-/**
- * After a dictionary update, receipt items the dictionary guessed (or could not place) are guessed again,
- * so earlier receipts follow the new categories; anything picked by hand is left alone. Runs once per version.
- */
 /** Names of saved receipt items again from their raw lines, when the cleaning rules changed. */
 export function recleanReceiptItemNames() {
   if (Storage.getItemSync('itemNameVersion') === String(ITEM_NAME_VERSION)) return;
@@ -395,34 +413,57 @@ export function recleanReceiptItemNames() {
   Storage.setItemSync('itemNameVersion', String(ITEM_NAME_VERSION));
 }
 
-export function reguessReceiptItems() {
-  if (Storage.getItemSync('dictionaryVersion') === String(DICTIONARY_VERSION)) return;
+/**
+ * Receipt items guessed again: their type always, their category only when it was guessed (by a type,
+ * the dictionary or a store rule) — anything picked by hand or learned stays. An item in a deleted
+ * category keeps it: that is what its history shows.
+ */
+function reguessItems(where: SQL) {
   const rows = db
     .select({
       id: items.id,
       nameRaw: items.nameRaw,
       name: items.name,
       ntin: items.ntin,
+      type: items.type,
       categoryId: items.categoryId,
+      categorySource: items.categorySource,
       storeBin: transactions.storeBin,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(eq(transactions.source, 'qr'), or(eq(items.categorySource, 'dict'), isNull(items.categorySource))))
+    .where(and(eq(transactions.source, 'qr'), where))
     .all();
   const guessers = new Map<string | null, ReturnType<typeof makeGuesser>>();
-  // an item in a deleted category keeps it: that is what its history shows
   const deleted = new Set(db.select({ id: categories.id }).from(categories).where(eq(categories.deleted, true)).all().map((c) => c.id));
   db.transaction((t) => {
     for (const row of rows) {
-      if (row.categoryId != null && deleted.has(row.categoryId)) continue;
       let guess = guessers.get(row.storeBin);
       if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin)));
       const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });
-      if (g.categoryId !== row.categoryId) t.update(items).set(g).where(eq(items.id, row.id)).run();
+      const guessed = row.categorySource == null || GUESSED.includes(row.categorySource);
+      const keep = !guessed || (row.categoryId != null && deleted.has(row.categoryId));
+      if (keep) {
+        if (g.type !== row.type) t.update(items).set({ type: g.type }).where(eq(items.id, row.id)).run();
+      } else if (g.categoryId !== row.categoryId || g.categorySource !== row.categorySource || g.type !== row.type) {
+        t.update(items).set(g).where(eq(items.id, row.id)).run();
+      }
     }
   });
+}
+
+const GUESSED: CategorySource[] = ['dict', 'catalog', 'store'];
+
+/** After a dictionary or type list update, all receipt items are guessed again (reguessItems). Once per version. */
+export function reguessReceiptItems() {
+  if (Storage.getItemSync('dictionaryVersion') === String(DICTIONARY_VERSION)) return;
+  reguessItems(isNotNull(items.id));
   Storage.setItemSync('dictionaryVersion', String(DICTIONARY_VERSION));
+}
+
+/** Items of these products guessed again: the national catalog has just told what they are. */
+export function reguessProducts(ntins: string[]) {
+  if (ntins.length) reguessItems(inArray(items.ntin, ntins));
 }
 
 // ---------- manual entries ----------
@@ -935,6 +976,7 @@ export function clearAllData() {
     t.delete(transactions).run();
     t.delete(categoryRules).run();
     t.delete(merchants).run();
+    t.delete(products).run();
   });
 }
 

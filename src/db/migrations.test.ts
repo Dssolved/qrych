@@ -163,3 +163,15 @@ describe('group source migration', () => {
   });
 });
 
+describe('products migration', () => {
+  it('adds the catalog cache and a type on items, keeping items as they were', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, 0, 15);
+    db.exec("INSERT INTO transactions (id, kind, source, status, total, occurred_at) VALUES (1, 'expense', 'qr', 'ok', 100, '2026-11-01T10:00:00')");
+    db.exec("INSERT INTO items (transaction_id, name, price, sum, ntin) VALUES (1, 'Молоко', 100, 100, '0200000000001')");
+    migrate(db, 16, 16);
+    expect(db.prepare('SELECT name, ntin, type FROM items').get()).toEqual({ name: 'Молоко', ntin: '0200000000001', type: null });
+    db.exec("INSERT INTO products (ntin, status, checked_at) VALUES ('0200000000001', 'found', '2026-11-08T12:00:00')");
+    expect(db.prepare('SELECT attempts FROM products').get()).toEqual({ attempts: 0 });
+  });
+});
