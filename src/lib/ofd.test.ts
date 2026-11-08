@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import small from './__fixtures__/oofd-small.json';
 import { formatMoney, toTiyn } from './money';
-import { cleanAddress, OfdError, parseQrUrl, parseReceipt, shortOrgName, splitItemName } from './ofd';
+import { splitItemName } from './itemName';
+import { cleanAddress, OfdError, parseQrUrl, parseReceipt, shortOrgName } from './ofd';
 
 describe('parseQrUrl', () => {
   it('parses Small receipt QR (http, no slash before ?)', () => {
@@ -77,6 +78,7 @@ describe('helpers', () => {
   it('splitItemName keeps hyphens inside names', () => {
     expect(splitItemName('A - B-C - D - BRAND')).toEqual({ name: 'D', brand: 'BRAND' });
     expect(splitItemName('Просто товар')).toEqual({ name: 'Просто товар', brand: null });
+    expect(splitItemName('Пияз - Лук - .')).toEqual({ name: 'Лук', brand: null });
   });
 
   it('cleanAddress drops repeated parts', () => {

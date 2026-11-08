@@ -8,7 +8,7 @@ const DICTIONARY: Record<string, string[]> = {
   'food.bread': ['хлеб', 'батон', 'лаваш', 'багет', 'булк', 'булочк', 'лепешк', 'лепёшк', 'тандыр', 'бородинск', 'нан '],
   'food.dairy': [
     '!молок', 'молоч', '!кефир', 'йогурт', 'сметан', 'творог', 'творож', 'сыр ', 'сыр.', 'сырок', 'сливк', 'ряженк',
-    'айран', 'катык', 'шубат', 'кумыс', 'курт', 'масло слив', 'сливочн', 'простокваш', 'тан ', 'сүт',
+    'айран', 'катык', 'шубат', 'кумыс', 'курт', 'масло слив', 'сливочн', 'простокваш', 'тан ', 'сүт', 'сүзбе', 'ірімшік', 'қаймақ',
   ],
   'food.eggs': ['яйц', 'яйко', 'жұмыртқа'],
   'food.meat': [
@@ -22,7 +22,7 @@ const DICTIONARY: Record<string, string[]> = {
     'крупа', 'перлов', 'манк', 'кускус', 'нут', 'фасол', 'чечевиц', 'горох', 'киноа', 'мюсли', 'гранол',
   ],
   'food.drinks': [
-    '!вода', 'минерал', '!сок ', '!сок.', '!нектар', 'кола', 'cola', 'pepsi', 'fanta', 'sprite', '!лимонад', '!морс', '!компот',
+    '!вода', 'минерал', '!чай холодн', '!холодный чай', 'fuse tea', 'ice tea', 'icetea', '!шырын', '!сок ', '!сок.', '!нектар', 'кола', 'cola', 'pepsi', 'fanta', 'sprite', '!лимонад', '!морс', '!компот',
     'энергет', 'red bull', 'adrenaline', 'burn', '!напиток', 'квас', 'газ.', 'кофе', 'coffee', 'nescafe', 'какао',
   ],
   'food.tea': ['чай', 'tea', 'greenfield', 'lipton', 'пиала', 'piala', 'тess', 'tess', 'ахмад', 'ahmad'],
@@ -85,6 +85,8 @@ const DICTIONARY: Record<string, string[]> = {
   'things.electronics': [
     'кабель', 'зарядн', 'наушник', 'usb', 'power bank', 'powerbank', 'адаптер', 'флешк', 'карта памяти', 'монитор',
     'клавиатур', 'клава', 'мышь', 'мышк', 'кулер', 'машинка для стрижки', 'триммер',
+    // repairs of phones and laptops: a service, but it is spent on the device
+    'ремонт устройств', 'ремонте устройств', 'ремонт телефон', 'ремонт ноутбук', 'замена аккумулятор', 'замена экран', 'замена дисплея', 'замена стекла',
   ],
   'things.gear': [
     'велосипед', 'грипс', 'шлем', 'фляг', 'термос', 'фонар', 'звонок', 'держател', 'треккинг', 'палки', 'рюкзак',
@@ -94,7 +96,7 @@ const DICTIONARY: Record<string, string[]> = {
 };
 
 /** Bump when the dictionary changes: receipt items it guessed get guessed again on the next start. */
-export const DICTIONARY_VERSION = 4;
+export const DICTIONARY_VERSION = 5;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([key, words]) =>
