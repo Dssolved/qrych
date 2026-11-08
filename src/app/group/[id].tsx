@@ -309,18 +309,17 @@ export default function GroupScreen() {
           setPickingDate(false);
         }}
       />
-      {picking && (
-        <GroupPicker
-          day={occurredAt}
-          except={existing}
-          onClose={() => setPicking(false)}
-          onAdd={(ids) => {
-            setExisting((list) => [...list, ...ids]);
-            setProblem(undefined);
-            setPicking(false);
-          }}
-        />
-      )}
+      <GroupPicker
+        visible={picking}
+        day={occurredAt}
+        except={existing}
+        onClose={() => setPicking(false)}
+        onAdd={(ids) => {
+          setExisting((list) => [...list, ...ids]);
+          setProblem(undefined);
+          setPicking(false);
+        }}
+      />
       <ConfirmSheet
         visible={ask === 'save'}
         title={t('group.askTitle')}

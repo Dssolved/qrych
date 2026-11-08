@@ -10,7 +10,7 @@ import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
 import { ItemTypeRow } from '@/components/ItemTypeRow';
 import { LearnSheet, type Learning } from '@/components/LearnSheet';
-import { TypePicker } from '@/components/TypePicker';
+import { TypeChooser } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
@@ -141,21 +141,23 @@ export default function TransactionScreen() {
 
   const onPick = (categoryId: number) => {
     if (picking?.mode === 'all') {
-      setTransactionCategory(id, categoryId);
-      // the whole store only when asked to (DECISIONS «Автокатегории: Нацкаталог и типы товара»)
+      // nothing changes until the question is answered: only this receipt, or this one and the store's next ones
+      // (DECISIONS «Всё в одну категорию: только этот чек»); a receipt with no store has nothing to ask about
       const bin = tx.storeBin;
       if (bin) ask({ kind: 'store', bin, store: tx.storeName ?? '', categoryId, count: countStoreReceipts(bin, id) });
+      else setTransactionCategory(id, categoryId);
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
-    setItemCategory(pickedItem.id, categoryId);
-    // the whole type too? Only when it goes elsewhere now, and not in sort-out mode: the next item's
-    // picker opens right away, a question would cover it
+    // the whole type too? Asked only when it goes elsewhere now, and not in sort-out mode (the next item's picker
+    // opens right away, a question would cover it). When asked, nothing changes until the answer
     const type = pickedItem.type;
     const current = type ? typeCategoryId(type) : null;
     if (type && current !== categoryId && !picking.sortOut) {
-      ask({ kind: 'type', type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
+      ask({ kind: 'type', itemId: pickedItem.id, type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
+      return setPicking(undefined);
     }
+    setItemCategory(pickedItem.id, categoryId);
     // sort-out mode walks through the remaining uncategorized items one by one;
     // re-read them: learning from this pick may have filled the same product elsewhere in the receipt
     const next = picking.sortOut ? getItems(id).find((i) => i.categoryId == null) : undefined;
@@ -330,9 +332,27 @@ export default function TransactionScreen() {
             : undefined
         }
         selectedId={pickedItem?.categoryId}
-        onClose={() => setPicking(undefined)}
+        // pulled down, tapped beside or back: the whole sheet is gone, the type step with it
+        onClose={() => {
+          setPickingType(false);
+          setPicking(undefined);
+        }}
         onPick={onPick}
-        key={pickedItem?.id ?? 'all'}
+        resetKey={pickedItem?.id ?? 'all'}
+        showStep={pickingType}
+        step={
+          pickedItem ? (
+            <TypeChooser
+              value={pickedItem.type ?? null}
+              fromCatalog={typeSource === 'catalog'}
+              onBack={() => setPickingType(false)}
+              onPick={(type) => {
+                setItemType(pickedItem.id, type);
+                setPickingType(false);
+              }}
+            />
+          ) : undefined
+        }
         header={
           pickedItem ? (
             <View>
@@ -349,23 +369,22 @@ export default function TransactionScreen() {
 
       <LearnSheet
         learning={asking}
+        onOne={() => {
+          if (asking?.kind === 'store') setTransactionCategory(id, asking.categoryId);
+          else if (asking) setItemCategory(asking.itemId, asking.categoryId);
+          setAsking(undefined);
+        }}
         onAll={() => {
-          if (asking?.kind === 'type') setTypeCategory(asking.type, asking.categoryId);
-          else if (asking) setStoreCategory(asking.bin, asking.categoryId);
+          if (asking?.kind === 'type') {
+            setItemCategory(asking.itemId, asking.categoryId);
+            setTypeCategory(asking.type, asking.categoryId);
+          } else if (asking) {
+            setTransactionCategory(id, asking.categoryId);
+            setStoreCategory(asking.bin, asking.categoryId);
+          }
           setAsking(undefined);
         }}
         onClose={() => setAsking(undefined)}
-      />
-
-      <TypePicker
-        visible={pickingType && !!pickedItem}
-        value={pickedItem?.type ?? null}
-        fromCatalog={typeSource === 'catalog'}
-        onClose={() => setPickingType(false)}
-        onPick={(type) => {
-          if (pickedItem) setItemType(pickedItem.id, type);
-          setPickingType(false);
-        }}
       />
 
       <CalendarSheet
@@ -408,7 +427,8 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const auto = item.categorySource === 'dict' || item.categorySource === 'store';
+  // guessed, not picked: by the dictionary, the national catalog or a store rule
+  const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store';
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
     <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>

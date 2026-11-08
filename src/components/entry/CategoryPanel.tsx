@@ -20,12 +20,15 @@ export function CategoryPanel({
   openRoot,
   onOpen,
   onPick,
+  fill = false,
 }: {
   kind: Kind;
   categoryId: number | null;
   openRoot: number | null;
   onOpen: (id: number | null) => void;
   onPick: (id: number) => void;
+  /** takes all the given height: the back button sits at the bottom, the room is above it (a sheet of fixed size) */
+  fill?: boolean;
 }) {
   const { t } = useTranslation();
   const cats = useCategories();
@@ -72,7 +75,7 @@ export function CategoryPanel({
         ];
 
   return (
-    <View style={{ flexShrink: 1 }}>
+    <View style={fill ? { flex: 1 } : { flexShrink: 1 }}>
       {openRoot == null && frequent.length > 0 && (
         <View style={s.frequent}>
           <Text style={s.sectionLabel}>{t('add.frequent')}</Text>
@@ -85,7 +88,7 @@ export function CategoryPanel({
           </ScrollView>
         </View>
       )}
-      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 4 }}>
+      <ScrollView style={{ flexGrow: fill ? 1 : 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>
         {openRoot != null && <Text style={s.sectionLabel}>{`${cats.icon(openRoot)} ${cats.name(openRoot)}`}</Text>}
         <Animated.View key={openRoot ?? 'roots'} entering={FadeIn.duration(160)} style={s.grid}>
           {tiles.map((tile) => (
@@ -124,7 +127,8 @@ function CategoryTile({ tile }: { tile: Tile }) {
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    sectionLabel: { ...t.footnote, color: c.muted, marginHorizontal: 4, marginBottom: 4, marginTop: 2 },
+    // one left edge with the chips and the tiles (the tiles' own padding is taken back by the grid's margin)
+    sectionLabel: { ...t.footnote, color: c.muted, marginBottom: 4, marginTop: 2 },
     frequent: { marginBottom: 8 },
     chips: { gap: 6 },
     freqChip: {
@@ -137,7 +141,7 @@ const useStyles = makeStyles((c, t) =>
     },
     freqChipActive: { borderColor: c.accent },
     freqText: { ...t.subhead, color: c.text },
-    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
     tileWrap: { width: '25%', padding: 3 },
     tile: {
       height: 74,

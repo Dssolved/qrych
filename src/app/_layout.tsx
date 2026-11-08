@@ -127,10 +127,12 @@ export default function RootLayout() {
           // iOS would show the previous screen's name here, and the tabs' route name is "(tabs)"
           headerBackButtonDisplayMode: 'minimal',
           headerTitleStyle: { fontFamily: type.family, fontWeight: '600' },
+          // picked on the phone 2026-11-08: the new screen comes from the right, the old one moves a little left
+          animation: 'ios_from_right',
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false, animation: 'fade_from_bottom' }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="receipt-page/[id]" options={{ title: '', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
