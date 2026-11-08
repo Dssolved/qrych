@@ -50,6 +50,8 @@ export default function ScanScreen() {
   const locked = useRef(false);
   // a code that is not a receipt stays in view: complain once, not every 1.5 s
   const lastForeign = useRef<string | null>(null);
+  // that code was refused: its message stays until another code is read or the user asks to try it again
+  const [rejected, setRejected] = useState(false);
   // no code read for a while (crumpled or faint print): 1 — a hint, 2 — also a way out to manual entry
   const [stuck, setStuck] = useState<0 | 1 | 2>(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -130,6 +132,7 @@ export default function ScanScreen() {
     if (locked.current || data === lastForeign.current) return;
     locked.current = true;
     setMessage(undefined);
+    setRejected(false);
     const v = visit.current;
     const readAt = performance.now();
     try {
@@ -158,13 +161,16 @@ export default function ScanScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // let the success state register before the screen changes
       setTimeout(() => {
-        if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice: res.status } });
+        // a receipt shown only on its OFD page: the receipt screen opens that page right away
+        const notice = res.status === 'pending' && res.error === 'needsPage' ? 'needsPage' : res.status;
+        if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice } });
       }, 320);
     } catch (e) {
       if (!alive.current) return;
       v.foreign += 1;
       lastForeign.current = data;
       setMessage(thrownText(t, e));
+      setRejected(true);
       setPhase('error');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // let the user move the camera away from a wrong code before trying again
@@ -183,6 +189,13 @@ export default function ScanScreen() {
 
   const cornerColor = phase === 'success' ? c.income : phase === 'error' ? c.warning : '#fff';
   const scanning = phase === 'scanning' || phase === 'opening';
+  const showRejected = phase === 'error' || (scanning && rejected);
+
+  const retry = () => {
+    lastForeign.current = null;
+    setRejected(false);
+    setMessage(undefined);
+  };
 
   return (
     <View style={s.screen} onLayout={(e) => setSize(e.nativeEvent.layout)}>
@@ -233,17 +246,24 @@ export default function ScanScreen() {
         <View style={s.pill}>
           {phase === 'loading' && <ActivityIndicator color="#fff" />}
           {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
-          <Text style={[s.text, { fontFamily: type.family }, phase === 'error' && { color: c.warning }]}>
+          <Text style={[s.text, { fontFamily: type.family }, showRejected && { color: c.warning }]}>
             {phase === 'loading'
               ? t('scan.loading')
-              : phase === 'error'
+              : showRejected
                 ? message
                 : scanning
                   ? t(stuck ? 'scan.stuckHint' : 'scan.hint')
                   : ''}
           </Text>
         </View>
-        {stuck === 2 && scanning && (
+        {rejected && scanning && (
+          <Animated.View entering={FadeInDown.duration(300)}>
+            <Pressable onPress={retry} hitSlop={8} style={({ pressed }) => [s.pill, s.manual, pressed && { opacity: 0.7 }]}>
+              <Text style={[s.text, { fontFamily: type.family }]}>{t('scan.retry')}</Text>
+            </Pressable>
+          </Animated.View>
+        )}
+        {stuck === 2 && scanning && !rejected && (
           <Animated.View entering={FadeInDown.duration(300)}>
             <Pressable
               onPress={() => router.replace('/add')}
