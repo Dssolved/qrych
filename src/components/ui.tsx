@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { formatMonth, type MonthKey, shiftMonth } from '@/lib/dates';
+import { useDoubleTap } from '@/hooks/useDoubleTap';
+import { formatMonth, type MonthKey, monthKey, shiftMonth } from '@/lib/dates';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon, type IconName } from './Icon';
@@ -10,7 +11,7 @@ import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 import { useLocale } from '@/i18n';
 
-/** ‹ month ›; the label swaps with the same slide + fade as the month's content (dir, see PeriodSwap). */
+/** ‹ month ›; the label swaps with the same slide + fade as the month's content (dir, see PeriodSwap), a double tap on it goes to the current month. */
 export function MonthSwitcher({
   month,
   onChange,
@@ -23,10 +24,13 @@ export function MonthSwitcher({
   const s = useStyles();
   const c = usePalette();
   const loc = useLocale();
+  const doubleTap = useDoubleTap(() => onChange(monthKey(new Date())));
   return (
     <View style={s.monthRow}>
       <IconButton icon="chevronLeft" color={c.muted} onPress={() => onChange(shiftMonth(month, -1))} />
-      <PeriodSwap periodKey={month} dir={dir} render={(m) => <Text style={s.monthText}>{formatMonth(m, loc)}</Text>} />
+      <Tap onPress={doubleTap} scaleTo={1} hitSlop={8}>
+        <PeriodSwap periodKey={month} dir={dir} render={(m) => <Text style={s.monthText}>{formatMonth(m, loc)}</Text>} />
+      </Tap>
       <IconButton icon="chevronRight" color={c.muted} onPress={() => onChange(shiftMonth(month, 1))} />
     </View>
   );
@@ -58,10 +62,12 @@ type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   title: string;
   variant?: 'primary' | 'secondary' | 'danger';
   icon?: IconName;
+  /** in place of an icon, when it has to be a picture */
+  leading?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ title, variant = 'secondary', icon, style, disabled, ...rest }: ButtonProps) {
+export function Button({ title, variant = 'secondary', icon, leading, style, disabled, ...rest }: ButtonProps) {
   const s = useStyles();
   const c = usePalette();
   const fg = variant === 'primary' ? c.onAccent : variant === 'danger' ? c.danger : c.text;
@@ -78,6 +84,7 @@ export function Button({ title, variant = 'secondary', icon, style, disabled, ..
         disabled && { opacity: 0.5 },
         style,
       ]}>
+      {leading}
       {icon && <Icon name={icon} size={20} color={fg} />}
       <Text style={[s.btnText, { color: fg }]}>{title}</Text>
     </Tap>
@@ -91,7 +98,7 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   value: T;
-  options: { value: T; label: string; color?: string }[];
+  options: { value: T; label: string; color?: string; icon?: IconName }[];
   onChange: (v: T) => void;
 }) {
   const s = useStyles();
@@ -122,7 +129,10 @@ export function Segmented<T extends string>({
         const active = o.value === value;
         return (
           <Tap key={o.value} onPress={() => onChange(o.value)} scaleTo={0.97} style={s.segmentItem}>
-            <Text style={[s.segmentText, active && { color: o.color ?? c.text }]}>{o.label}</Text>
+            <View style={s.segmentLabel}>
+              {o.icon && <Icon name={o.icon} size={16} color={active ? (o.color ?? c.text) : c.muted} />}
+              <Text style={[s.segmentText, active && { color: o.color ?? c.text }]}>{o.label}</Text>
+            </View>
           </Tap>
         );
       })}
@@ -192,6 +202,7 @@ const useStyles = makeStyles((c, t) =>
     segment: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 3, overflow: 'hidden' },
     thumb: { position: 'absolute', top: 3, bottom: 3, left: 3, borderRadius: 10, backgroundColor: c.surface },
     segmentItem: { flex: 1, paddingVertical: 8, alignItems: 'center' },
+    segmentLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     segmentText: { ...t.callout, fontWeight: '600', color: c.muted },
     card: { backgroundColor: c.surface, borderRadius: 16, padding: 16 },
     toggle: { width: 52, height: 32, borderRadius: 16, borderWidth: 2, justifyContent: 'center', paddingHorizontal: 4 },

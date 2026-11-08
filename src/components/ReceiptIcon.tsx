@@ -47,8 +47,8 @@ export function ReceiptTile({ colorKey, size = 40 }: { colorKey?: string | null;
   );
 }
 
-/** A split's tile: its own violet from the palette, outlined like a receipt's, whatever its categories are. */
-export function SplitTile({ size = 40 }: { size?: number }) {
+/** A group's tile: its own violet from the palette, outlined like a receipt's, whatever its categories are. */
+export function GroupTile({ size = 40 }: { size?: number }) {
   const c = usePalette();
   const { color, tint } = categoryColor(c, 'subs');
   return (
@@ -63,7 +63,7 @@ export function SplitTile({ size = 40 }: { size?: number }) {
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Icon name="split" size={size * 0.55} color={color} />
+      <Icon name="group" size={size * 0.55} color={color} />
     </View>
   );
 }

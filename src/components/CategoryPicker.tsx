@@ -1,15 +1,13 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import type { Kind } from '@/db/schema';
-import { useCategories } from '@/hooks/useCategories';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { useKeyboardPadding } from '@/hooks/useKeyboardPadding';
+import { makeStyles } from '@/lib/theme';
 
-import { Icon } from './Icon';
-import { Tap } from './Tap';
+import { CategoryPanel } from './entry/CategoryPanel';
 
 type Props = {
   visible: boolean;
@@ -17,98 +15,46 @@ type Props = {
   title?: string;
   subtitle?: string;
   selectedId?: number | null;
-  /** section to open right away, e.g. the one tapped in a grid */
-  initialRootId?: number;
+  /** above the categories, for what else is set on the same thing */
+  header?: ReactNode;
   onPick: (categoryId: number) => void;
   onClose: () => void;
 };
 
-// Mounted only while open, so the expanded section resets every time.
+/** The same category grid as on manual entry, in a sheet. Mounted only while open, so an opened section resets. */
 export function CategoryPicker(props: Props) {
   return props.visible ? <PickerSheet {...props} /> : null;
 }
 
-function PickerSheet({ kind, title, subtitle, selectedId, initialRootId, onPick, onClose }: Props) {
+function PickerSheet({ kind, title, subtitle, selectedId, header, onPick, onClose }: Props) {
   const { t } = useTranslation();
-  const cats = useCategories();
-  const c = usePalette();
   const s = useStyles();
-  const insets = useSafeAreaInsets();
-  const [expanded, setExpanded] = useState<number | undefined>(
-    initialRootId ?? (selectedId != null ? cats.rootOf(selectedId)?.id : undefined),
-  );
+  const aboveKeyboard = useKeyboardPadding(8);
+  const [openRoot, setOpenRoot] = useState<number | null>(null);
 
   return (
     <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 8 }]}>
+      <Animated.View style={[s.sheet, aboveKeyboard]}>
         <View style={s.handle} />
         <Text style={s.title} numberOfLines={2}>
           {title ?? t('picker.title')}
         </Text>
         {subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
-        <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
-          {cats.roots(kind).map((root) => {
-            const kids = cats.children(root.id);
-            const open = expanded === root.id;
-            const active = selectedId != null && cats.rootOf(selectedId)?.id === root.id;
-            return (
-              <Animated.View key={root.id} layout={LinearTransition.duration(220)}>
-                <Tap
-                  highlight
-                  scaleTo={1}
-                  style={s.row}
-                  onPress={() => (kids.length ? setExpanded(open ? undefined : root.id) : onPick(root.id))}>
-                  <Text style={s.rowIcon}>{root.icon}</Text>
-                  <Text style={[s.rowText, active && { color: c.accent }]}>{cats.name(root.id)}</Text>
-                  {kids.length > 0 && <Icon name={open ? 'collapse' : 'expand'} size={22} color={c.muted} />}
-                </Tap>
-                {open && (
-                  <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(100)} style={s.chips}>
-                    {kids.map((k) => (
-                      <Chip key={k.id} label={`${k.icon} ${cats.name(k.id)}`} active={selectedId === k.id} onPress={() => onPick(k.id)} />
-                    ))}
-                    <Chip label={t('picker.whole')} active={selectedId === root.id} onPress={() => onPick(root.id)} />
-                  </Animated.View>
-                )}
-              </Animated.View>
-            );
-          })}
-        </ScrollView>
-      </View>
+        {header && <View style={s.header}>{header}</View>}
+        <CategoryPanel kind={kind} categoryId={selectedId ?? null} openRoot={openRoot} onOpen={setOpenRoot} onPick={onPick} />
+      </Animated.View>
     </Modal>
-  );
-}
-
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  const s = useStyles();
-  const c = usePalette();
-  return (
-    <Tap onPress={onPress} scaleTo={0.94} style={[s.chip, active && { borderColor: c.accent }]}>
-      <Text style={s.chipText}>{label}</Text>
-    </Tap>
   );
 }
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: c.overlay },
-    sheet: { maxHeight: '82%', backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+    sheet: { maxHeight: '82%', backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 12 },
     handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.border, marginVertical: 10 },
-    title: { ...t.headline, color: c.text, paddingHorizontal: 20 },
-    subtitle: { ...t.footnote, color: c.muted, paddingHorizontal: 20, marginTop: 2 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
-    rowIcon: { fontSize: 22, width: 28, textAlign: 'center' },
-    rowText: { ...t.body, color: c.text, flex: 1 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 60, paddingRight: 20, paddingBottom: 12 },
-    chip: {
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      borderRadius: 18,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    chipText: { ...t.subhead, color: c.text },
+    title: { ...t.headline, color: c.text, paddingHorizontal: 8 },
+    subtitle: { ...t.footnote, color: c.muted, paddingHorizontal: 8, marginTop: 2 },
+    header: { paddingHorizontal: 8, marginVertical: 4 },
   }),
 );

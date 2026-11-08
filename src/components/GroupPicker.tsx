@@ -1,33 +1,33 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
 
 import { Icon } from '@/components/Icon';
 import { OperationRow } from '@/components/OperationRow';
 import { Button } from '@/components/ui';
-import { splitCandidates } from '@/db/repo';
+import { groupCandidates } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
+import { useKeyboardPadding } from '@/hooks/useKeyboardPadding';
 import { useLocale } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 /**
- * Picks operations of the month to add to a split: the split's own day first, then the newest.
+ * Picks operations of the month to add to a group: the group's own day first, then the newest.
  * Checkboxes rather than dragging: two lists don't fit a phone screen, and several go in with one tap.
  */
-export function SplitPicker({
+export function GroupPicker({
   day,
   except,
   onAdd,
   onClose,
 }: {
-  /** the split's date: "YYYY-MM-DD..." */
+  /** the group's date: "YYYY-MM-DD..." */
   day: string;
-  /** operations already in the split */
+  /** operations already in the group */
   except: number[];
   onAdd: (ids: number[]) => void;
   onClose: () => void;
@@ -37,10 +37,9 @@ export function SplitPicker({
   const c = usePalette();
   const s = useStyles();
   const cats = useCategories();
-  const insets = useSafeAreaInsets();
   const month = day.slice(0, 7);
   const today = day.slice(0, 10);
-  const all = useDbQuery(() => splitCandidates(month, except), ['transactions', 'items'], `${month}|${except.join()}`);
+  const all = useDbQuery(() => groupCandidates(month, except), ['transactions', 'items'], `${month}|${except.join()}`);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<number[]>([]);
 
@@ -56,8 +55,7 @@ export function SplitPicker({
   }, [all, query, cats, today]);
 
   // the sheet stays where it is whatever is found: the keyboard takes room from the list, inside it
-  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
-  const aboveKeyboard = useAnimatedStyle(() => ({ paddingBottom: Math.max(insets.bottom, keyboard.height.get()) + 12 }));
+  const aboveKeyboard = useKeyboardPadding();
 
   const toggle = (id: number) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
@@ -66,10 +64,10 @@ export function SplitPicker({
       <Pressable style={s.backdrop} onPress={onClose} />
       <Animated.View style={[s.sheet, aboveKeyboard]}>
         <View style={s.handle} />
-        <Text style={s.title}>{t('split.pickTitle')}</Text>
-        <TextInput value={query} onChangeText={setQuery} placeholder={t('split.search')} placeholderTextColor={c.faint} style={s.search} returnKeyType="search" />
+        <Text style={s.title}>{t('group.pickTitle')}</Text>
+        <TextInput value={query} onChangeText={setQuery} placeholder={t('group.search')} placeholderTextColor={c.faint} style={s.search} returnKeyType="search" />
         <ScrollView style={s.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-          {rows.length === 0 && <Text style={s.empty}>{t('split.pickEmpty')}</Text>}
+          {rows.length === 0 && <Text style={s.empty}>{t('group.pickEmpty')}</Text>}
           {rows.map((row) => {
             const on = picked.includes(row.id);
             return (
@@ -88,7 +86,7 @@ export function SplitPicker({
             );
           })}
         </ScrollView>
-        <Button title={t('split.pickAdd', { n: picked.length })} variant="primary" disabled={picked.length === 0} onPress={() => onAdd(picked)} />
+        <Button title={t('group.pickAdd', { n: picked.length })} variant="primary" disabled={picked.length === 0} onPress={() => onAdd(picked)} />
       </Animated.View>
     </Modal>
   );

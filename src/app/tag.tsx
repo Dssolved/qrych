@@ -8,7 +8,7 @@ import { PeriodBar } from '@/components/PeriodBar';
 import { LongTrendCard, TrendCard, useStatMoney } from '@/components/StatsParts';
 import { Tap } from '@/components/Tap';
 import { Card, EmojiTile } from '@/components/ui';
-import { firstDay, operationCategorySums, operationPlaceSums, periodTotal, taggedOperations, withTopCategory } from '@/db/analytics';
+import { firstDay, periodTotal, taggedItems } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
@@ -24,7 +24,35 @@ import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 const TABLES: ('transactions' | 'items')[] = ['transactions', 'items'];
 const OPERATIONS_PREVIEW = 10;
 
-/** One tag: how much went on it in a period and in all, over time, by category and place, its operations. */
+type TaggedItem = ReturnType<typeof taggedItems>[number];
+
+/** The items of one operation as a row: its tagged part, under its biggest tagged category. */
+function byOperation(rows: TaggedItem[]) {
+  const operations = new Map<number, TaggedItem & { count: number }>();
+  for (const row of rows) {
+    const prev = operations.get(row.transactionId);
+    operations.set(
+      row.transactionId,
+      prev
+        ? { ...prev, sum: prev.sum + row.sum, count: prev.count + 1, categoryId: row.sum > prev.sum ? row.categoryId : prev.categoryId }
+        : { ...row, count: 1 },
+    );
+  }
+  return [...operations.values()];
+}
+
+/** Where the tagged part was spent, biggest first. */
+function byPlace(rows: TaggedItem[]) {
+  const places = new Map<string, { sum: number; operations: Set<number> }>();
+  for (const { storeName, sum, transactionId } of rows) {
+    if (!storeName) continue;
+    const prev = places.get(storeName) ?? { sum: 0, operations: new Set<number>() };
+    places.set(storeName, { sum: prev.sum + sum, operations: prev.operations.add(transactionId) });
+  }
+  return [...places].map(([name, v]) => ({ name, sum: v.sum, times: v.operations.size })).sort((a, b) => b.sum - a.sum);
+}
+
+/** One tag: how much of the items carrying it went in a period and in all, over time, by category and place, by operation. */
 export default function TagScreen() {
   const params = useLocalSearchParams<{ name: string; start: string; end: string; pk: PeriodKind; kind: Kind }>();
   const { t } = useTranslation();
@@ -40,23 +68,22 @@ export default function TagScreen() {
   const period: Period = useMemo(() => ({ kind: params.pk, start: params.start, end: params.end }), [params.pk, params.start, params.end]);
   const key = `${period.start}|${period.end}|${kind}`;
   const first = useDbQuery(() => firstDay(), ['transactions']);
-  const all = useDbQuery(() => taggedOperations(kind).filter((op) => op.tags.includes(name)), TABLES, `${name}|${kind}`);
-  const allTotal = all.reduce((sum, op) => sum + op.total, 0);
-  const ops = useMemo(() => withTopCategory(all.filter((op) => op.occurredAt >= period.start && op.occurredAt < period.end)), [all, period]);
-  const total = ops.reduce((sum, op) => sum + op.total, 0);
-  const ids = ops.map((op) => op.id);
-  const idsKey = ids.join();
+  const all = useDbQuery(() => taggedItems(name, kind), TABLES, `${name}|${kind}`);
+  const inPeriod = useMemo(() => all.filter((row) => row.occurredAt >= period.start && row.occurredAt < period.end), [all, period]);
+  const allTotal = all.reduce((sum, row) => sum + row.sum, 0);
+  const allCount = useMemo(() => new Set(all.map((row) => row.transactionId)).size, [all]);
+  const total = inPeriod.reduce((sum, row) => sum + row.sum, 0);
+  const ops = useMemo(() => byOperation(inPeriod), [inPeriod]);
+  const places = useMemo(() => byPlace(inPeriod), [inPeriod]);
+  const buckets = useMemo(() => rollUp(inPeriod, cats), [inPeriod, cats]);
   const periodAll = useDbQuery(() => periodTotal(period, kind), TABLES, key);
-  const categorySums = useDbQuery(() => operationCategorySums(ids), TABLES, idsKey);
-  const places = useDbQuery(() => operationPlaceSums(ids), TABLES, idsKey);
-  const buckets = useMemo(() => rollUp(categorySums, cats), [categorySums, cats]);
 
   const plan = useMemo(() => timelinePlan(period, today, first), [period, today, first]);
   const trend = useMemo(() => {
     const monthTotals = new Map<string, number>();
-    for (const op of all) {
-      const month = op.occurredAt.slice(0, 7);
-      monthTotals.set(month, (monthTotals.get(month) ?? 0) + op.total);
+    for (const row of all) {
+      const month = row.occurredAt.slice(0, 7);
+      monthTotals.set(month, (monthTotals.get(month) ?? 0) + row.sum);
     }
     return { months: plan.trend, strong: plan.strong, monthTotals, monthFixed: new Map<string, number>(), currentMonth: monthOf(dayKey(today)), usual: null, partialMonth: plan.partial };
   }, [all, plan, today]);
@@ -79,10 +106,10 @@ export default function TagScreen() {
           <Text style={s.caption}>
             {t('tags.shareLine', {
               share: t(kind === 'income' ? 'stats.shareOfIncome' : 'stats.shareOfExpenses', { percent: percent(total, periodAll) }),
-              times: t('stats.timesCount', { count: ops.length }),
+              times: t('stats.operationsCount', { count: ops.length }),
             })}
           </Text>
-          <Text style={s.caption}>{t('tags.allTime', { sum: money(allTotal), times: t('stats.timesCount', { count: all.length }) })}</Text>
+          <Text style={s.caption}>{t('tags.allTime', { sum: money(allTotal), times: t('stats.operationsCount', { count: allCount }) })}</Text>
         </Card>
 
         {period.kind === 'custom' ? (
@@ -131,7 +158,7 @@ export default function TagScreen() {
                   <Text style={s.rowName} numberOfLines={1}>
                     {p.name}
                   </Text>
-                  <Text style={s.caption}>{t('stats.timesCount', { count: p.times })}</Text>
+                  <Text style={s.caption}>{t('stats.operationsCount', { count: p.times })}</Text>
                 </View>
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
               </View>
@@ -141,17 +168,17 @@ export default function TagScreen() {
 
         {ops.length > 0 && (
           <Card style={s.list}>
-            <Text style={s.cardTitle}>{t('split.operations')}</Text>
+            <Text style={s.cardTitle}>{t('group.operations')}</Text>
             {shownOps.map((op) => (
               <OperationRow
-                key={op.id}
+                key={op.transactionId}
                 divider
                 source={op.source}
                 categoryId={op.categoryId}
-                name={op.source === 'split' ? (op.title ?? t('split.title')) : op.source === 'qr' ? (op.storeName ?? cats.fullName(op.categoryId)) : cats.fullName(op.categoryId)}
-                meta={[formatDay(op.occurredAt, loc), op.note].filter(Boolean).join(' · ')}
-                amount={formatMoney(op.total)}
-                onPress={() => openScreen(op.source === 'split' ? `/split/${op.id}` : `/transaction/${op.id}`)}
+                name={op.source === 'qr' ? (op.storeName ?? cats.fullName(op.categoryId)) : cats.fullName(op.categoryId)}
+                meta={[formatDay(op.occurredAt, loc), op.count < op.itemCount ? t('tags.itemsOf', { n: op.count, total: op.itemCount }) : null, op.note].filter(Boolean).join(' · ')}
+                amount={formatMoney(op.sum)}
+                onPress={() => openScreen(`/transaction/${op.transactionId}`)}
               />
             ))}
             {shownOps.length < ops.length && (

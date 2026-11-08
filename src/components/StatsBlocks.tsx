@@ -59,7 +59,7 @@ export function TagsBlock({ period, kind, color }: BlockProps & { color: string 
           <View style={{ flex: 1, gap: 6 }}>
             <View style={s.top}>
               <TagPills tags={[x.tag]} />
-              <Text style={s.caption}>{t('stats.timesCount', { count: x.times })}</Text>
+              <Text style={s.caption}>{t('stats.operationsCount', { count: x.times })}</Text>
               <Text style={s.sum}>{money(x.sum)}</Text>
             </View>
             <View style={s.track}>
@@ -87,7 +87,7 @@ export function PlacesBlock({ period, kind }: BlockProps) {
             <Text style={s.name} numberOfLines={1}>
               {p.name}
             </Text>
-            <Text style={s.caption}>{t('stats.timesCount', { count: p.times })}</Text>
+            <Text style={s.caption}>{t('stats.operationsCount', { count: p.times })}</Text>
           </View>
           <Text style={s.sum}>{money(p.sum)}</Text>
         </View>

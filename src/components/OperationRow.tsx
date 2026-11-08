@@ -5,7 +5,7 @@ import type { TxSource } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
 import { makeStyles } from '@/lib/theme';
 
-import { ReceiptTile, SplitTile } from './ReceiptIcon';
+import { ReceiptTile, GroupTile } from './ReceiptIcon';
 import { Tap } from './Tap';
 import { EmojiTile } from './ui';
 
@@ -32,8 +32,8 @@ export function OperationRow({
   const cats = useCategories();
   return (
     <Tap highlight scaleTo={1} {...tap} style={[s.row, !trailing && s.rowEnd, divider && s.divider]}>
-      {source === 'split' ? (
-        <SplitTile size={36} />
+      {source === 'group' ? (
+        <GroupTile size={36} />
       ) : source === 'qr' ? (
         <ReceiptTile colorKey={cats.colorKey(categoryId)} size={36} />
       ) : (

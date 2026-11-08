@@ -205,6 +205,9 @@ const PeriodStats = memo(function PeriodStats({
 
   const { shown, rest } = useMemo(() => foldSmall(buckets, total), [buckets, total]);
   const restSum = rest.reduce((a, b) => a + b.sum, 0);
+  // a tap on "the rest" lights up what it folded in
+  const restKeys = useMemo(() => new Set(rest.map((b) => String(b.id))), [rest]);
+  const lit = (key: string) => selected == null || selected === key || (selected === REST && restKeys.has(key));
   const shadeList = shades(subs.length);
   const segments: DonutSegment[] =
     drill != null
@@ -387,7 +390,7 @@ const PeriodStats = memo(function PeriodStats({
                     long={long}
                     fullCount={fullCount}
                     income={!expense}
-                    dimmed={selected != null && selected !== String(b.id)}
+                    dimmed={!lit(String(b.id))}
                     onOpen={() => openCategory(b.id)}
                     onLongPress={() => onFocus({ drill: null, selected: selected === String(b.id) ? null : String(b.id) })}
                   />

@@ -1,6 +1,9 @@
 // Suggestions on the manual entry, for "where", "who from" and tags: what goes with the picked category first
 // («Такси» → «Яндекс Go»), then the rest, each group by how often and how recently.
 
+/** The chips scroll sideways: a place not shown would look forgotten. */
+export const SUGGESTIONS_LIMIT = 30;
+
 export type StoreUse = { name: string; categoryId: number | null; count: number; last: string };
 
 /** Adds the values saved by hand in settings: no operation has them yet, so they come last. */

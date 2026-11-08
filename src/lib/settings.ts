@@ -28,7 +28,11 @@ type Settings = {
   hideAmounts: boolean;
   /** added by hand in settings: suggested even before any operation has them */
   savedTags: string[];
+  /** the default tags were offered once: deleting one must not bring it back */
+  defaultTagsAdded: boolean;
   savedPlaces: string[];
+  /** palette color keys of tags; a tag without one takes the accent */
+  tagColors: Record<string, string>;
   /** the Stats tab's blocks, in the order shown */
   statsBlocks: StatsBlock[];
 };
@@ -40,7 +44,9 @@ const DEFAULTS: Settings = {
   font: 'onest',
   hideAmounts: false,
   savedTags: [],
+  defaultTagsAdded: false,
   savedPlaces: [],
+  tagColors: {},
   statsBlocks: DEFAULT_STATS_BLOCKS,
   autoBackup: false,
   backupDir: null,
@@ -69,6 +75,12 @@ export function updateSettings(patch: Partial<Settings>) {
 }
 
 export const getSettings = () => current;
+
+export function resetSettings() {
+  current = DEFAULTS;
+  Storage.setItemSync('settings', JSON.stringify(current));
+  listeners.forEach((l) => l());
+}
 
 export function useSettings(): Settings {
   return useSyncExternalStore(

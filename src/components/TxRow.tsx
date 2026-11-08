@@ -56,7 +56,7 @@ export function TxRow({
           <Text style={s.title} numberOfLines={1}>
             {title}
           </Text>
-          {!!tags?.length && <TagPills tags={tags} max={1} />}
+          {!!tags?.length && <TagPills tags={tags} max={1} small />}
         </View>
         {!!subtitle && (
           <Text style={[s.sub, subtitleColor != null && { color: subtitleColor }]} numberOfLines={1}>

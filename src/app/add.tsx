@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { CategoryPanel } from '@/components/entry/CategoryPanel';
 import { DetailsPanel } from '@/components/entry/DetailsPanel';
 import { HeroAmount } from '@/components/entry/HeroAmount';
@@ -28,23 +29,26 @@ import { useCategories } from '@/hooks/useCategories';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { toLocalIso } from '@/lib/dates';
-import { withDraftTag } from '@/lib/notes';
-import { addDraftLine, getDraftLine, updateDraftLine } from '@/lib/splitDraft';
+import { unionTags, withDraftTag } from '@/lib/notes';
+import { addDraftLine, getDraftLine, resetDraft, updateDraftLine, useDraftLines } from '@/lib/groupDraft';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { usePerfMount } from '@/lib/perf';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 /**
  * Manual entry in three steps on one screen; the bottom half (under the thumb) changes with the step:
  * amount (keypad) → category (grid) → details (date, comment, where). The top shows what's filled in so far,
  * a tap on it goes back to that step. Save is always at the bottom, enabled once amount and category are set;
  * "+" next to it saves and starts the next entry right away (same kind and date).
- * Income has no split, and "who from" instead of "where": salary, scholarship and interest are not bought anywhere.
+ * The switch on top also has Group: expenses entered one after another ("+" for the next), Save gathers them on a
+ * group's screen. Income has no group, and "who from" instead of "where": salary, scholarship and interest are not bought anywhere.
  * On the details step the amount and the category sit right above the details card, under the thumb;
- * The amount stays where and as big as it was typed on the other steps; the category and "split"
+ * The amount stays where and as big as it was typed on the other steps; the category and "group"
  * pills appear under it. Save and "+" do nothing until the entry is complete.
  */
 type Step = 'amount' | 'category' | 'details';
+/** what the switch on top picks: a kind, or several expenses that end up as one group */
+type Mode = Kind | 'group';
 /** a part of a split purchase: its own amount and category; the rest of the total stays in the main category */
 type Part = { expr: string; categoryId: number | null };
 const amountOf = (expr: string) => {
@@ -52,7 +56,7 @@ const amountOf = (expr: string) => {
   return v != null ? toTiyn(v) : 0;
 };
 
-/** A new operation of a split on the screen that opened this one: it comes back there, unsaved. */
+/** A new operation of a group on the screen that opened this one: it comes back there, unsaved. */
 function draftInitial(key: number | undefined, date: string | undefined) {
   const input = key != null ? getDraftLine(key)?.input : undefined;
   return {
@@ -79,27 +83,28 @@ function loadInitial(id?: number) {
     note: tx?.note ?? '',
     store: tx?.storeName ?? '',
     counterparty: tx?.counterparty ?? '',
-    tags: tx?.tags ?? [],
+    tags: unionTags(list.map((it) => it.tags)),
     occurredAt: tx?.occurredAt ?? toLocalIso(new Date()),
   };
 }
 
 export default function AddScreen() {
   const { id: idParam, line, date } = useLocalSearchParams<{ id?: string; line?: string; date?: string }>();
-  // on a split's screen: "new", or the key of the new operation being edited
-  const forSplit = line != null;
-  const [draftKey, setDraftKey] = useState(() => (forSplit && line !== 'new' ? Number(line) : undefined));
+  // on a group's screen: "new", or the key of the new operation being edited
+  const forGroup = line != null;
+  const [draftKey, setDraftKey] = useState(() => (forGroup && line !== 'new' ? Number(line) : undefined));
   usePerfMount('add screen', 'add');
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
+  const groupColor = categoryColor(c, 'subs').color;
   // where the amount row stood on the amount step (y in the main area): the other steps keep it there
   const [amountTop, setAmountTop] = useState<number | null>(null);
   // "+" (save and add another) turns an edited entry into a new one
   const [editId, setEditId] = useState(() => (idParam ? Number(idParam) : undefined));
-  const [init] = useState(() => (forSplit ? draftInitial(draftKey, date) : loadInitial(editId)));
+  const [init] = useState(() => (forGroup ? draftInitial(draftKey, date) : loadInitial(editId)));
   // editing opens on the filled-in summary; a new entry starts with the amount;
   // a receipt OFD never gave becomes a manual entry: amount and date are known, the category is not
   const firstStep: Step = !editId && draftKey == null ? 'amount' : init.categoryId == null ? 'category' : 'details';
@@ -118,6 +123,20 @@ export default function AddScreen() {
   const [occurredAt, setOccurredAt] = useState(init.occurredAt);
   const [openRoot, setOpenRoot] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
+  // several expenses entered one after another, then gathered on a group's screen
+  const [groupMode, setGroupMode] = useState(false);
+  const [leaveAsk, setLeaveAsk] = useState<Mode | 'back' | null>(null);
+  const drafts = useDraftLines();
+  // what group mode entered goes with this screen, unless it was handed over to the group's screen;
+  // a group's screen may sit under this one (editing its operation), its new operations are not ours
+  const groupUsed = useRef(false);
+  const toGroup = useRef(false);
+  useEffect(
+    () => () => {
+      if (groupUsed.current && !toGroup.current) resetDraft();
+    },
+    [],
+  );
   // after "+": what was just saved, until the next amount is typed
   const [notice, setNotice] = useState<{ text: string; at: number }>();
 
@@ -130,6 +149,24 @@ export default function AddScreen() {
   const editedExpr = target == null ? expr : (parts[target]?.expr ?? '');
   const editedValue = evaluate(editedExpr);
   const income = kind === 'income';
+
+  const changeKind = (k: Kind) => {
+    setKind(k);
+    if (category && category.kind !== k) {
+      setCategoryId(null);
+      setParts([]);
+      setTarget(null);
+      if (step === 'details') go('category');
+    }
+    if (k === 'income') setParts([]);
+    setOpenRoot(null);
+  };
+  const switchMode = (m: Mode) => {
+    groupUsed.current = true;
+    resetDraft();
+    setGroupMode(m === 'group');
+    changeKind(m === 'group' ? 'expense' : m);
+  };
 
   const go = (next: Step) => {
     setProblem(undefined);
@@ -164,10 +201,17 @@ export default function AddScreen() {
   // back walks the steps before closing the screen: the header button, the iOS edge swipe, Android's system back
   const goBack = () => {
     Keyboard.dismiss();
-    if (!stepBack()) router.back();
+    if (stepBack()) return;
+    if (groupMode && drafts.length > 0) return setLeaveAsk('back');
+    router.back();
   };
   const edgeSwipe = useEdgeSwipeBack(goBack);
-  const onSystemBack = useEffectEvent(() => stepBack());
+  const onSystemBack = useEffectEvent(() => {
+    if (stepBack()) return true;
+    if (!groupMode || drafts.length === 0) return false;
+    setLeaveAsk('back');
+    return true;
+  });
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => onSystemBack());
     return () => sub.remove();
@@ -191,7 +235,7 @@ export default function AddScreen() {
       return go('details');
     }
     setCategoryId(cid);
-    // no keyboard here: a comment is rare, the date and "split" must stay in sight
+    // no keyboard here: a comment is rare, the date and "group" must stay in sight
     go('details');
   };
 
@@ -233,17 +277,24 @@ export default function AddScreen() {
       tags: withDraftTag(tags, tagDraft),
       occurredAt,
     };
-    if (!forSplit) saveManual(input, editId);
+    if (!forGroup && !groupMode) saveManual(input, editId);
     else if (draftKey != null) updateDraftLine(draftKey, input);
     else addDraftLine(input);
     return true;
   };
+  // in group mode Save gathers what was entered on the group's screen; an empty entry after "+" is just skipped
+  const emptyEntry = total <= 0 && categoryId == null && parts.length === 0;
   const save = () => {
-    if (!persist()) return;
+    const gatherOnly = groupMode && drafts.length > 0 && emptyEntry;
+    // a second tap must not open the group's screen twice: the first one would close and drop the operations
+    if (gatherOnly ? saving.current : !persist()) return;
+    saving.current = true;
     // close the keyboard while this screen is still here to see it go
     Keyboard.dismiss();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.back();
+    if (!groupMode) return router.back();
+    toGroup.current = true;
+    router.replace('/group/new');
   };
   // save and start the next one: same kind and date, empty, on the amount step
   const saveMore = () => {
@@ -333,8 +384,6 @@ export default function AddScreen() {
       <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
     </Tap>
   );
-  // a new expense can become a split until an amount is typed; it floats over the free space, nothing moves
-  const canStartSplit = !forSplit && !editId && !income;
 
   return (
     <View style={{ flex: 1 }} {...edgeSwipe}>
@@ -342,30 +391,26 @@ export default function AddScreen() {
       <View style={[s.header, { paddingTop: Platform.OS === 'ios' ? 8 : insets.top }]}>
         <IconButton icon="chevronLeft" color={c.text} onPress={goBack} label={t('common.back')} />
         <Text style={s.headerTitle} numberOfLines={1}>
-          {forSplit ? t('split.line') : editId ? t('add.edit') : t('add.new')}
+          {forGroup ? t('group.line') : groupMode && drafts.length > 0 ? t('group.entering', { n: drafts.length }) : groupMode ? t('group.title') : editId ? t('add.edit') : t('add.new')}
         </Text>
         <View style={s.headerGap} />
       </View>
       <View style={s.top}>
-        {!forSplit && (
-        <Segmented
-          value={kind}
-          onChange={(k) => {
-            setKind(k);
-            if (category && category.kind !== k) {
-              setCategoryId(null);
-              setParts([]);
-              setTarget(null);
-              if (step === 'details') go('category');
-            }
-            if (k === 'income') setParts([]);
-            setOpenRoot(null);
-          }}
-          options={[
-            { value: 'expense', label: t('tx.expense'), color: c.expense },
-            { value: 'income', label: t('tx.income'), color: c.income },
-          ]}
-        />
+        {!forGroup && (
+          <Segmented<Mode>
+            value={groupMode ? 'group' : kind}
+            onChange={(m) => {
+              if (m === 'group' ? groupMode : !groupMode) return m === 'group' ? undefined : changeKind(m);
+              // leaving group mode drops what was entered for it, after asking
+              if (groupMode && drafts.length > 0) return setLeaveAsk(m);
+              switchMode(m);
+            }}
+            options={[
+              { value: 'expense', label: t('tx.expense'), color: c.expense },
+              { value: 'income', label: t('tx.income'), color: c.income },
+              ...(editId ? [] : [{ value: 'group' as const, label: t('group.title'), color: groupColor, icon: 'group' as const }]),
+            ]}
+          />
         )}
       </View>
 
@@ -409,12 +454,6 @@ export default function AddScreen() {
             )}
           </Animated.View>
         </Animated.View>
-        {step === 'amount' && canStartSplit && !expr && (
-          <Tap onPress={() => router.replace('/split/new')} scaleTo={0.96} accessibilityLabel={t('split.title')} style={s.splitPill}>
-            <Icon name="split" size={16} color={c.muted} />
-            <Text style={s.splitPillText}>{t('split.title')}</Text>
-          </Tap>
-        )}
       </View>
 
       <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
@@ -459,7 +498,7 @@ export default function AddScreen() {
         {/* always in place, also while a part is entered: the keypad must not jump under the thumb */}
         <View style={s.saveRow}>
           {/* incomplete: they just don't respond — no message, no press animation */}
-          <Button title={t('common.save')} variant="primary" onPress={save} disabled={!ready} style={s.saveButton} />
+          <Button title={t('common.save')} variant="primary" onPress={save} disabled={!ready && !(groupMode && drafts.length > 0 && emptyEntry)} style={s.saveButton} />
           <Tap
             onPress={saveMore}
             disabled={!ready}
@@ -472,6 +511,20 @@ export default function AddScreen() {
           </Tap>
         </View>
       </Animated.View>
+      <ConfirmSheet
+        visible={leaveAsk != null}
+        title={t('group.discardTitle')}
+        lines={[t('group.discardText', { n: drafts.length })]}
+        confirm={t('group.leave')}
+        danger
+        onClose={() => setLeaveAsk(null)}
+        onConfirm={() => {
+          const next = leaveAsk;
+          setLeaveAsk(null);
+          if (next === 'back') return setTimeout(() => router.back(), SHEET_CLOSE_MS);
+          if (next) switchMode(next);
+        }}
+      />
     </View>
   );
 }
@@ -534,20 +587,6 @@ const useStyles = makeStyles((c, t) =>
     partSum: { ...t.callout, color: c.text, fontVariant: ['tabular-nums'] },
     partGap: { width: 40 },
     pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, maxWidth: '100%' },
-    splitPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      position: 'absolute',
-      bottom: 8,
-      alignSelf: 'center',
-      gap: 4,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.border,
-    },
-    splitPillText: { ...t.callout, color: c.muted },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen
     bottomShrink: { flexShrink: 1 },

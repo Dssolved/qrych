@@ -6,6 +6,7 @@ import { initReactI18next, useTranslation } from 'react-i18next';
 import { getSettings, type LangPref, useSettings } from '@/lib/settings';
 
 import { en } from './en';
+import { ensurePluralRules } from './plural';
 import { ru } from './ru';
 
 export type Lang = 'ru' | 'en';
@@ -16,6 +17,8 @@ export function resolveLang(pref: LangPref): Lang {
   const code = getLocales()[0]?.languageCode ?? 'ru';
   return code === 'en' ? 'en' : 'ru';
 }
+
+ensurePluralRules();
 
 // eslint-disable-next-line import/no-named-as-default-member -- the instance API is the documented one
 i18n.use(initReactI18next).init({

@@ -39,6 +39,9 @@ export function suggestNotes(history: NoteUse[], opts: { query: string; category
   return scored.filter((s) => q || s.rank[0]).slice(0, opts.limit).map((s) => s.note);
 }
 
+/** The tags of an operation: whatever its items have, each once. */
+export const unionTags = (lists: (string[] | null | undefined)[]) => [...new Set(lists.flatMap((list) => list ?? []))];
+
 /** The tag being typed goes in too, when Save comes before it was added. */
 export function withDraftTag(tags: string[], draft: string): string[] {
   const tag = normalizeTag(draft);

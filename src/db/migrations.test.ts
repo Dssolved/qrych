@@ -122,3 +122,44 @@ describe('fixed spending migration', () => {
     expect(db.prepare("SELECT fixed FROM categories WHERE name = 'Своя'").get()).toEqual({ fixed: 0 });
   });
 });
+
+describe('tags on items migration', () => {
+  it('moves tags down to items, a group\'s to its operations, and drops the column', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, 0, 12);
+    const add = (sql: string) => Number(db.prepare(sql).run().lastInsertRowid);
+    const receipt = add(`INSERT INTO transactions (kind, source, status, total, occurred_at, tags) VALUES ('expense', 'qr', 'ok', 300, '2026-09-01T10:00:00', '["старый"]')`);
+    const group = add(`INSERT INTO transactions (kind, source, status, total, occurred_at, tags, title) VALUES ('expense', 'group', 'ok', 200, '2026-09-02T10:00:00', '["поездка"]', 'С')`);
+    const tagged = add(`INSERT INTO transactions (kind, source, status, total, occurred_at, tags, parent_id) VALUES ('expense', 'manual', 'ok', 100, '2026-09-02T10:00:00', '["свой","поездка"]', ${group})`);
+    const plain = add(`INSERT INTO transactions (kind, source, status, total, occurred_at, parent_id) VALUES ('expense', 'manual', 'ok', 100, '2026-09-02T10:00:00', ${group})`);
+    const none = add(`INSERT INTO transactions (kind, source, status, total, occurred_at) VALUES ('expense', 'manual', 'ok', 50, '2026-09-03T10:00:00')`);
+    const item = (tx: number, name: string) => db.prepare('INSERT INTO items (transaction_id, name, price, sum) VALUES (?, ?, 1, 1)').run(tx, name);
+    item(receipt, 'r1');
+    item(receipt, 'r2');
+    item(tagged, 'tagged');
+    item(plain, 'plain');
+    item(none, 'none');
+
+    migrate(db, 13, 13);
+
+    const tagsOf = (name: string) => (db.prepare('SELECT tags FROM items WHERE name = ?').get(name) as { tags: string | null }).tags;
+    expect(tagsOf('r1')).toBe('["старый"]');
+    expect(tagsOf('r2')).toBe('["старый"]');
+    expect(JSON.parse(tagsOf('tagged')!).sort()).toEqual(['поездка', 'свой']);
+    expect(tagsOf('plain')).toBe('["поездка"]');
+    expect(tagsOf('none')).toBeNull();
+    expect(db.prepare("SELECT count(*) n FROM pragma_table_info('transactions') WHERE name = 'tags'").get()).toEqual({ n: 0 });
+  });
+});
+
+describe('group source migration', () => {
+  it('calls the old splits groups and touches nothing else', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, 0, 14);
+    db.exec(`INSERT INTO transactions (kind, source, status, total, occurred_at, title) VALUES ('expense', 'split', 'ok', 300, '2026-09-01T10:00:00', 'Поездка')`);
+    db.exec(`INSERT INTO transactions (kind, source, status, total, occurred_at) VALUES ('expense', 'manual', 'ok', 100, '2026-09-01T10:00:00')`);
+    migrate(db, 15, 15);
+    expect(db.prepare('SELECT source FROM transactions ORDER BY id').all()).toEqual([{ source: 'group' }, { source: 'manual' }]);
+  });
+});
+

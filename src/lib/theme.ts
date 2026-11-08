@@ -58,6 +58,9 @@ export function categoryColor(c: Palette, key: string | null | undefined) {
   return (k && c.categories[k]) || c.categories.other;
 }
 
+/** The palette's colors to pick from for anything that is not income. */
+export const expenseColorKeys = (c: Palette) => Object.keys(c.categories).filter((key) => !key.startsWith('income.'));
+
 export function navTheme(c: Palette): Theme {
   const base = c.scheme === 'dark' ? DarkTheme : DefaultTheme;
   return {

@@ -6,7 +6,7 @@ import { type MmCategory, type MmOperation, type MmSummary, type MmTransaction, 
 
 import { sql, writeSnapshot } from './backupFiles';
 import { clearMonthCache } from './monthCache';
-import { syncAllSplits } from './repo';
+import { syncAllGroups } from './repo';
 import { countMmImported, deleteMmImport, importedMmIds, writeMmImport } from './mmWrite';
 
 export type MmPicked = { transactions: MmTransaction[]; summary: MmSummary } | { error: 'notMm' } | null;
@@ -68,6 +68,6 @@ export const countImportedMm = () => countMmImported(sql);
 /** Removes everything imported from MM; manual entries and receipts stay. */
 export function removeImportedMm() {
   deleteMmImport(sql);
-  syncAllSplits();
+  syncAllGroups();
   clearMonthCache();
 }

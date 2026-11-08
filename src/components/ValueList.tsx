@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ValueUse } from '@/db/repo';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
 import { Tap } from './Tap';
@@ -24,6 +24,8 @@ export function ValueList({
   rename,
   remove,
   texts,
+  colors,
+  children,
 }: {
   uses: ValueUse[];
   saved: string[];
@@ -32,6 +34,9 @@ export function ValueList({
   rename: (from: string, to: string) => void;
   remove: (value: string) => void;
   texts: { add: string; name: string; empty: string; deleteHint: string; footer?: string };
+  /** values can have a color: how to show it, the palette keys to pick from (null is back to the default), and the pick */
+  children?: ReactNode;
+  colors?: { of: (value: string) => string; choices: string[]; pick: (value: string, key: string | null) => void; title: string };
 }) {
   const { t } = useTranslation();
   const c = usePalette();
@@ -39,6 +44,7 @@ export function ValueList({
   const [confirming, setConfirming] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [coloring, setColoring] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     const used = new Set(uses.map((u) => u.value));
@@ -70,7 +76,8 @@ export function ValueList({
       ) : (
         <Card style={s.list}>
           {rows.map((row, i) => (
-            <Tap key={row.value} highlight scaleTo={1} onPress={() => setRenaming(row.value)} style={[s.row, i > 0 && s.divider]}>
+            <View key={row.value}>
+            <Tap highlight scaleTo={1} onPress={() => setRenaming(row.value)} style={[s.row, i > 0 && s.divider]}>
               {row.locked ? (
                 <View style={s.lockedGap} />
               ) : confirming === row.value ? (
@@ -78,12 +85,15 @@ export function ValueList({
               ) : (
                 <IconButton icon="remove" size={22} color={c.danger} onPress={() => setConfirming(row.value)} label={t('common.delete')} />
               )}
-              <View style={s.pill}>
-                <Text style={s.pillText} numberOfLines={1}>
+              <View style={[s.pill, colors && { borderColor: colors.of(row.value) }]}>
+                <Text style={[s.pillText, colors && { color: colors.of(row.value) }]} numberOfLines={1}>
                   {row.value}
                 </Text>
               </View>
               <Text style={s.count}>{row.count}</Text>
+              {colors && confirming !== row.value && (
+                <Tap onPress={() => setColoring(coloring === row.value ? null : row.value)} hitSlop={8} scaleTo={0.85} accessibilityLabel={colors.title} style={[s.colorDot, { backgroundColor: colors.of(row.value) }]} />
+              )}
               {confirming === row.value ? (
                 <Button title={t('common.delete')} variant="danger" style={s.delete} onPress={() => applyDelete(row.value)} />
               ) : (
@@ -92,12 +102,31 @@ export function ValueList({
                 </View>
               )}
             </Tap>
+            {colors && coloring === row.value && (
+              <View style={s.swatches}>
+                {/* the first is the default look: no color of its own */}
+                {[null, ...colors.choices].map((key) => (
+                  <Tap
+                    key={key ?? 'default'}
+                    onPress={() => {
+                      colors.pick(row.value, key);
+                      setColoring(null);
+                    }}
+                    scaleTo={0.85}
+                    style={s.swatchRing}>
+                    <View style={[s.swatch, { backgroundColor: key ? categoryColor(c, key).color : c.accent }]} />
+                  </Tap>
+                ))}
+              </View>
+            )}
+            </View>
           ))}
         </Card>
       )}
       {confirming && <Text style={s.hint}>{texts.deleteHint}</Text>}
       <Button title={texts.add} icon="add" onPress={() => setAdding(true)} />
       {texts.footer && <Text style={s.hint}>{texts.footer}</Text>}
+      {children}
 
       {adding && <TextDialog title={texts.add} onSave={add} onClose={() => setAdding(false)} />}
       {renaming != null && (
@@ -118,6 +147,10 @@ const useStyles = makeStyles((c, t) =>
     pillText: { ...t.callout, color: c.accent },
     count: { ...t.footnote, color: c.muted, marginRight: 'auto', fontVariant: ['tabular-nums'] },
     edit: { paddingLeft: 8 },
+    colorDot: { width: 20, height: 20, borderRadius: 10, marginLeft: 8 },
+    swatches: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingBottom: 10 },
+    swatchRing: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    swatch: { width: 28, height: 28, borderRadius: 14 },
     delete: { paddingVertical: 6, paddingHorizontal: 12 },
     hint: { ...t.footnote, color: c.muted, paddingHorizontal: 4 },
   }),

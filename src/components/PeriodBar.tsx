@@ -1,10 +1,10 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import * as Haptics from 'expo-haptics';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useDoubleTap } from '@/hooks/useDoubleTap';
 import { useLocale } from '@/i18n';
 import { shortMonthYear } from '@/lib/dates';
 
@@ -30,8 +30,6 @@ import { CalendarPicker } from './CalendarSheet';
 import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 import { IconButton, Segmented } from './ui';
-
-const DOUBLE_TAP_MS = 350;
 
 /**
  * Android: asks for a date with the system (Material 3) picker; resolves null when dismissed.
@@ -105,18 +103,10 @@ export function PeriodBar({
   };
 
   // a custom range opens its choices; the others go back to the period with today in it on a double tap
-  const lastLabelTap = useRef(0);
-  const onLabelTap = () => {
-    if (period.kind === 'custom') return setChoosing(true);
-    const now = Date.now();
-    if (now - lastLabelTap.current > DOUBLE_TAP_MS) {
-      lastLabelTap.current = now;
-      return;
-    }
-    lastLabelTap.current = 0;
-    Haptics.selectionAsync();
-    onChange(periodAt(period.kind, new Date()));
-  };
+  const doubleTap = useDoubleTap(() => {
+    if (period.kind !== 'custom') onChange(periodAt(period.kind, new Date()));
+  });
+  const onLabelTap = () => (period.kind === 'custom' ? setChoosing(true) : doubleTap());
 
   const custom = period.kind === 'custom';
   const rangeOf = (p: Period) => {

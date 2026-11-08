@@ -1,0 +1,374 @@
+/// <reference types="node" />
+// The repo and the analytics on a real SQLite: groups, tags on items, places. The app's driver runs over node:sqlite.
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { drizzle } from 'drizzle-orm/expo-sqlite/driver';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import * as schema from './schema';
+
+vi.hoisted(() => {
+  (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
+});
+
+const sqlite = new DatabaseSync(':memory:');
+sqlite.exec('PRAGMA foreign_keys = ON;');
+const isRead = (s: string) => /^\s*(select|with)|returning/i.test(s);
+// a stand-in for expo-sqlite's database, only what drizzle calls
+const fake: any = {
+  execSync: (s: string) => sqlite.exec(s),
+  prepareSync: (s: string) => {
+    const st = sqlite.prepare(s);
+    return {
+      executeSync: (p: any[] = []) => {
+        const rows = isRead(s) ? (st.all(...p) as any[]) : (st.run(...p), []);
+        return { getAllSync: () => rows, getFirstSync: () => rows[0] ?? null, changes: 0, lastInsertRowId: 0 };
+      },
+      executeForRawResultSync: (p: any[] = []) => {
+        st.setReturnArrays(true);
+        const rows = isRead(s) ? (st.all(...p) as any[]) : (st.run(...p), []);
+        st.setReturnArrays(false);
+        return { getAllSync: () => rows, getFirstSync: () => rows[0] ?? null };
+      },
+      finalizeSync: () => {},
+    };
+  },
+  withTransactionSync: (fn: () => void) => {
+    sqlite.exec('BEGIN');
+    try {
+      fn();
+      sqlite.exec('COMMIT');
+    } catch (e) {
+      sqlite.exec('ROLLBACK');
+      throw e;
+    }
+  },
+};
+const db = drizzle(fake, { schema });
+vi.mock('./client', () => ({ db, sqlite: fake }));
+vi.mock('expo', () => ({}));
+vi.mock('expo-modules-core', () => ({}));
+vi.mock('expo-constants', () => ({ default: {} }));
+vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
+vi.mock('expo-sharing', () => ({}));
+vi.mock('expo-sqlite', () => ({ addDatabaseChangeListener: () => {} }));
+vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: () => null, setItemSync: () => {} } }));
+vi.mock('@/i18n', () => ({ default: { t: (k: string) => k }, i18n: { t: (k: string) => k }, useLocale: () => 'ru' }));
+vi.mock('@/lib/kaspiNotifications', () => ({ drainCollected: () => [] }));
+vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => null }));
+
+const r = await import('./repo');
+const { DEFAULT_CATEGORIES } = await import('./defaultCategories');
+const a = await import('./analytics');
+
+for (const f of readdirSync('drizzle').filter((name) => name.endsWith('.sql')).sort()) {
+  for (const stmt of readFileSync(`drizzle/${f}`, 'utf8').split('--> statement-breakpoint')) if (stmt.trim()) sqlite.exec(stmt);
+}
+const rootId = (offset: number) => (sqlite.prepare(`SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 1 OFFSET ${offset}`).get() as { id: number }).id;
+const catA = rootId(0);
+const catB = rootId(1);
+const line = (amount: number, day = '10', store: string | null = null, tags: string[] = []) => ({ kind: 'expense' as const, amount, categoryId: catA, parts: [], note: null, store, counterparty: null, tags, occurredAt: `2026-05-${day}T12:00:00` });
+const group = { occurredAt: '2026-05-10T12:00:00', note: null, addTags: [], removeTags: [], places: [], newLines: [] };
+const P = { kind: 'month' as const, start: '2026-05-01', end: '2026-06-01' };
+const count = () => (sqlite.prepare('SELECT count(*) n FROM transactions').get() as { n: number }).n;
+const tagsOf = (id: number) => r.operationsTags([id]);
+
+beforeEach(() => {
+  sqlite.exec('DELETE FROM items; DELETE FROM transactions; DELETE FROM merchants;');
+});
+
+describe('group', () => {
+  it('counts through its operations, the list shows one row with their categories', () => {
+    const first = r.saveManual(line(1000));
+    const id = r.saveGroup({ ...group, title: ' Trip ', places: ['A'], existingIds: [first], newLines: [line(500, '11', 'A')] });
+    expect(count()).toBe(3);
+    expect(r.getTransaction(id)).toMatchObject({ total: 1500, source: 'group', title: 'Trip', places: ['A'] });
+    expect(r.getTransaction(first)!.parentId).toBe(id);
+    expect(a.periodTotal(P, 'expense')).toBe(1500);
+    expect(a.listMonthTransactions('2026-05').map((x) => x.id)).toEqual([id]);
+    const sums = a.listMonthItemSums('2026-05');
+    expect(sums.every((x) => x.transactionId === id)).toBe(true);
+    expect(sums).toHaveLength(2);
+  });
+
+  it('editing an operation changes the total; moved to another month it leaves, and one left is no group', () => {
+    const first = r.saveManual(line(1000));
+    const second = r.saveManual(line(2000));
+    const id = r.saveGroup({ ...group, title: 'T', existingIds: [first, second] });
+    r.saveManual(line(3000), second);
+    expect(r.getTransaction(id)!.total).toBe(4000);
+    r.saveManual({ ...line(3000), occurredAt: '2026-06-01T12:00:00' }, second);
+    expect(r.getTransaction(id)).toBeUndefined();
+    expect(r.getTransaction(first)!.parentId).toBeNull();
+    expect(r.getTransaction(second)!.parentId).toBeNull();
+  });
+
+  it('deleting an operation dissolves it, undo brings everything back', () => {
+    const first = r.saveManual(line(1000));
+    const second = r.saveManual(line(2000));
+    const id = r.saveGroup({ ...group, title: 'T', existingIds: [first, second] });
+    const undo = r.deleteTransaction(second);
+    expect(r.getTransaction(id)).toBeUndefined();
+    expect(r.getTransaction(first)!.parentId).toBeNull();
+    expect(a.periodTotal(P, 'expense')).toBe(1000);
+    undo();
+    expect(r.getTransaction(id)!.total).toBe(3000);
+    expect(r.getTransaction(first)!.parentId).toBe(id);
+    expect(r.getTransaction(second)!.parentId).toBe(id);
+    expect(r.getItems(second)).toHaveLength(1);
+    expect(a.periodTotal(P, 'expense')).toBe(3000);
+  });
+
+  it('deleting it: the operations go back to the list, or go too', () => {
+    const first = r.saveManual(line(1000));
+    const second = r.saveManual(line(2000));
+    r.deleteGroup(r.saveGroup({ ...group, title: 'T', existingIds: [first, second] }), false);
+    expect(count()).toBe(2);
+    expect(r.getTransaction(first)!.parentId).toBeNull();
+    r.deleteGroup(r.saveGroup({ ...group, title: 'T', existingIds: [first, second] }), true);
+    expect(count()).toBe(0);
+  });
+
+  it('editing a saved one: an operation taken out returns to the list', () => {
+    const [x, y, z] = [r.saveManual(line(1000)), r.saveManual(line(2000)), r.saveManual(line(4000))];
+    const id = r.saveGroup({ ...group, title: 'T', existingIds: [x, y, z] });
+    r.saveGroup({ ...group, id, title: 'T2', note: 'n', occurredAt: '2026-05-12T12:00:00', existingIds: [x, y] });
+    expect(r.getTransaction(id)).toMatchObject({ total: 3000, title: 'T2', note: 'n' });
+    expect(r.getTransaction(z)!.parentId).toBeNull();
+    expect(r.groupCandidates('2026-05', []).map((c) => c.id)).toEqual([z]);
+  });
+
+  it('an operation taken from another group does not leave that one empty', () => {
+    const [x, y, z] = [r.saveManual(line(1000)), r.saveManual(line(2000)), r.saveManual(line(4000))];
+    const old = r.saveGroup({ ...group, title: 'Old', existingIds: [x, y] });
+    r.saveGroup({ ...group, title: 'New', existingIds: [x, z] });
+    expect(r.getTransaction(old)).toBeUndefined();
+    expect(r.getTransaction(y)!.parentId).toBeNull();
+  });
+});
+
+describe('deleting items and categories', () => {
+  it('keeps totals right and history readable', () => {
+    const own = (name: string) => r.createCategory({ kind: 'expense', parentId: null, name, icon: '', color: null, fixed: false });
+    const [first, second] = [own('Первая'), own('Вторая')];
+    const id = r.saveManual({ ...line(5000), categoryId: first, parts: [{ categoryId: second, amount: 2000 }] });
+    const undo = r.deleteItem(r.getItems(id)[1].id);
+    expect(r.getTransaction(id)!.total).toBe(3000);
+    undo();
+    expect(r.getTransaction(id)!.total).toBe(5000);
+    r.deleteCategory(second, true);
+    expect(r.getTransaction(id)!.total).toBe(3000);
+    expect(r.getItems(id)).toHaveLength(1);
+    r.deleteCategory(first, false);
+    expect(sqlite.prepare('SELECT deleted FROM categories WHERE id = ?').get(first)).toEqual({ deleted: 1 });
+    expect(r.getItems(id)[0].categoryId).toBe(first);
+  });
+});
+
+describe('tags live on items', () => {
+  it('a tag on one item counts only its sum, on the whole receipt all of it', () => {
+    const q = Number(sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name) VALUES ('expense', 'qr', 'ok', 20000, '2026-05-05T10:00:00', 'Magnum')").run().lastInsertRowid);
+    const put = (name: string, sum: number) => Number(sqlite.prepare('INSERT INTO items (transaction_id, name, price, sum, category_id) VALUES (?, ?, ?, ?, ?)').run(q, name, sum, sum, catB).lastInsertRowid);
+    const wine = put('вино', 5000);
+    put('хлеб', 15000);
+    r.setItemTags(wine, ['вечеринка']);
+    expect(a.tagSums(P, 'expense')).toEqual([{ tag: 'вечеринка', sum: 5000, times: 1 }]);
+    expect(a.taggedItems('вечеринка', 'expense')[0]).toMatchObject({ sum: 5000, itemCount: 2, storeName: 'Magnum' });
+    r.retagOperation(q, ['поездка'], []);
+    expect(a.tagSums(P, 'expense')).toEqual([{ tag: 'поездка', sum: 20000, times: 1 }, { tag: 'вечеринка', sum: 5000, times: 1 }]);
+    r.retagOperation(q, [], ['поездка']);
+    expect(tagsOf(q)).toEqual(['вечеринка']);
+  });
+
+  it('a manual entry: its parts carry the tags, undo brings them back, one operation counts once', () => {
+    const id = r.saveManual({ ...line(1000, '10', 'Кафе', ['кофе']), parts: [{ categoryId: catB, amount: 400 }] });
+    expect(a.taggedItems('кофе', 'expense').reduce((sum, x) => sum + x.sum, 0)).toBe(1000);
+    expect(r.tagUses().map((u) => u.categoryId).sort()).toEqual([catA, catB].sort());
+    expect(r.tagCounts()).toEqual([{ value: 'кофе', count: 1 }]);
+    const undo = r.deleteTransaction(id);
+    expect(a.taggedItems('кофе', 'expense')).toHaveLength(0);
+    undo();
+    expect(a.taggedItems('кофе', 'expense')).toHaveLength(2);
+  });
+
+  it('renaming into an existing tag merges them, deleting takes it off everywhere', () => {
+    const id = r.saveManual(line(100, '10', null, ['а', 'б']));
+    r.saveManual(line(200, '11', null, ['б']));
+    r.renameTag('а', 'б');
+    expect(tagsOf(id)).toEqual(['б']);
+    expect(r.tagCounts()).toEqual([{ value: 'б', count: 2 }]);
+    r.deleteTag('б');
+    expect(r.tagCounts()).toEqual([]);
+  });
+});
+
+describe('tags of a group', () => {
+  it('saving puts them on all its operations, new ones too, and takes removed ones off', () => {
+    const first = r.saveManual(line(100, '10', null, ['старый']));
+    const second = r.saveManual(line(200));
+    const id = r.saveGroup({ ...group, title: 'T', addTags: ['все'], removeTags: ['старый'], existingIds: [first, second], newLines: [line(50, '11', null, ['своя'])] });
+    expect(a.tagSums(P, 'expense').find((x) => x.tag === 'все')).toEqual({ tag: 'все', sum: 350, times: 3 });
+    expect(tagsOf(first)).toEqual(['все']);
+    expect(r.operationsTags(r.groupChildren(id)).sort()).toEqual(['все', 'своя']);
+    expect(a.listMonthItemSums('2026-05').flatMap((x) => x.tags ?? [])).toContain('все');
+  });
+
+  it('shows at once on the operations and comes off when not saved', () => {
+    const first = r.saveManual(line(100, '10', null, ['старый']));
+    const second = r.saveManual(line(200));
+    const snapshot: Parameters<typeof r.applyGroupTags>[0] = new Map();
+    r.applyGroupTags(snapshot, [first, second], ['все'], []);
+    expect(tagsOf(first)).toEqual(['старый', 'все']);
+    expect(tagsOf(second)).toEqual(['все']);
+    // a tag taken off the form again is gone from them
+    r.applyGroupTags(snapshot, [first, second], [], ['старый']);
+    expect(tagsOf(first)).toEqual([]);
+    expect(tagsOf(second)).toEqual([]);
+    // an operation taken out of the group goes back to what it had
+    r.applyGroupTags(snapshot, [second], ['все'], ['старый']);
+    expect(tagsOf(first)).toEqual(['старый']);
+    expect(tagsOf(second)).toEqual(['все']);
+    // not saved
+    r.applyGroupTags(snapshot, [], [], []);
+    expect(tagsOf(first)).toEqual(['старый']);
+    expect(tagsOf(second)).toEqual([]);
+  });
+});
+
+describe('places', () => {
+  const receipt = (name: string) => sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name, store_bin) VALUES ('expense', 'qr', 'ok', 700, '2026-05-12T10:00:00', ?, '123')").run(name);
+
+  it('a store from a receipt is locked, a typed place is not', () => {
+    r.saveManual(line(100, '10', 'Кафе'));
+    r.saveManual(line(100, '10', 'Такси'));
+    receipt('Кафе');
+    expect(r.placeCounts().find((p) => p.value === 'Кафе')).toEqual({ value: 'Кафе', count: 2, locked: true });
+    expect(r.placeCounts().find((p) => p.value === 'Такси')?.locked).toBe(false);
+  });
+
+  it('renaming holds for future receipts and for groups', () => {
+    const first = r.saveManual(line(100, '10', 'Кафе'));
+    const second = r.saveManual(line(100, '10', 'Такси'));
+    const id = r.saveGroup({ ...group, title: 'T', places: ['Кафе', 'Такси', 'Своё'], existingIds: [first, second] });
+    receipt('Кафе');
+    r.renamePlace('Кафе', 'Coffee');
+    expect(sqlite.prepare("SELECT name FROM merchants WHERE bin = '123'").get()).toEqual({ name: 'Coffee' });
+    expect(r.getTransaction(id)!.places).toEqual(['Coffee', 'Такси', 'Своё']);
+    expect(r.getTransaction(first)!.storeName).toBe('Coffee');
+  });
+
+  it('deleting clears manual entries and groups, a receipt keeps what it says', () => {
+    const first = r.saveManual(line(100, '10', 'Кафе'));
+    const second = r.saveManual(line(100, '10', 'Такси'));
+    const id = r.saveGroup({ ...group, title: 'T', places: ['Кафе', 'Такси'], existingIds: [first, second] });
+    receipt('Кафе');
+    r.deletePlace('Кафе');
+    expect(r.getTransaction(first)!.storeName).toBeNull();
+    expect(r.getTransaction(id)!.places).toEqual(['Такси']);
+    expect(r.placeCounts().find((p) => p.value === 'Кафе')).toEqual({ value: 'Кафе', count: 1, locked: true });
+  });
+
+  it('deleting clears imported entries too', () => {
+    sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name) VALUES ('expense', 'csv', 'ok', 100, '2026-05-12T10:00:00', 'Из файла')").run();
+    r.deletePlace('Из файла');
+    expect(r.placeCounts().some((p) => p.value === 'Из файла')).toBe(false);
+  });
+});
+
+describe('stats blocks', () => {
+  it('the biggest operations leave a group itself out, places cover manual entries', () => {
+    const first = r.saveManual(line(2000, '10', 'Новое'));
+    const second = r.saveManual(line(900));
+    r.saveGroup({ ...group, title: 'T', existingIds: [first, second] });
+    expect(a.biggestOperations(P, 'expense').map((x) => x.total)).toEqual([2000, 900]);
+    expect(a.placeSums(P, undefined, 'expense').map((p) => [p.name, p.sum])).toEqual([['Новое', 2000]]);
+  });
+});
+
+describe('places in suggestions', () => {
+  const names = () => r.storeUses().map((u) => u.name);
+
+  it('come from receipts, manual entries and groups alike', () => {
+    const first = r.saveManual(line(100, '10', 'Вручную'));
+    const second = r.saveManual(line(100, '10'));
+    r.saveGroup({ ...group, title: 'T', places: ['Из группы'], existingIds: [first, second] });
+    const q = sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name, store_bin) VALUES ('expense', 'qr', 'ok', 700, '2026-05-12T10:00:00', 'Чек', '123')").run();
+    expect(names()).toEqual(expect.arrayContaining(['Вручную', 'Из группы', 'Чек']));
+    sqlite.prepare('INSERT INTO items (transaction_id, name, price, sum, category_id) VALUES (?, ?, 700, 700, ?)').run(q.lastInsertRowid, 'x', catB);
+    r.renameMerchant('123', 'Переименованный');
+    expect(names()).toContain('Переименованный');
+    expect(names()).not.toContain('Чек');
+  });
+});
+
+describe('keeping only some tags', () => {
+  it('takes the others off every operation, the operations stay', () => {
+    const id = r.saveManual(line(100, '10', null, ['дом', 'свой']));
+    const other = r.saveManual(line(200, '11', null, ['свой']));
+    r.keepOnlyTags(['дом']);
+    expect(tagsOf(id)).toEqual(['дом']);
+    expect(tagsOf(other)).toEqual([]);
+    expect(count()).toBe(2);
+  });
+});
+
+describe('default tags', () => {
+  it('are offered once: one the user deleted does not come back', async () => {
+    const { ensureDefaultTags } = await import('@/lib/defaultTags');
+    const { getSettings, resetSettings, updateSettings } = await import('@/lib/settings');
+    resetSettings();
+    ensureDefaultTags();
+    const offered = getSettings().savedTags;
+    expect(offered.length).toBeGreaterThan(0);
+    updateSettings({ savedTags: [] });
+    ensureDefaultTags();
+    expect(getSettings().savedTags).toEqual([]);
+    resetSettings();
+    ensureDefaultTags();
+    expect(getSettings().savedTags).toEqual(offered);
+  });
+});
+
+// these change the categories themselves, so they run last
+describe('all categories at once', () => {
+  const live = () => (sqlite.prepare('SELECT count(*) n FROM categories WHERE deleted = 0').get() as { n: number }).n;
+  const fresh = () => DEFAULT_CATEGORIES.length;
+  const idOf = (key: string) => (sqlite.prepare('SELECT id FROM categories WHERE key = ?').get(key) as { id: number } | undefined)?.id;
+
+  it('deleting them keeps operations under their old names, or deletes them too', () => {
+    r.resetCategories();
+    const kept = r.saveManual({ ...line(100), categoryId: idOf('food')! });
+    expect(r.operationsInCategories()).toBe(1);
+    r.deleteAllCategories(false);
+    expect(live()).toBe(0);
+    expect(r.getItems(kept)[0].categoryId).toBe(idOf('food'));
+    expect(r.getTransaction(kept)!.total).toBe(100);
+    r.resetCategories();
+    r.deleteAllCategories(true);
+    expect(r.getTransaction(kept)).toBeUndefined();
+    expect(live()).toBe(0);
+    r.resetCategories();
+    expect(live()).toBe(fresh());
+  });
+
+  it('resetting brings back what was renamed, archived, deleted, and removes the user\'s own', () => {
+    r.resetCategories();
+    const food = idOf('food')!;
+    sqlite.prepare("UPDATE categories SET name = 'Жратва', renamed = 1, icon = 'x', archived = 1 WHERE id = ?").run(food);
+    r.deleteCategory(idOf('other')!);
+    const own = (name: string, parentId: number | null = null) => r.createCategory({ kind: 'expense', parentId, name, icon: '', color: null, fixed: false });
+    own('Пустая');
+    const usedRoot = own('Занятая');
+    const usedSub = own('Занятая подкатегория', usedRoot);
+    own('Пустая подкатегория', food);
+    const op = r.saveManual({ ...line(100), categoryId: usedSub });
+    r.resetCategories();
+    expect(sqlite.prepare('SELECT name, renamed, archived, deleted FROM categories WHERE id = ?').get(food)).toEqual({ name: 'Food', renamed: 0, archived: 0, deleted: 0 });
+    expect(idOf('other')).toBeDefined();
+    expect(sqlite.prepare("SELECT count(*) n FROM categories WHERE name IN ('Пустая', 'Пустая подкатегория')").get()).toEqual({ n: 0 });
+    expect(sqlite.prepare('SELECT deleted FROM categories WHERE id = ?').get(usedSub)).toEqual({ deleted: 1 });
+    expect(sqlite.prepare('SELECT deleted FROM categories WHERE id = ?').get(usedRoot)).toEqual({ deleted: 1 });
+    expect(r.getItems(op)[0].categoryId).toBe(usedSub);
+    expect(live()).toBe(fresh());
+  });
+});

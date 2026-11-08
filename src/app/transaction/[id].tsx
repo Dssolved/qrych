@@ -20,17 +20,19 @@ import {
   getItems,
   getTransaction,
   renameMerchant,
+  retagOperation,
+  setItemTags,
   setItemCategory,
   setTransactionCategory,
   setTransactionDate,
   setTransactionNote,
-  setTransactionTags,
 } from '@/db/repo';
 import type { Item, Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
+import { unionTags } from '@/lib/notes';
 import { formatMoney } from '@/lib/money';
 import { cleanAddress } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
@@ -42,8 +44,8 @@ import { useLocale } from '@/i18n';
 type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };
 
 export default function TransactionScreen() {
-  // inSplit: opened from a split's screen, which may hold it unsaved: from here no other split can claim it
-  const { id: idParam, notice, inSplit } = useLocalSearchParams<{ id: string; notice?: string; inSplit?: string }>();
+  // inGroup: opened from a group's screen, which may hold it unsaved: from here no other group can claim it
+  const { id: idParam, notice, inGroup } = useLocalSearchParams<{ id: string; notice?: string; inGroup?: string }>();
   const id = Number(idParam);
   usePerfMount('transaction screen', 'tx');
   const { t } = useTranslation();
@@ -53,8 +55,8 @@ export default function TransactionScreen() {
   const s = useStyles();
   const tx = useDbQuery(() => getTransaction(id), ['transactions'], id);
   const items = useDbQuery(() => getItems(id), ['items'], id);
-  const splitId = tx?.parentId ?? null;
-  const split = useDbQuery(() => (splitId != null ? getTransaction(splitId) : undefined), ['transactions'], splitId ?? 0);
+  const groupId = tx?.parentId ?? null;
+  const group = useDbQuery(() => (groupId != null ? getTransaction(groupId) : undefined), ['transactions'], groupId ?? 0);
   const [picking, setPicking] = useState<Picking>();
   const [renaming, setRenaming] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
@@ -77,9 +79,10 @@ export default function TransactionScreen() {
   }, [id, waiting, stale]);
 
   if (!tx) return null;
-  if (tx.source === 'split') return <Redirect href={`/split/${id}`} />;
+  if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;
 
   const isReceipt = tx.source === 'qr';
+  const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
 
@@ -119,17 +122,13 @@ export default function TransactionScreen() {
           headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {noticeText && <Text style={s.notice}>{noticeText}</Text>}
 
         {!isReceipt ? (
-          <ManualSummary
-            tx={tx}
-            items={items}
-            onCategory={() => setPicking({ mode: 'all' })}
-          />
+          <ManualSummary tx={tx} items={items} />
         ) : (
-        <Card>
+        <Card style={{ gap: 2 }}>
           {/* a receipt OFD has not given yet has no store: only the date and the total from the QR */}
           {(!isReceipt || !!tx.storeName) && (
             <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
@@ -146,7 +145,13 @@ export default function TransactionScreen() {
             {tx.status === 'ok' && <Icon name="edit" size={14} color={c.faint} />}
           </Pressable>
           <NoteField id={id} initial={tx.note ?? ''} />
-          <TagField tags={tx.tags ?? []} onChange={(tags) => setTransactionTags(id, tags)} />
+          {items.length > 0 && (
+            <TagField
+              tags={tags}
+              placeholder={t('tx.tagAll')}
+              onChange={(next) => retagOperation(id, next.filter((tag) => !tags.includes(tag)), tags.filter((tag) => !next.includes(tag)))}
+            />
+          )}
           <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
         )}
@@ -234,12 +239,12 @@ export default function TransactionScreen() {
         {!isReceipt && (
           <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />
         )}
-        {inSplit ? null : split ? (
-          <Button title={t('split.partOf', { name: split.title ?? '' })} icon="split" onPress={() => openScreen(`/split/${split.id}`)} />
+        {inGroup ? null : group ? (
+          <Button title={t('group.partOf', { name: group.title ?? '' })} icon="group" onPress={() => openScreen(`/group/${group.id}`)} />
         ) : (
           tx.kind === 'expense' &&
           tx.status === 'ok' && (
-            <Button title={t('split.create')} icon="split" onPress={() => openScreen({ pathname: '/split/[id]', params: { id: 'new', from: String(id) } })} />
+            <Button title={t('group.create')} icon="group" onPress={() => openScreen({ pathname: '/group/[id]', params: { id: 'new', from: String(id) } })} />
           )
         )}
       </ScrollView>
@@ -253,6 +258,7 @@ export default function TransactionScreen() {
         onClose={() => setPicking(undefined)}
         onPick={onPick}
         key={pickedItem?.id ?? 'all'}
+        header={pickedItem && <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />}
       />
 
       <CalendarSheet
@@ -318,6 +324,7 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
           )}
         </View>
         )}
+        {isReceipt && !!item.tags?.length && <TagPills tags={item.tags} small />}
       </View>
       <Text style={s.itemSum}>{formatMoney(item.sum)}</Text>
       {onRemove && <IconButton icon="close" size={18} color={c.faint} onPress={onRemove} label={t('common.delete')} />}
@@ -326,24 +333,17 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
 }
 
 /**
- * A manual entry: amount first, then where and when, the comment, and its category as a tappable row
+ * A manual entry: amount first, then where and when, the comment, and its category; all edited with Edit
  * (a split purchase lists its parts below instead).
  */
-function ManualSummary({
-  tx,
-  items,
-  onCategory,
-}: {
-  tx: Transaction;
-  items: Item[];
-  onCategory: () => void;
-}) {
+function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
   const { t } = useTranslation();
   const loc = useLocale();
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
   const only = items.length === 1 ? items[0] : undefined;
+  const tags = unionTags(items.map((it) => it.tags));
   return (
     <>
       <Card style={{ gap: 2 }}>
@@ -354,24 +354,21 @@ function ManualSummary({
         {tx.counterparty && <Text style={s.store}>{t('tx.from', { name: tx.counterparty })}</Text>}
         <Text style={s.muted}>{formatDateTime(tx.occurredAt, loc)}</Text>
         {!!tx.note && <Text style={s.noteText}>{tx.note}</Text>}
-        {!!tx.tags?.length && (
+        {tags.length > 0 && (
           <View style={{ marginTop: 8 }}>
-            <TagPills tags={tx.tags} />
+            <TagPills tags={tags} />
           </View>
         )}
         {/* entered by hand while OFD was late: the receipt may still come */}
         {!!tx.qrUrl && !isStale(tx.occurredAt) && <Text style={s.small}>{t('tx.receiptMayCome')}</Text>}
       </Card>
       {only && (
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <Tap highlight onPress={onCategory} style={s.categoryRow}>
-            <EmojiTile emoji={cats.icon(only.categoryId)} colorKey={cats.colorKey(only.categoryId)} size={40} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.meta}>{t('add.category')}</Text>
-              <Text style={s.itemName}>{cats.fullName(only.categoryId)}</Text>
-            </View>
-            <Icon name="chevronRight" size={22} color={c.faint} />
-          </Tap>
+        <Card style={s.categoryRow}>
+          <EmojiTile emoji={cats.icon(only.categoryId)} colorKey={cats.colorKey(only.categoryId)} size={40} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.meta}>{t('add.category')}</Text>
+            <Text style={s.itemName}>{cats.fullName(only.categoryId)}</Text>
+          </View>
         </Card>
       )}
     </>
@@ -427,7 +424,7 @@ const useStyles = makeStyles((c, t) =>
     noteText: { ...t.body, color: c.text, marginTop: 8 },
     categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
     noteInput: { ...t.subhead, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },
-    total: { ...t.display, color: c.text, marginTop: 12, fontVariant: ['tabular-nums'] },
+    total: { ...t.display, color: c.text, marginTop: 8, fontVariant: ['tabular-nums'] },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     statusTitle: { ...t.callout, fontWeight: '600', color: c.warning },
     warn: { ...t.footnote, color: c.warning },

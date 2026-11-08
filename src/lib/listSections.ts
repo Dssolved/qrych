@@ -1,10 +1,11 @@
 // Groups the month's transactions into day sections for the main list, with day and month totals.
 import type { Transaction } from '@/db/schema';
 import type { CategoryIndex } from '@/hooks/useCategories';
+import { unionTags } from '@/lib/notes';
 
-export type ItemSum = { transactionId: number; categoryId: number | null; sum: number };
+export type ItemSum = { transactionId: number; categoryId: number | null; sum: number; tags?: string[] | null };
 
-export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string };
+export type Row = Transaction & { icon: string; colorKey: string | null; title: string; subtitle: string; tags: string[] };
 
 export type DaySection = {
   /** "YYYY-MM-DD" */
@@ -23,7 +24,9 @@ const countsInTotals = (tx: Pick<Transaction, 'status'>) => tx.status === 'ok' |
 
 export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, receiptLabel: string) {
   const perTx = new Map<number, Map<number | null, number>>();
+  const tagsOf = new Map<number, (string[] | null | undefined)[]>();
   for (const it of sums) {
+    tagsOf.set(it.transactionId, [...(tagsOf.get(it.transactionId) ?? []), it.tags]);
     const m = perTx.get(it.transactionId) ?? new Map<number | null, number>();
     m.set(it.categoryId, (m.get(it.categoryId) ?? 0) + it.sum);
     perTx.set(it.transactionId, m);
@@ -43,11 +46,11 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
     const names = ranked.map(([id]) => cats.fullName(id));
     const categoriesLine = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
 
-    // a split: its name. Several categories (a receipt, a split purchase): where it was is what tells it apart.
+    // a group: its name. Several categories (a receipt, a split purchase): where it was is what tells it apart.
     // one category: the category, and where it was goes under it
     let title: string;
     let details: (string | null)[];
-    if (tx.source === 'split') {
+    if (tx.source === 'group') {
       title = tx.title ?? receiptLabel;
       details = [tx.places?.join(', ') ?? null, categoriesLine];
     } else if (tx.source === 'qr') {
@@ -72,7 +75,7 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
         section.expense += tx.total;
       }
     }
-    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle });
+    section.data.push({ ...tx, icon: cats.icon(top), colorKey: cats.colorKey(top), title, subtitle, tags: unionTags(tagsOf.get(tx.id) ?? []) });
   }
 
   return { sections: [...byDay.values()], expense, income };

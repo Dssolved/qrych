@@ -12,6 +12,7 @@ import { UndoBanner } from '@/components/UndoBanner';
 import { autoBackupIfDue } from '@/db/backupFiles';
 import { db } from '@/db/client';
 import { checkPending } from '@/db/receiptChecks';
+import { ensureDefaultTags } from '@/lib/defaultTags';
 import { importCollectedNotifications, recheckMismatches, reguessReceiptItems } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
@@ -65,6 +66,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (success) perfReport('migrations done', 'app');
   }, [success]);
+
+  useEffect(ensureDefaultTags, []);
 
   // daily backup into the picked folder: when the app opens or comes to the front, a few seconds
   // after the main screen is up, so it never slows the start (no background task of the OS)
@@ -122,10 +125,11 @@ export default function RootLayout() {
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
-        <Stack.Screen name="split/[id]" options={{ title: '' }} />
+        <Stack.Screen name="group/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />
         <Stack.Screen name="categories/[id]" options={{ title: '' }} />
+        <Stack.Screen name="backup" options={{ title: t('settings.backup') }} />
         <Stack.Screen name="tags" options={{ title: t('tags.title') }} />
         <Stack.Screen name="places" options={{ title: t('places.title') }} />
         <Stack.Screen name="tag" options={{ title: '' }} />

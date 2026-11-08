@@ -26,7 +26,8 @@ export function HeroAmount({
   const s = useStyles();
   const c = usePalette();
   return (
-    <View onLayout={(e) => onRowLayout(e.nativeEvent.layout.y)}>
+    // the whole width: the notice above takes it, and a short amount like "0" must not squeeze it
+    <View style={s.wrap} onLayout={(e) => onRowLayout(e.nativeEvent.layout.y)}>
       {notice && <SavedNotice key={notice.at} text={notice.text} />}
       <Tap onPress={onPress} disabled={!onPress} scaleTo={0.97}>
         <View style={s.amountRow}>
@@ -53,8 +54,10 @@ function SavedNotice({ text }: { text: string }) {
   return (
     <Animated.View style={[s.savedWrap, anim]} pointerEvents="none">
       <View style={s.saved}>
-      <Icon name="done" size={16} color={c.income} />
-      <Text style={s.savedText}>{text}</Text>
+      <Icon name="done" size={18} color={c.income} />
+      <Text style={s.savedText} numberOfLines={1}>
+        {text}
+      </Text>
       </View>
     </Animated.View>
   );
@@ -62,6 +65,7 @@ function SavedNotice({ text }: { text: string }) {
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
+    wrap: { alignSelf: 'stretch' },
     amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
     amount: { ...t.amount, fontVariant: ['tabular-nums'], flexShrink: 1 },
     currency: { ...t.largeTitle, fontWeight: '500', color: c.muted },
@@ -70,12 +74,12 @@ const useStyles = makeStyles((c, t) =>
     saved: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingVertical: 5,
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
       borderRadius: 999,
       backgroundColor: c.surface,
     },
-    savedText: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
+    savedText: { ...t.callout, fontWeight: '500', color: c.text, fontVariant: ['tabular-nums'] },
   }),
 );

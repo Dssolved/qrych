@@ -12,7 +12,7 @@ import { useKnownPlaces } from '@/hooks/useKnownValues';
 import { useLocale } from '@/i18n';
 import { formatDate, formatDay, fromLocalIso, isSameDay, withDay } from '@/lib/dates';
 import { suggestNotes } from '@/lib/notes';
-import { suggestStores } from '@/lib/stores';
+import { suggestStores, SUGGESTIONS_LIMIT } from '@/lib/stores';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { ROW_LAYOUT, Suggestions } from './Suggestions';
@@ -84,8 +84,8 @@ export function DetailsPanel({
   const noteChips = suggestNotes(history, { query: field === 'note' ? note : '', categoryId, limit: 6 })
     .filter((n) => n !== note)
     .map((n) => ({ label: n, apply: () => onNote(n) }));
-  const storeChips = suggestStores(places, { query: store, categoryId, limit: 8 }).map((n) => ({ label: n, apply: () => onStore(n) }));
-  const fromChips = suggestStores(sources, { query: counterparty, categoryId, limit: 8 }).map((n) => ({ label: n, apply: () => onCounterparty(n) }));
+  const storeChips = suggestStores(places, { query: store, categoryId, limit: SUGGESTIONS_LIMIT }).map((n) => ({ label: n, apply: () => onStore(n) }));
+  const fromChips = suggestStores(sources, { query: counterparty, categoryId, limit: SUGGESTIONS_LIMIT }).map((n) => ({ label: n, apply: () => onCounterparty(n) }));
 
   const pickDay = (d: Date) => {
     onDate(withDay(occurredAt, d));
