@@ -88,6 +88,9 @@ src/app/tags.tsx, places.tsx  настройки тегов и мест на о�
 src/app/tag.tsx         статистика тега: сумма за период и за всё время, график, категории, места, операции
 src/app/stats-blocks.tsx  какие блоки показывать на вкладке статистики; добавляемые блоки в `components/StatsBlocks.tsx`
 src/components/OperationRow.tsx  строка операции в коротких списках
+src/components/ItemTypeRow.tsx, TypePicker.tsx  тип позиции в окне позиции и его выбор (по разделам, смена типа из Нацкаталога — с подтверждением)
+src/components/LearnSheet.tsx  «А в следующий раз?» после правки категории или «Всё в одну категорию»; CategoryChip.tsx — категория плашкой
+src/components/StoreRules.tsx  магазины «всегда целиком в одну категорию» на экране «Места»
 src/app/backup.tsx      бэкап, восстановление, импорт и экспорт (из настроек)
 src/hooks/useTagColor.ts  цвет тега из настроек
 src/db/resetApp.ts      сброс всего приложения; встроенные категории в src/db/defaultCategories.ts
