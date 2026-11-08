@@ -75,6 +75,8 @@ describe('period queries use the date index', () => {
     expectIndexed(plan(() => a.merchantSums(october)));
     expectIndexed(plan(() => a.topProducts(october)));
     expectNoScan(plan(() => a.categoryPurchases(october, [1, 2], 'expense')));
+    expectNoScan(plan(() => a.typeSums(october, [1, 2], 'expense')));
+    expectNoScan(plan(() => a.typeProducts(october, [1, 2], 'expense', 'milk')));
   });
 
   it('stats over time: totals and category sums by month or day, receipts, places', () => {

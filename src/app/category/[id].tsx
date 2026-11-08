@@ -6,13 +6,15 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChangeBadge, LongTrendCard, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
 import { Tap } from '@/components/Tap';
 import { Card, EmojiTile } from '@/components/ui';
-import { categoryPurchases, periodTotal, placeSums } from '@/db/analytics';
+import { categoryPurchases, periodTotal, placeSums, typeProducts, typeSums } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
 import { useStatsTimeline } from '@/hooks/useStatsTimeline';
 import { useLocale } from '@/i18n';
+import { Icon } from '@/components/Icon';
+import type { ProductType } from '@/lib/productTypes';
 import { formatDay } from '@/lib/dates';
 import { openScreen } from '@/lib/nav';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
@@ -51,6 +53,13 @@ export default function CategoryScreen() {
   const allTotal = useDbQuery(() => periodTotal(period, kind), [...tables], key);
   const places = useDbQuery(() => placeSums(period, ids, kind), [...tables], key);
   const purchases = useDbQuery(() => (restReady ? categoryPurchases(period, ids, kind) : []), [...tables], `${key}|${restReady}`);
+  // «Что покупал»: by product type; a tap opens the products of one type bought most often
+  const types = useDbQuery(() => (restReady ? typeSums(period, ids, kind) : []), [...tables], `${key}|${restReady}`);
+  const [openType, setOpenType] = useState<{ key: string; type: ProductType } | null>(null);
+  const openedType = openType?.key === key ? openType.type : null;
+  const typeTop = useDbQuery(() => (openedType ? typeProducts(period, ids, kind, openedType) : []), [...tables], `${key}|${openedType}`);
+  const typed = types.filter((x) => x.type != null);
+  const untyped = types.find((x) => x.type == null);
 
   // back to the short list when the period changes
   const [allShownFor, setAllShownFor] = useState<string | null>(null);
@@ -162,6 +171,55 @@ export default function CategoryScreen() {
           </Card>
         )}
 
+        {typed.length > 0 && (
+          <Card style={s.listCard}>
+            <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.whatBought')}</Text>
+            {typed.map((x) => {
+              const type = x.type!;
+              const open = openedType === type;
+              return (
+                <View key={type} style={s.rowBorder}>
+                  <Tap highlight scaleTo={1} onPress={() => setOpenType(open ? null : { key, type })} accessibilityRole="button" accessibilityState={{ expanded: open }} style={s.row}>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <View style={s.rowTop}>
+                        <Text style={s.rowName} numberOfLines={1}>
+                          {t(`ptype.${type}`)}
+                        </Text>
+                        <Text style={s.caption}>{t('stats.timesBought', { count: x.times })}</Text>
+                        <Text style={s.rowPercent}>{percent(x.sum, total)}</Text>
+                        <Text style={s.rowSum}>{money(x.sum)}</Text>
+                      </View>
+                      <View style={s.track}>
+                        <View style={[s.fill, { width: `${(x.sum / typed[0].sum) * 100}%`, backgroundColor: color }]} />
+                      </View>
+                    </View>
+                    <Icon name={open ? 'collapse' : 'expand'} size={20} color={c.faint} />
+                  </Tap>
+                  {open &&
+                    typeTop.map((p, i) => (
+                      <View key={`${p.name}${i}`} style={s.product}>
+                        <Text style={s.productName} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        <Text style={s.caption}>{`×${p.times}`}</Text>
+                        <Text style={s.productSum}>{money(p.sum)}</Text>
+                      </View>
+                    ))}
+                </View>
+              );
+            })}
+            {untyped && (
+              <View style={[s.row, s.rowBorder]}>
+                <Text style={[s.rowName, { color: c.muted, flex: 1 }]} numberOfLines={1}>
+                  {t('stats.whatBoughtNoType')}
+                </Text>
+                <Text style={s.rowPercent}>{percent(untyped.sum, total)}</Text>
+                <Text style={[s.rowSum, { color: c.muted }]}>{money(untyped.sum)}</Text>
+              </View>
+            )}
+          </Card>
+        )}
+
         {places.length > 0 && (
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.where')}</Text>
@@ -236,5 +294,8 @@ const useStyles = makeStyles((c, t) =>
     showAllText: { ...t.callout, fontWeight: '500', color: c.text },
     track: { height: 5, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
     fill: { height: 5, borderRadius: 3 },
+    product: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 28, paddingRight: 48, paddingVertical: 8 },
+    productName: { ...t.subhead, color: c.text, flex: 1 },
+    productSum: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
   }),
 );
