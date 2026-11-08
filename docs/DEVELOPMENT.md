@@ -99,9 +99,18 @@ APP_VARIANT=development npx expo run:ios --device
 - В окружении включён `NoDefaultCurrentDirectoryInExePath`: cmd не ищет программы в текущей папке, поэтому `gradlew.bat` и подобное вызывать по полному пути (так и сделано в `scripts/android.mjs`).
 
 ## Две версии приложения
-- **QRych** (`kz.qrych.app`) — настоящие данные пользователя. Ставится только пачкой и только когда пользователь скажет: `npm run apk` → `npm run apk:install`. Обновление ставится поверх, данные сохраняются.
-- **QRych Dev** (`kz.qrych.app.dev`) — для разработки и тестов, своя база (там сейчас демо-данные). Ставится `npm run apk:dev`; нужно только после нового нативного модуля или изменений `app.json` / `app.config.ts` / `plugins/` / иконок.
+- **QRych** (`kz.qrych.app`) — настоящие данные пользователя. Ставится только пачкой и только когда пользователь скажет, по шагам «Сборка настоящего QRych» ниже (`npm run apk`, репетиция миграций, установка через `push` + `pm install` — `npm run apk:install` часто виснет). Обновление ставится поверх, данные сохраняются.
+- **QRych Dev** (`kz.qrych.app.dev`) — для разработки и тестов, своя база (сейчас история из MM и несколько чеков, см. ROADMAP → «Состояние»). Ставится `npm run apk:dev`; нужно только после нового нативного модуля или изменений `app.json` / `app.config.ts` / `plugins/` / иконок.
 - В QRych Dev в настройках есть dev-раздел: переключатели **Palette · dev** и **Font · dev** (сравнение вариантов) и **Fill with demo data** (`src/db/demo.ts`). В настоящем QRych этого раздела нет (`__DEV__`), палитра там всегда ink, шрифт — Onest.
+
+## Сборка настоящего QRych
+Только по просьбе Артёма и пачкой. Так прошли установки 2026-11-04 и 2026-11-08:
+1. `master` свежий, проверки зелёные. Остановить Metro (процессы `node` с `dev.mjs` и `expo … start`).
+2. `npm run apk` в фоне (8–9 минут, делает `prebuild --clean` при смене варианта).
+3. Артём делает свежий бэкап в настоящем QRych («Сохранить сейчас»). Если в сборке новые миграции — скопировать бэкап с телефона **за пределы репозитория** (`adb pull /sdcard/Documents/QRych/qrych-backup-<дата>.json <временная папка>`; в Git Bash перед командой `MSYS_NO_PATHCONV=1`) и прогнать `node scripts/rehearse-migrations.mjs <путь>`: база в схеме бэкапа → новые миграции → сравнение операций, позиций, сумм по категориям, правил, магазинов. Любое `DIFF` — не ставить, разбираться.
+4. Проверить, что патч камеры в APK: строка `easeZoomTo` в `classes*.dex` (раздел «Патчи»).
+5. Установка: `adb install` часто висит, надёжнее сразу `adb push …/release/app-release.apk /data/local/tmp/qrych.apk` → `adb shell pm install -r /data/local/tmp/qrych.apk` → `adb shell rm /data/local/tmp/qrych.apk`; проверить `dumpsys package kz.qrych.app | grep lastUpdateTime`.
+6. Документация: CHANGELOG (что вошло), ROADMAP («Следующая сборка» пуста, «Состояние»), отдельным PR.
 
 ## Ежедневный цикл
 ```bash
@@ -149,6 +158,7 @@ adb shell dumpsys window | grep mCurrentFocus   # должно быть kz.qrych
 | Gradle: `llvm-strip` не запускается / ninja CMake падает без причины | Разовый сбой на Windows (файл занят). `scripts/build-apk.mjs` сам повторяет Gradle один раз; если упало дважды — запустить сборку ещё раз |
 | Скрипты висят на первом вызове `adb` | Завис adb-сервер (обычно после прерванных команд): перезапустить его, см. строку про `adb devices` |
 | Установка висит, а на телефоне окно Google Play Protect «Send app for a security check?» | Установка ждёт ответа в этом окне — его выбирает Артём (это настройка безопасности телефона), после ответа установка продолжается сама. Проверка фокуса: `adb shell dumpsys window | grep mCurrentFocus` → `PlayProtectDialogsActivity` |
+| `adb devices` пустой или команды adb молчат, хотя телефон подключён | Завис сервер adb (бывает после долгой сборки). `kill-server` может не помочь — убить все процессы: `Get-Process adb | Stop-Process -Force` (PowerShell), затем `adb start-server` |
 | `apk:dev` / `apk:install` собрали APK, но висят на «Performing Streamed Install» | Зависла установка через adb (бывает часто). Перезапустить adb (строка выше) и поставить вручную с таймаутом: `timeout 180 adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (для release — `.../release/app-release.apk`). Надёжнее собирать без `--install` (`node scripts/build-apk.mjs --dev`) и ставить так. Если и так висит — `adb push …/app-release.apk /data/local/tmp/qrych.apk`, затем `adb shell pm install -r /data/local/tmp/qrych.apk` (может не вернуть ответ, но поставить — проверять по `dumpsys package kz.qrych.app | grep lastUpdateTime`) |
 | В QRych Dev красный экран «Cannot find native module …» | JS уже использует новый нативный модуль, а на телефоне старая сборка (Fast Refresh успел прислать код до пересборки). Пройдёт после установки новой сборки |
 | Правка нативного кода модуля Expo (патч) не работает | Модуль подключён уже скомпилированным; добавить его в `expo.autolinking.android.buildFromSource` в `package.json` (см. «Патчи») |
