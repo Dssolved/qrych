@@ -9,6 +9,7 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 
 import type { Period } from '@/lib/period';
+import type { ProductType } from '@/lib/productTypes';
 
 import { db } from './client';
 import { items, type Kind, type Transaction, transactions } from './schema';
@@ -156,6 +157,38 @@ export function topProducts(p: Period, limit = 5) {
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, 'expense'), eq(transactions.source, 'qr')))
+    .groupBy(key)
+    .orderBy(desc(sql`count(*)`), desc(sql`sum(${items.sum})`))
+    .limit(limit)
+    .all();
+}
+
+/** What was bought in some categories by product type (null = no type: manual entries, imports), biggest first. */
+export function typeSums(p: Period, categoryIds: number[] | null, kind: Kind) {
+  if (categoryIds?.length === 0) return [];
+  return db
+    .select({ type: items.type, sum: sql<number>`sum(${items.sum})`, times: sql<number>`count(*)` })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds)))
+    .groupBy(items.type)
+    .orderBy(desc(sql`sum(${items.sum})`))
+    .all();
+}
+
+/** The products of one type bought most often in some categories: same NTIN, or the same raw line without one. */
+export function typeProducts(p: Period, categoryIds: number[] | null, kind: Kind, type: ProductType, limit = 5) {
+  if (categoryIds?.length === 0) return [];
+  const key = sql`coalesce(${items.ntin}, ${items.nameRaw}, ${items.name})`;
+  return db
+    .select({
+      name: sql<string>`max(${items.name})`,
+      times: sql<number>`count(*)`,
+      sum: sql<number>`sum(${items.sum})`,
+    })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds), eq(items.type, type)))
     .groupBy(key)
     .orderBy(desc(sql`count(*)`), desc(sql`sum(${items.sum})`))
     .limit(limit)
