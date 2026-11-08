@@ -262,7 +262,14 @@ export default function TransactionScreen() {
         visible={!!picking}
         kind={tx.kind}
         title={pickedItem ? pickedItem.name : t('tx.allOneTitle')}
-        subtitle={pickedItem ? [pickedItem.brand, formatMoney(pickedItem.sum)].filter(Boolean).join(' · ') : undefined}
+        // the line as the receipt has it, under the cleaned name (DECISIONS «Названия позиций из чека»)
+        subtitle={
+          pickedItem
+            ? [pickedItem.nameRaw && pickedItem.nameRaw !== pickedItem.name ? pickedItem.nameRaw : null, [pickedItem.brand, formatMoney(pickedItem.sum)].filter(Boolean).join(' · ')]
+                .filter(Boolean)
+                .join('\n')
+            : undefined
+        }
         selectedId={pickedItem?.categoryId}
         onClose={() => setPicking(undefined)}
         onPick={onPick}

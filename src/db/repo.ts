@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessCategoryKey } from '@/lib/autocat';
+import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
 import { type NoteUse, unionTags } from '@/lib/notes';
@@ -245,7 +246,8 @@ function makeGuesser(storeBin: string | null) {
       if (id) return { categoryId: id, categorySource: 'rule' };
     }
     if (storeCategory) return { categoryId: storeCategory, categorySource: 'store' };
-    const dictKey = guessCategoryKey(item.nameRaw);
+    // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
+    const dictKey = guessCategoryKey(`${item.nameRaw} ${cleanItemName(item.nameRaw).name}`);
     const id = dictKey ? byKey.get(dictKey) : undefined;
     return id ? { categoryId: id, categorySource: 'dict' } : { categoryId: null, categorySource: null };
   };
@@ -380,6 +382,19 @@ export function recheckMismatches() {
  * After a dictionary update, receipt items the dictionary guessed (or could not place) are guessed again,
  * so earlier receipts follow the new categories; anything picked by hand is left alone. Runs once per version.
  */
+/** Names of saved receipt items again from their raw lines, when the cleaning rules changed. */
+export function recleanReceiptItemNames() {
+  if (Storage.getItemSync('itemNameVersion') === String(ITEM_NAME_VERSION)) return;
+  const rows = db.select({ id: items.id, nameRaw: items.nameRaw, name: items.name, brand: items.brand }).from(items).where(isNotNull(items.nameRaw)).all();
+  db.transaction((t) => {
+    for (const row of rows) {
+      const { name, brand } = cleanItemName(row.nameRaw!);
+      if (name !== row.name || brand !== row.brand) t.update(items).set({ name, brand }).where(eq(items.id, row.id)).run();
+    }
+  });
+  Storage.setItemSync('itemNameVersion', String(ITEM_NAME_VERSION));
+}
+
 export function reguessReceiptItems() {
   if (Storage.getItemSync('dictionaryVersion') === String(DICTIONARY_VERSION)) return;
   const rows = db

@@ -4,6 +4,7 @@
 //   https://consumer.oofd.kz/?i=<fiscal id>&f=<kkm reg. number>&s=<total>&t=<YYYYMMDDTHHMMSS>
 // The page itself is backed by an open JSON endpoint that takes the same parameters.
 
+import { cleanItemName } from './itemName';
 import { toTiyn } from './money';
 
 export type OfdErrorCode =
@@ -140,17 +141,6 @@ export type ParsedReceipt = {
   mismatch: boolean;
 };
 
-/** "Kazakh name - Short russian name - BRAND" */
-export function splitItemName(raw: string): { name: string; brand: string | null } {
-  const parts = raw.split(' - ');
-  if (parts.length >= 3) {
-    const brand = parts.pop()!.trim();
-    const name = parts.pop()!.trim();
-    return { name: name || raw.trim(), brand: brand || null };
-  }
-  return { name: raw.trim(), brand: null };
-}
-
 const LEGAL_FORMS: [RegExp, string][] = [
   [/ТОВАРИЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ/i, 'ТОО'],
   [/ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ/i, 'ИП'],
@@ -212,7 +202,7 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     .map((it) => it.commodity)
     .filter((c): c is NonNullable<typeof c> => !!c?.name)
     .map((c) => {
-      const { name, brand } = splitItemName(c.name!);
+      const { name, brand } = cleanItemName(c.name!);
       return {
         name,
         nameRaw: c.name!,

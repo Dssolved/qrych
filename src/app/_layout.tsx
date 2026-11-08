@@ -13,7 +13,7 @@ import { autoBackupIfDue } from '@/db/backupFiles';
 import { db } from '@/db/client';
 import { checkPending } from '@/db/receiptChecks';
 import { ensureDefaultTags } from '@/lib/defaultTags';
-import { importCollectedNotifications, recheckMismatches, reguessReceiptItems } from '@/db/repo';
+import { importCollectedNotifications, recheckMismatches, recleanReceiptItemNames, reguessReceiptItems } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -41,6 +41,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!success) return;
     recheckMismatches();
+    recleanReceiptItemNames();
     reguessReceiptItems();
   }, [success]);
 
