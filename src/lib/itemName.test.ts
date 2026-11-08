@@ -42,6 +42,10 @@ describe('item names', () => {
     expect(name('Сиыр еті - Говядина 400 в/с - ФЕРМА')).toBe('Говядина 400 высший сорт');
   });
 
+  it('a brand the till cut short is written out', () => {
+    expect(name('4870000000012 Сүзбе Presid 9%200гр')).toBe('Творог President 9% 200 г');
+  });
+
   it('juice by the Kazakh part when the short name gives only the flavors', () => {
     expect(name('Тест шырыны 1л алма-алмұрт - Яблоко-груша 1л - ТЕСТ')).toBe('Сок яблоко-груша 1 л');
     expect(name('Тест шырыны 1л - Нектар персик 1л - ТЕСТ')).toBe('Нектар персик 1 л');

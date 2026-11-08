@@ -5,7 +5,7 @@
 // read it, and the receipt screen shows it on tap (DECISIONS «Названия позиций из чека»).
 
 /** Bump when the rules change: saved receipt items get their names again from name_raw on the next start. */
-export const ITEM_NAME_VERSION = 2;
+export const ITEM_NAME_VERSION = 3;
 
 /** "Kazakh name - Short russian name - BRAND" */
 export function splitItemName(raw: string): { name: string; brand: string | null; kazakh?: string } {
@@ -63,6 +63,8 @@ const ABBREVIATIONS: [RegExp, string][] = [
   [/(^|\s)карам\.\s*/giu, '$1карамель '],
 ];
 const SIZE = /(\d+(?:[.,]\d+)?) (г|кг|мл|л|шт)(?=\s|$)/u;
+// brands the till cut short, whole words: "Сүзбе Presid 5%200гр" (the catalog has "ТВОРОГ PRESIDENT")
+const BRANDS: Record<string, string> = { presid: 'President' };
 // packaging and container marks: say nothing about the product
 const PACKAGING = new Set(['пэт', 'тт/б', 'т/б', 'tga', 'ж/б', 'ст/б', 'с/б', 'м/у', 'пл/б', 'д/п', 'пэт.']);
 const UNITS: Record<string, string> = { гр: 'г', г: 'г', кг: 'кг', мл: 'мл', л: 'л', шт: 'шт', ш: 'шт' };
@@ -101,6 +103,7 @@ export function cleanItemName(raw: string): { name: string; brand: string | null
     const low = w.toLowerCase();
     if (HEADS[low]) return { text: HEADS[low], head: true };
     if (FLAVORS[low]) return { text: FLAVORS[low], flavor: true };
+    if (BRANDS[low]) return { text: BRANDS[low] };
     if (shouting) return { text: isLatin(w) ? titleCase(w) : low };
     return { text: w };
   });
