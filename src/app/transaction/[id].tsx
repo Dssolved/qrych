@@ -141,10 +141,11 @@ export default function TransactionScreen() {
 
   const onPick = (categoryId: number) => {
     if (picking?.mode === 'all') {
-      setTransactionCategory(id, categoryId);
-      // the whole store only when asked to (DECISIONS «Автокатегории: Нацкаталог и типы товара»)
+      // nothing changes until the question is answered: only this receipt, or this one and the store's next ones
+      // (DECISIONS «Всё в одну категорию: только этот чек»); a receipt with no store has nothing to ask about
       const bin = tx.storeBin;
       if (bin) ask({ kind: 'store', bin, store: tx.storeName ?? '', categoryId, count: countStoreReceipts(bin, id) });
+      else setTransactionCategory(id, categoryId);
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
@@ -367,9 +368,16 @@ export default function TransactionScreen() {
 
       <LearnSheet
         learning={asking}
+        onOne={() => {
+          if (asking?.kind === 'store') setTransactionCategory(id, asking.categoryId);
+          setAsking(undefined);
+        }}
         onAll={() => {
           if (asking?.kind === 'type') setTypeCategory(asking.type, asking.categoryId);
-          else if (asking) setStoreCategory(asking.bin, asking.categoryId);
+          else if (asking) {
+            setTransactionCategory(id, asking.categoryId);
+            setStoreCategory(asking.bin, asking.categoryId);
+          }
           setAsking(undefined);
         }}
         onClose={() => setAsking(undefined)}
@@ -415,7 +423,8 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  const auto = item.categorySource === 'dict' || item.categorySource === 'store';
+  // guessed, not picked: by the dictionary, the national catalog or a store rule
+  const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store';
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
     <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>

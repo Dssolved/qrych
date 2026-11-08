@@ -14,18 +14,21 @@ export type Learning =
   | { kind: 'store'; bin: string; store: string; categoryId: number; count: number };
 
 /**
- * After a pick: says what just happened («Молоко Mileo теперь в [🐟 Рыба]») and asks about next time with two
- * answers spelled out. Closing it is the first answer: only this product, or this receipt sorted item by item.
+ * After an item's pick: says what just happened («Молоко Mileo теперь в [🐟 Рыба]») and asks about next time;
+ * closing it is the first answer, only this product. After «Всё в одну категорию» nothing has changed yet: it asks
+ * «only this receipt, or this one and the store's next ones», and closing it changes nothing.
  */
-export function LearnSheet({ learning, onAll, onClose }: { learning: Learning | undefined; onAll: () => void; onClose: () => void }) {
+type Answers = { onOne: () => void; onAll: () => void; onClose: () => void };
+
+export function LearnSheet({ learning, ...answers }: { learning: Learning | undefined } & Answers) {
   return (
-    <BottomSheet visible={!!learning} onClose={onClose}>
-      {learning && <Content learning={learning} onAll={onAll} onClose={onClose} />}
+    <BottomSheet visible={!!learning} onClose={answers.onClose}>
+      {learning && <Content learning={learning} {...answers} />}
     </BottomSheet>
   );
 }
 
-function Content({ learning, onAll, onClose }: { learning: Learning; onAll: () => void; onClose: () => void }) {
+function Content({ learning, onOne, onAll, onClose }: { learning: Learning } & Answers) {
   const { t } = useTranslation();
   const s = useStyles();
   const isType = learning.kind === 'type';
@@ -38,15 +41,15 @@ function Content({ learning, onAll, onClose }: { learning: Learning; onAll: () =
             {isType ? learning.item : t('learn.receiptOf', { store: learning.store })}
           </Text>
           <View style={s.inline}>
-            <Text style={s.muted}>{t('learn.nowIn')}</Text>
+            <Text style={s.muted}>{isType ? t('learn.nowIn') : t('learn.wholeInto')}</Text>
             <CategoryChip id={learning.categoryId} />
           </View>
         </View>
 
-        <Text style={s.question}>{isType ? t('learn.nextTime') : t('learn.nextReceipts', { store: learning.store })}</Text>
+        <Text style={s.question}>{isType ? t('learn.nextTime') : t('learn.receiptQuestion', { store: learning.store })}</Text>
 
-        <Tap highlight scaleTo={0.98} onPress={onClose} accessibilityRole="button" style={s.option}>
-          <Text style={s.optionTitle}>{isType ? t('learn.onlyProduct') : t('learn.byItems')}</Text>
+        <Tap highlight scaleTo={0.98} onPress={isType ? onClose : onOne} accessibilityRole="button" style={s.option}>
+          <Text style={s.optionTitle}>{isType ? t('learn.onlyProduct') : t('learn.onlyReceipt')}</Text>
           {isType ? (
             learning.current != null ? (
               <View style={s.inline}>
@@ -57,12 +60,12 @@ function Content({ learning, onAll, onClose }: { learning: Learning; onAll: () =
               <Text style={s.muted}>{t('learn.onlyProductHintNone')}</Text>
             )
           ) : (
-            <Text style={s.muted}>{t('learn.byItemsHint')}</Text>
+            <Text style={s.muted}>{t('learn.onlyReceiptHint', { store: learning.store })}</Text>
           )}
         </Tap>
 
         <Tap highlight scaleTo={0.98} onPress={onAll} accessibilityRole="button" style={s.option}>
-          <Text style={s.optionTitle}>{isType ? t(`ptypeAll.${learning.type}`) : t('learn.wholeStore')}</Text>
+          <Text style={s.optionTitle}>{isType ? t(`ptypeAll.${learning.type}`) : t('learn.thisAndNext', { store: learning.store })}</Text>
           <Text style={s.muted}>{isType ? t('learn.allTypeHint') : t('learn.wholeStoreHint')}</Text>
           {count && <Text style={s.count}>{count}</Text>}
         </Tap>
