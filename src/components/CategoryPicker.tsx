@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { Kind } from '@/db/schema';
 import { makeStyles } from '@/lib/theme';
@@ -17,8 +16,10 @@ type Props = {
   selectedId?: number | null;
   /** above the categories, for what else is set on the same thing */
   header?: ReactNode;
-  /** a second step shown in this same sheet instead of the categories (the item's type): no second sheet slides over */
+  /** a second step in this same sheet (the item's type): no second sheet slides over, nothing changes size */
   step?: ReactNode;
+  /** the step is shown instead of the categories */
+  showStep?: boolean;
   /** a new value starts the categories over (the next item when sorting a receipt out) without closing the sheet */
   resetKey?: string | number;
   onPick: (categoryId: number) => void;
@@ -26,33 +27,29 @@ type Props = {
 };
 
 /** The same category grid as on manual entry, in a sheet. */
-export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, resetKey, onPick, onClose }: Props) {
+export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, showStep = false, resetKey, onPick, onClose }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
+  // the categories' height: the step takes exactly that much, so the sheet never changes size between them
+  const [height, setHeight] = useState<number>();
+  // the step is built on first use and then kept while the sheet is open: going back and forth costs nothing
+  const [stepBuilt, setStepBuilt] = useState(false);
+  if (showStep && !stepBuilt) setStepBuilt(true);
+  if (!visible && stepBuilt) setStepBuilt(false);
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title={
-        step ? undefined : (
-        <>
-          <Text style={s.title} numberOfLines={2}>
-            {title ?? t('picker.title')}
-          </Text>
-          {subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
-        </>
-        )
-      }>
-      {step ? (
-        <Animated.View key="step" entering={FadeIn.duration(180)} style={s.step}>
-          {step}
-        </Animated.View>
-      ) : (
-        <Animated.View key="main" entering={FadeIn.duration(180)} style={s.step}>
-          {header && <View style={s.header}>{header}</View>}
-          <Panel key={resetKey} kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
-        </Animated.View>
-      )}
+>
+      <View style={showStep ? s.hidden : s.main} onLayout={(e) => !showStep && setHeight(e.nativeEvent.layout.height)}>
+        <Text style={s.title} numberOfLines={2}>
+          {title ?? t('picker.title')}
+        </Text>
+        {subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
+        {header && <View style={s.header}>{header}</View>}
+        <Panel key={resetKey} kind={kind} selectedId={selectedId ?? null} onPick={onPick} />
+      </View>
+      {stepBuilt && step && <View style={showStep ? { height } : s.hidden}>{step}</View>}
     </BottomSheet>
   );
 }
@@ -68,6 +65,7 @@ const useStyles = makeStyles((c, t) =>
     title: { ...t.headline, color: c.text },
     subtitle: { ...t.footnote, color: c.muted, marginTop: 2 },
     header: { marginVertical: 4 },
-    step: { flexShrink: 1 },
+    main: { flexShrink: 1 },
+    hidden: { display: 'none' },
   }),
 );

@@ -330,12 +330,16 @@ export default function TransactionScreen() {
             : undefined
         }
         selectedId={pickedItem?.categoryId}
-        // the type step goes back to the categories; the categories close the sheet
-        onClose={() => (pickingType ? setPickingType(false) : setPicking(undefined))}
+        // pulled down, tapped beside or back: the whole sheet is gone, the type step with it
+        onClose={() => {
+          setPickingType(false);
+          setPicking(undefined);
+        }}
         onPick={onPick}
         resetKey={pickedItem?.id ?? 'all'}
+        showStep={pickingType}
         step={
-          pickingType && pickedItem ? (
+          pickedItem ? (
             <TypeChooser
               value={pickedItem.type ?? null}
               fromCatalog={typeSource === 'catalog'}
