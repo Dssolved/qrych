@@ -8,6 +8,9 @@ import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
+import { ItemTypeRow } from '@/components/ItemTypeRow';
+import { LearnSheet, type Learning } from '@/components/LearnSheet';
+import { TypePicker } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
@@ -22,8 +25,15 @@ import {
   renameMerchant,
   retagOperation,
   setItemTags,
+  countStoreReceipts,
+  countTypeMoves,
+  itemTypeSource,
   setItemCategory,
+  setItemType,
+  setStoreCategory,
   setTransactionCategory,
+  setTypeCategory,
+  typeCategoryId,
   setTransactionDate,
   setTransactionNote,
 } from '@/db/repo';
@@ -59,6 +69,9 @@ export default function TransactionScreen() {
   const groupId = tx?.parentId ?? null;
   const group = useDbQuery(() => (groupId != null ? getTransaction(groupId) : undefined), ['transactions'], groupId ?? 0);
   const [picking, setPicking] = useState<Picking>();
+  const [pickingType, setPickingType] = useState(false);
+  // after a pick that could mean more than this item or receipt: «only this product, or all such?»
+  const [asking, setAsking] = useState<Learning>();
   const [renaming, setRenaming] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [lastItemAsk, setLastItemAsk] = useState(false);
@@ -94,6 +107,7 @@ export default function TransactionScreen() {
   const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
+  const typeSource = pickedItem ? itemTypeSource(pickedItem) : null;
 
   const retry = () => checkReceipt(id, { quiet: true }).catch(() => {});
 
@@ -108,13 +122,26 @@ export default function TransactionScreen() {
     showUndo(t('tx.itemDeleted'), deleteItem(itemId));
   };
 
+  // the questions come after the picker has gone: iOS cannot show a sheet while another is closing
+  const ask = (learning: Learning) => setTimeout(() => setAsking(learning), SHEET_CLOSE_MS);
+
   const onPick = (categoryId: number) => {
     if (picking?.mode === 'all') {
       setTransactionCategory(id, categoryId);
+      // the whole store only when asked to (DECISIONS «Автокатегории: Нацкаталог и типы товара»)
+      const bin = tx.storeBin;
+      if (bin) ask({ kind: 'store', bin, store: tx.storeName ?? '', categoryId, count: countStoreReceipts(bin, id) });
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
     setItemCategory(pickedItem.id, categoryId);
+    // the whole type too? Only when it goes elsewhere now, and not in sort-out mode: the next item's
+    // picker opens right away, a question would cover it
+    const type = pickedItem.type;
+    const current = type ? typeCategoryId(type) : null;
+    if (type && current !== categoryId && !picking.sortOut) {
+      ask({ kind: 'type', type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
+    }
     // sort-out mode walks through the remaining uncategorized items one by one;
     // re-read them: learning from this pick may have filled the same product elsewhere in the receipt
     const next = picking.sortOut ? getItems(id).find((i) => i.categoryId == null) : undefined;
@@ -207,9 +234,10 @@ export default function TransactionScreen() {
           <>
             <View style={s.itemsHeader}>
               <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>
-              <Pressable onPress={() => setPicking({ mode: 'all' })} hitSlop={8}>
-                <Text style={s.link}>{t('tx.allOne')}</Text>
-              </Pressable>
+              <Tap highlight onPress={() => setPicking({ mode: 'all' })} hitSlop={8} accessibilityRole="button" style={s.allOne}>
+                <Icon name="category" size={16} color={c.text} />
+                <Text style={s.allOneText}>{t('tx.allOne')}</Text>
+              </Tap>
             </View>
             {uncategorized.length > 0 && (
               <Animated.View exiting={FadeOut.duration(200)}>
@@ -274,7 +302,39 @@ export default function TransactionScreen() {
         onClose={() => setPicking(undefined)}
         onPick={onPick}
         key={pickedItem?.id ?? 'all'}
-        header={pickedItem && <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />}
+        header={
+          pickedItem ? (
+            <View>
+              <ItemTypeRow
+                type={pickedItem.type}
+                source={typeSource}
+                onPress={() => setPickingType(true)}
+              />
+              <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
+            </View>
+          ) : undefined
+        }
+      />
+
+      <LearnSheet
+        learning={asking}
+        onAll={() => {
+          if (asking?.kind === 'type') setTypeCategory(asking.type, asking.categoryId);
+          else if (asking) setStoreCategory(asking.bin, asking.categoryId);
+          setAsking(undefined);
+        }}
+        onClose={() => setAsking(undefined)}
+      />
+
+      <TypePicker
+        visible={pickingType && !!pickedItem}
+        value={pickedItem?.type ?? null}
+        fromCatalog={typeSource === 'catalog'}
+        onClose={() => setPickingType(false)}
+        onPick={(type) => {
+          if (pickedItem) setItemType(pickedItem.id, type);
+          setPickingType(false);
+        }}
       />
 
       <CalendarSheet
@@ -447,6 +507,8 @@ const useStyles = makeStyles((c, t) =>
     itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
     section: { ...t.subhead, fontWeight: '600', color: c.muted },
     link: { ...t.subhead, fontWeight: '600', color: c.accent },
+    allOne: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, backgroundColor: c.surface },
+    allOneText: { ...t.subhead, fontWeight: '600', color: c.text },
     sortOut: {
       flexDirection: 'row',
       justifyContent: 'space-between',

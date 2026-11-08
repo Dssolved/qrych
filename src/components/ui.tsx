@@ -86,7 +86,10 @@ export function Button({ title, variant = 'secondary', icon, leading, style, dis
       ]}>
       {leading}
       {icon && <Icon name={icon} size={20} color={fg} />}
-      <Text style={[s.btnText, { color: fg }]}>{title}</Text>
+      {/* one line: Android measured a semibold label too short and wrapped its last word out of sight */}
+      <Text style={[s.btnText, { color: fg }]} numberOfLines={1}>
+        {title}
+      </Text>
     </Tap>
   );
 }
