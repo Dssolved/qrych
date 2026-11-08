@@ -30,18 +30,25 @@ type Props = {
 export function CategoryPicker({ visible, kind, title, subtitle, selectedId, header, step, showStep = false, resetKey, onPick, onClose }: Props) {
   const { t } = useTranslation();
   const s = useStyles();
-  // the categories' height: the step takes exactly that much, so the sheet never changes size between them
+  // the tallest the categories got while open: a section with fewer tiles and the type step keep it, so the
+  // sheet never changes size (a native sheet resizing showed the old content squeezed into a strip)
   const [height, setHeight] = useState<number>();
   // the step is built on first use and then kept while the sheet is open: going back and forth costs nothing
   const [stepBuilt, setStepBuilt] = useState(false);
   if (showStep && !stepBuilt) setStepBuilt(true);
   if (!visible && stepBuilt) setStepBuilt(false);
+  if (!visible && height !== undefined) setHeight(undefined);
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
 >
-      <View style={showStep ? s.hidden : s.main} onLayout={(e) => !showStep && setHeight(e.nativeEvent.layout.height)}>
+      <View
+        style={showStep ? s.hidden : [s.main, { minHeight: height }]}
+        onLayout={(e) => {
+          const h = e.nativeEvent.layout.height;
+          if (!showStep && h > (height ?? 0)) setHeight(h);
+        }}>
         <Text style={s.title} numberOfLines={2}>
           {title ?? t('picker.title')}
         </Text>
