@@ -52,7 +52,8 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   tea: ['чай', 'tea', 'greenfield', 'lipton', 'пиала', 'piala', 'тess', 'tess', 'ахмад', 'ahmad', 'шай'],
   coffee: ['кофе', 'coffee', 'nescafe', 'какао', 'капучино', 'латте'],
   water: ['!вода', 'минерал', 'borjomi', 'боржоми'],
-  juice: ['!сок ', '!сок.', '!нектар', '!морс', '!шырын'],
+  // "соки": the catalog's category "Соки фруктовые восстановленные"
+  juice: ['!сок ', '!сок.', '!соки', '!сокосодерж', '!нектар', '!морс', '!шырын'],
   // iced tea is a drink, not tea or fruit: "Чай холодный манго-ананас"
   soft_drink: [
     'кола', 'cola', 'pepsi', 'fanta', 'sprite', '!лимонад', '!компот', 'квас', 'газ.', '!напиток', '!чай холодн',
@@ -70,7 +71,10 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   jam: ['сгущ', 'варенье', 'джем', 'нутелл', 'nutella', 'повидл'],
   protein: ['без сахар', 'протеинов', 'protein', 'bombbar', 'fitkit', 'fit kit', 'snaq'],
   semis: ['пельмен', 'вареник', 'манты', 'хинкал', 'наггетс', 'полуфабрикат', 'блинчик', 'чебурек', 'замороженн', 'зам.'],
-  ready_meal: ['пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'шаурм', 'донер', 'сэндвич', 'сендвич', 'бургер', 'хот-дог', 'хот дог', 'ролл', 'суши', 'пицц', 'самса'],
+  ready_meal: [
+    'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'шаурм', 'донер', 'сэндвич', 'сендвич', 'бургер', 'хот-дог', 'хот дог',
+    'ролл', 'суши', 'пицц', 'самса', 'лагман', 'бешбармак', 'готовые блюд', 'вторые блюд', 'первые блюд',
+  ],
   // the store's carrier bag; whole word only, so "чай 25 пакетиков" or "сок в пакете" stay where they belong
   bags: ['пакет ', 'пакет-', 'пакет.', 'пакет майка', 'пакет-майка', 'полиэтилен', 'сумка-пакет'],
   cleaning: [
@@ -115,7 +119,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 7;
+export const DICTIONARY_VERSION = 8;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>

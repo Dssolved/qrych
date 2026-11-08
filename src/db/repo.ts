@@ -5,6 +5,7 @@ import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
+import { catalogType } from '@/lib/catalogType';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
@@ -458,12 +459,24 @@ function reguessItems(where: SQL) {
 
 const GUESSED: CategorySource[] = ['dict', 'catalog', 'store'];
 
+/** Catalog cards get their type again from what was saved of them; a type picked by hand (`user`) stays. */
+function retypeProducts() {
+  const rows = db.select().from(products).where(eq(products.status, 'found')).all();
+  db.transaction((t) => {
+    for (const p of rows) {
+      const type = catalogType({ name: p.name, tnved: p.tnved, categories: p.categories ?? [] });
+      if (type !== p.type) t.update(products).set({ type }).where(eq(products.ntin, p.ntin)).run();
+    }
+  });
+}
+
 /**
  * After a dictionary or type list update, all receipt items are guessed again (reguessItems), and imported
  * expenses get their type from their name or note (typeImportedItems). Once per version.
  */
 export function reguessReceiptItems() {
   if (Storage.getItemSync('dictionaryVersion') === String(DICTIONARY_VERSION)) return;
+  retypeProducts();
   reguessItems(isNotNull(items.id));
   typeImportedItems();
   Storage.setItemSync('dictionaryVersion', String(DICTIONARY_VERSION));

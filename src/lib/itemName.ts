@@ -5,16 +5,16 @@
 // read it, and the receipt screen shows it on tap (DECISIONS «Названия позиций из чека»).
 
 /** Bump when the rules change: saved receipt items get their names again from name_raw on the next start. */
-export const ITEM_NAME_VERSION = 1;
+export const ITEM_NAME_VERSION = 2;
 
 /** "Kazakh name - Short russian name - BRAND" */
-export function splitItemName(raw: string): { name: string; brand: string | null } {
+export function splitItemName(raw: string): { name: string; brand: string | null; kazakh?: string } {
   const parts = raw.split(' - ');
   if (parts.length >= 3) {
     const brand = parts.pop()!.trim();
     const name = parts.pop()!.trim();
     // a brand with no letter ("." on loose vegetables) is no brand
-    return { name: name || raw.trim(), brand: /\p{L}/u.test(brand) ? brand : null };
+    return { name: name || raw.trim(), brand: /\p{L}/u.test(brand) ? brand : null, kazakh: parts.join(' - ').trim() };
   }
   return { name: raw.trim(), brand: null };
 }
@@ -47,10 +47,22 @@ const FLAVORS: Record<string, string> = {
 const ABBREVIATIONS: [RegExp, string][] = [
   [/(^|\s)жев\.\s*рез\.?(?=\s|$)/giu, '$1жевательная резинка'],
   [/(^|\s)печ\.\s*/giu, '$1печенье '],
+  [/(^|\s)бат\.\s*/giu, '$1батончик '],
   [/(^|\s)припр\.?(?=\s|$)/giu, '$1приправа'],
   [/(^|\s)в\/с(?=\s|$)/giu, '$1высший сорт'],
   [/(^|\s)[сc]-1(?=\s|$)/giu, '$1С1'],
+  // Small's short names (2026-11): "Майонез сметан.380гр", "Макар.400 спирали", "Масло кл. 72,5%",
+  // "Лагман жар цомян450г", "Расстегай куркар100", "Синн/сол./карам.170г"
+  [/(^|\s)сметан\.\s*/giu, '$1сметанный '],
+  [/(^|\s)макар\.\s*/giu, '$1макароны '],
+  [/(^|\s)кл\.\s*/giu, '$1классическое '],
+  [/(^|\s)жар(?=\s|$)/giu, '$1жареный'],
+  [/(^|\s)куркар(?=\s|$)/giu, '$1с курицей и картофелем'],
+  [/(^|\s)синн(?=\s|$)/giu, '$1синнабон'],
+  [/(^|\s)сол\.\s*/giu, '$1солёная '],
+  [/(^|\s)карам\.\s*/giu, '$1карамель '],
 ];
+const SIZE = /(\d+(?:[.,]\d+)?) (г|кг|мл|л|шт)(?=\s|$)/u;
 // packaging and container marks: say nothing about the product
 const PACKAGING = new Set(['пэт', 'тт/б', 'т/б', 'tga', 'ж/б', 'ст/б', 'с/б', 'м/у', 'пл/б', 'д/п', 'пэт.']);
 const UNITS: Record<string, string> = { гр: 'г', г: 'г', кг: 'кг', мл: 'мл', л: 'л', шт: 'шт', ш: 'шт' };
@@ -70,10 +82,17 @@ export function cleanItemName(raw: string): { name: string; brand: string | null
   s = s.replace(/^\d{8,14}\s+/, ''); // a barcode in front
   s = s.replace(/\s*\((?:шт|кг|г|л|уп|упак)\.?\)\s*$/iu, ''); // "(шт)" at the end
   s = s.replace(/\s+\d+(?:\*\d+){2,}/g, ''); // bag sizes "380*2*80*600*17"
+  // "Синн/сол./карам.": words joined by a slash; short marks like "в/с", "т/б" stay
+  s = s.replace(/(\p{L}{3,}\.?)\/(?=\p{L}{3,})/gu, '$1 ');
+  s = s.replace(/(\p{L}{3,}\.?)(?=\d)/gu, '$1 '); // a size glued to a word: "французский300", "сметан.380гр"
   for (const [re, to] of ABBREVIATIONS) s = s.replace(re, to);
   s = s.replace(/%(?=\d)/g, '% '); // "5%200гр"
   s = s.replace(/(\d)(?=сорт)/giu, '$1 ');
-  s = s.replace(/(\d+(?:[.,]\d+)?)\s*(гр|кг|мл|шт|г|л|ш)\.?(?=\s|$|[^\p{L}])/giu, (_, n: string, u: string) => `${n} ${UNITS[u.toLowerCase()]}`);
+  s = normalizeUnits(s);
+  // a bare size ("Печенье овсяное 350") gets its unit from the Kazakh part of the line ("350гр")
+  if (split.kazakh) s = unitsFrom(s, normalizeUnits(split.kazakh));
+  // the Kazakh part says it is juice where the short name gives only the flavors ("Яблоко-груша 1л")
+  if (split.kazakh && /(^|\s)шырын(ы)?(\s|$)/iu.test(split.kazakh) && !/(сок|нектар|морс|напиток)/iu.test(s)) s = `сок ${s.charAt(0).toLowerCase()}${s.slice(1)}`;
 
   const words = s.split(/\s+/).filter((w) => w && !PACKAGING.has(w.toLowerCase()));
 
@@ -109,12 +128,37 @@ export function cleanItemName(raw: string): { name: string; brand: string | null
   }
 
   const name = capitalize(
-    joined
-      .map((w) => w.text)
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .replace(/[\s,.;:-]+$/, '')
-      .trim(),
+    sizeLast(
+      joined
+        .map((w) => w.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .replace(/[\s,.;:-]+$/, '')
+        .trim(),
+    ),
   );
   return { name: name || split.name, brand: split.brand };
+}
+
+/** "350гр", "1Л", "10ш" -> "350 г", "1 л", "10 шт" */
+function normalizeUnits(s: string): string {
+  return s.replace(/(\d+(?:[.,]\d+)?)\s*(гр|кг|мл|шт|г|л|ш)\.?(?=\s|$|[^\p{L}])/giu, (_, n: string, u: string) => `${n} ${UNITS[u.toLowerCase()]}`);
+}
+
+/** Bare numbers of `s` that `hint` gives with a unit get that unit. */
+function unitsFrom(s: string, hint: string): string {
+  return s.replace(/(^|\s)(\d+(?:[.,]\d+)?)(?=\s|$)(?!\s+(?:г|кг|мл|л|шт|сорт)(?:\s|$))/gu, (m, pre: string, n: string) => {
+    const unit = new RegExp(`(?:^|[^\\d.,])${n.replace(/[.,]/, '[.,]')} (г|кг|мл|л|шт)(?=\\s|$)`, 'u').exec(hint)?.[1];
+    return unit ? `${pre}${n} ${unit}` : m;
+  });
+}
+
+/** The size goes to the end: "Макароны 400 г спирали" -> "Макароны спирали 400 г". */
+function sizeLast(s: string): string {
+  const m = SIZE.exec(s);
+  if (!m || m.index + m[0].length === s.length) return s;
+  // only when words, not more numbers ("3,2% 1 л"), follow it
+  const rest = s.slice(m.index + m[0].length).trim();
+  if (!/^\p{L}/u.test(rest) || /\d/.test(rest)) return s;
+  return `${s.slice(0, m.index).trim()} ${rest} ${m[0]}`.replace(/\s+/g, ' ');
 }
