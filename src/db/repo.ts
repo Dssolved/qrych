@@ -14,12 +14,14 @@ import { type NoteUse, unionTags } from '@/lib/notes';
 import type { StoreUse } from '@/lib/stores';
 import {
   fetchReceiptJson,
+  needsPage,
   OfdError,
   parseQrUrl,
   parseReceipt,
   type ParsedItem,
   type ParsedReceipt,
 } from '@/lib/ofd';
+import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
 import { withTopCategory } from './analytics';
 import { db } from './client';
@@ -309,10 +311,13 @@ export async function addReceiptFromQr(raw: string): Promise<ScanResult> {
       qrUrl: q.url,
       kkmId: q.kkmId,
       fiscalId: q.fiscalId,
+      // an OFD that shows the receipt only on its page: it waits for the user to open it
+      lastError: needsPage(q) ? 'needsPage' : null,
     })
     .returning({ id: transactions.id })
     .get();
 
+  if (needsPage(q)) return { status: 'pending', id, error: 'needsPage' };
   const res = await resolveReceipt(id);
   return res.ok ? { status: 'saved', id } : { status: 'pending', id, error: res.error };
 }
@@ -323,6 +328,8 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   if (!tx?.qrUrl) return { ok: false, error: 'Нет ссылки из QR' };
 
   const q = parseQrUrl(tx.qrUrl);
+  // nothing to ask in the background: the receipt comes when the user opens its page
+  if (needsPage(q)) return { ok: false, error: 'needsPage' };
   let json: any;
   let parsed;
   try {
@@ -345,6 +352,26 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   }
 
   saveParsedReceipt(tx, parsed, json);
+  return { ok: true };
+}
+
+/**
+ * The receipt block of an OFD page the user opened (ofd1.kz, after the «я не робот» check).
+ * Returns an error code (see OfdError) when the page shows something else or another receipt.
+ */
+export function saveReceiptPage(id: number, html: string): { ok: true } | { ok: false; error: string } {
+  const tx = db.select().from(transactions).where(eq(transactions.id, id)).get();
+  if (!tx) return { ok: false, error: 'badFormat' };
+  const block = ttcReceiptBlock(html);
+  let parsed: ParsedReceipt;
+  try {
+    parsed = parseTtcReceipt(block, { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
+  } catch (e) {
+    return { ok: false, error: e instanceof OfdError ? e.stored : 'badFormat' };
+  }
+  // the page is the one of this QR: its fiscal mark is the receipt's
+  if (tx.fiscalId && parsed.fiscalId !== tx.fiscalId) return { ok: false, error: 'badFormat' };
+  saveParsedReceipt(tx, parsed, { provider: TTC_PROVIDER, html: block });
   return { ok: true };
 }
 
@@ -397,7 +424,7 @@ export function recheckMismatches() {
   for (const tx of flagged) {
     if (!tx.rawJson) continue;
     try {
-      const parsed = parseReceipt(JSON.parse(tx.rawJson), { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
+      const parsed = parseStoredReceipt(JSON.parse(tx.rawJson), { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
       if (!parsed.mismatch) db.update(transactions).set({ lastError: null }).where(eq(transactions.id, tx.id)).run();
     } catch {
       // a receipt the parser no longer reads keeps its flag

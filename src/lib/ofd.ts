@@ -15,7 +15,9 @@ export type OfdErrorCode =
   | 'http'
   | 'notJson'
   | 'badFormat'
-  | 'unsupportedOperation';
+  | 'unsupportedOperation'
+  /** the receipt is on an OFD page that asks the user to pass a check first */
+  | 'needsPage';
 
 export class OfdError extends Error {
   /**
@@ -49,18 +51,32 @@ export type QrReceipt = {
   occurredAt: string;
 };
 
-type Provider = { apiUrl: (q: QrReceipt) => string };
+// `api`: an open JSON endpoint, asked in the background. `page`: the receipt is shown only on the
+// OFD's own page after a «я не робот» check, so the user opens it in the app and passes the check
+// (DECISIONS «ОФД Транстелеком: чек через страницу с проверкой»).
+type Provider = { kind: 'api'; apiUrl: (q: QrReceipt) => string } | { kind: 'page' };
 
 const PROVIDERS: Record<string, Provider> = {
   'consumer.oofd.kz': {
+    kind: 'api',
     apiUrl: (q) =>
       'https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url' +
       `?f=${encodeURIComponent(q.kkmId)}&i=${encodeURIComponent(q.fiscalId)}` +
       `&s=${encodeURIComponent(q.s)}&t=${encodeURIComponent(q.t)}`,
   },
+  // АО «Транстелеком»
+  'ofd1.kz': { kind: 'page' },
 };
 
-export const isSupportedHost = (host: string) => host in PROVIDERS;
+const providerHost = (host: string) => host.replace(/^www\./, '');
+
+export const isSupportedHost = (host: string) => providerHost(host) in PROVIDERS;
+
+/** The receipt comes only from the OFD's page, opened by the user (see PROVIDERS). */
+export const needsPage = (q: Pick<QrReceipt, 'host'>) => PROVIDERS[providerHost(q.host)]?.kind === 'page';
+
+/** The QR link as an https address: the page is opened in the app, and Android refuses plain http there. */
+export const pageUrl = (q: Pick<QrReceipt, 'url'>) => q.url.replace(/^http:/i, 'https:');
 
 // React Native's URL implementation is incomplete, so parse by hand.
 export function parseQrUrl(raw: string): QrReceipt {
@@ -96,9 +112,11 @@ export function parseQrUrl(raw: string): QrReceipt {
 export async function fetchReceiptJson(q: QrReceipt, timeoutMs = 15000): Promise<unknown> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const provider = PROVIDERS[providerHost(q.host)];
+  if (provider?.kind !== 'api') throw new OfdError('needsPage', false);
   let res: Response;
   try {
-    res = await fetch(PROVIDERS[q.host].apiUrl(q), {
+    res = await fetch(provider.apiUrl(q), {
       headers: { Accept: 'application/json' },
       signal: ctrl.signal,
     });
@@ -233,7 +251,7 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
  * Items by weight come with tiyn (onion 236.42 ₸) while the receipt total is rounded to tenge,
  * so under 1 ₸ per such item is rounding, not a discount or a parsing error.
  */
-function isMismatch(items: ParsedItem[], total: number): boolean {
+export function isMismatch(items: ParsedItem[], total: number): boolean {
   const diff = Math.abs(items.reduce((a, i) => a + i.sum, 0) - total);
   const withTiyn = items.filter((i) => i.sum % 100 !== 0).length;
   return diff >= Math.max(1, withTiyn * 100);
