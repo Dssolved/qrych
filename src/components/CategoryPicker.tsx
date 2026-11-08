@@ -62,7 +62,7 @@ export function CategoryPicker({ visible, kind, title, subtitle, selectedId, hea
         </Text>
         {subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
         {header && <View style={s.header}>{header}</View>}
-        <CategoryPanel kind={kind} categoryId={selectedId ?? null} openRoot={openRoot} onOpen={setOpenRoot} onPick={onPick} />
+        <CategoryPanel kind={kind} categoryId={selectedId ?? null} openRoot={openRoot} onOpen={setOpenRoot} onPick={onPick} fill={openRoot != null} />
       </View>
       {stepBuilt && step && <View style={showStep ? { height } : s.hidden}>{step}</View>}
     </BottomSheet>
