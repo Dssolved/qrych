@@ -1,13 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
+import { RunningCorners } from '@/components/RunningCorners';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
@@ -275,7 +276,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
         pending ? (
           <View style={s.pendingTile}>
             {checking ? (
-              <ActivityIndicator size="small" color={c.muted} />
+              <RunningCorners size={20} color={c.muted} running />
             ) : (
               <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
             )}
