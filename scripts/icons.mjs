@@ -30,6 +30,8 @@ const INK = '#100E0C';
 const PAPER = '#F2F0EC';
 const PAPER_LIGHT = '#F9F6F3';
 const INK_TEXT = '#1A1816';
+// the expense red of the light palette: QRych Dev on iPhone, where the inverted icon was too easy to mistake
+const RED = '#D03739';
 
 /** SVG of a square canvas with an optional background and the glyph centered at the given height. */
 function svg({ size = 1024, bg, fg, glyph }) {
@@ -71,6 +73,7 @@ write('assets/splash-icon-dark.png', { fg: PAPER, glyph: 900 });
 write('assets/dev/icon.png', { bg: PAPER_LIGHT, fg: INK_TEXT, glyph: 600 });
 write('assets/dev/android-icon-foreground.png', { fg: INK_TEXT, glyph: SAFE });
 write('assets/dev/android-icon-background.png', { bg: PAPER_LIGHT, fg: PAPER_LIGHT, glyph: 1 });
+write('assets/dev/icon-ios.png', { bg: RED, fg: PAPER, glyph: 600 });
 
 // the logo itself, for README and anything else
 writeFileSync(path.join(root, 'assets/brand/logo.svg'), svg({ size: 140, bg: INK, fg: PAPER, glyph: 84 }));

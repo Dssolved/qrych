@@ -13,7 +13,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: IS_DEV ? 'qrych-dev' : 'qrych',
   // Dev gets the inverted icon (ink receipt on paper) so the two apps are never confused
   icon: IS_DEV ? './assets/dev/icon.png' : config.icon,
-  ios: { ...config.ios, bundleIdentifier: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app' },
+  // on iPhone Dev is red: the two icons sit side by side on one screen
+  ios: { ...config.ios, bundleIdentifier: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app', ...(IS_DEV && { icon: './assets/dev/icon-ios.png' }) },
   android: {
     ...config.android,
     package: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app',
