@@ -108,6 +108,7 @@ function SettingsScreen() {
             <Button title="Scan for pretend · OFD fast" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'fast' } })} />
             <Button title="Scan for pretend · OFD in 4 s" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'slow' } })} />
             <Button title="Scan for pretend · OFD never" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'never' } })} />
+            <Button title="Scan for pretend · unknown OFD" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'unknown' } })} />
           </View>
         )}
       </Card>

@@ -51,6 +51,11 @@ export type QrReceipt = {
   t: string;
   total: number;
   occurredAt: string;
+  /**
+   * An OFD the app can ask. A receipt link of any other OFD is still a receipt: amount and time are in the
+   * link, so the purchase is kept and its items wait until that OFD is added (DECISIONS «Чек незнакомого ОФД»).
+   */
+  supported: boolean;
 };
 
 // `api`: an open JSON endpoint, asked in the background. `page`: the receipt is shown only on the
@@ -91,21 +96,31 @@ export const pageUrl = (q: Pick<QrReceipt, 'url'>) => q.url.replace(/^http:/i, '
 // React Native's URL implementation is incomplete, so parse by hand.
 export function parseQrUrl(raw: string): QrReceipt {
   const url = raw.trim();
-  const m = /^https?:\/\/([^/?#:]+)(?::\d+)?[^?#]*\?([^#]*)/i.exec(url);
-  if (!m) throw new OfdError('notReceipt', false);
-  const host = m[1].toLowerCase();
-  if (!isSupportedHost(host)) {
-    throw new OfdError('unsupportedHost', false, host);
-  }
+  const host = /^https?:\/\/([^/?#:]+)/i.exec(url)?.[1].toLowerCase();
+  if (!host) throw new OfdError('notReceipt', false);
+  const supported = isSupportedHost(host);
+  // a link with no receipt data: one of ours is broken, another OFD's is in a shape we do not read
+  const noData = () =>
+    supported
+      ? new OfdError('missingData', false)
+      : /ofd/.test(host)
+        ? new OfdError('unsupportedHost', false, host)
+        : new OfdError('notReceipt', false);
 
+  const query = /^[^?#]*\?([^#]*)/.exec(url)?.[1];
+  if (!query) throw noData();
   const q: Record<string, string> = {};
-  for (const part of m[2].split('&')) {
+  for (const part of query.split('&')) {
     const [k, v = ''] = part.split('=');
-    if (k) q[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+    try {
+      if (k) q[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+    } catch {
+      throw noData();
+    }
   }
   const { f, i, s, t } = q;
   const dt = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/.exec(t ?? '');
-  if (!f || !i || !s || !dt) throw new OfdError('missingData', false);
+  if (!f || !i || !s || !dt || !/^\d+(?:[.,]\d+)?$/.test(s)) throw noData();
 
   return {
     url,
@@ -116,6 +131,7 @@ export function parseQrUrl(raw: string): QrReceipt {
     t,
     total: toTiyn(s),
     occurredAt: `${dt[1]}-${dt[2]}-${dt[3]}T${dt[4]}:${dt[5]}:${dt[6]}`,
+    supported,
   };
 }
 
@@ -123,7 +139,8 @@ export async function fetchReceiptJson(q: QrReceipt, timeoutMs = 15000): Promise
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const provider = PROVIDERS[providerHost(q.host)];
-  if (provider?.kind !== 'api') throw new OfdError('needsPage', false);
+  if (!provider) throw new OfdError('unsupportedHost', false, q.host);
+  if (provider.kind !== 'api') throw new OfdError('needsPage', false);
   let res: Response;
   try {
     res = await fetch(provider.apiUrl(q), {

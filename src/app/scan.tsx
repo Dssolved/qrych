@@ -44,6 +44,8 @@ const LIFT = 120;
 const OFD_WAIT_MS = 1500;
 /** Shortest time the «caught» state stays on screen. */
 const FOUND_MIN_MS = 700;
+/** A receipt of an OFD the app cannot ask: two lines to read before the screen changes. */
+const UNSUPPORTED_MS = 2000;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 type Phase = 'opening' | 'scanning' | 'success' | 'error';
@@ -61,7 +63,9 @@ export default function ScanScreen() {
   const [message, setMessage] = useState<string>();
   const loc = useLocale();
   // the receipt just read, from its QR: shown while the camera holds on to it
-  const [found, setFound] = useState<{ id: number; total: number; occurredAt: string; duplicate: boolean }>();
+  const [found, setFound] = useState<{ id: number; total: number; occurredAt: string; duplicate: boolean; host?: string }>();
+  // saved, but its OFD cannot be asked: yellow, «!», not the green of a receipt that will load
+  const partly = !!found?.host;
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
   // a code that is not a receipt stays in view: complain once, not every 1.5 s
@@ -160,9 +164,15 @@ export default function ScanScreen() {
       // the camera's job is done the moment the code is read: the purchase is saved from the QR right away,
       // waiting for OFD belongs to the receipt screen (DECISIONS «Скан: камера — только „поймал“»)
       const { q, saved } = demoKind ? saveDemoScan(demoKind) : { q: parseQrUrl(data), saved: saveReceiptFromQr(data) };
-      setFound({ id: saved.id, total: q.total, occurredAt: q.occurredAt, duplicate: saved.status === 'duplicate' });
+      setFound({
+        id: saved.id,
+        total: q.total,
+        occurredAt: q.occurredAt,
+        duplicate: saved.status === 'duplicate',
+        host: saved.unsupported ? q.host : undefined,
+      });
       setPhase('success');
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Haptics.notificationAsync(saved.unsupported ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success);
 
       const log = (result: 'saved' | 'pending' | 'duplicate', error?: string) => {
         v.logged = true;
@@ -186,6 +196,10 @@ export default function ScanScreen() {
         // a receipt shown only on its OFD page: the receipt screen opens that page right away
         log('pending', 'needsPage');
         notice = 'needsPage';
+      } else if (saved.unsupported) {
+        // nobody to ask: the two lines stay long enough to be read
+        log('pending', 'unsupportedHost');
+        await wait(UNSUPPORTED_MS);
       } else {
         // OFD often answers in a second or two: wait that long so the receipt opens complete, not as placeholders;
         // the check goes on after the screen changes, the receipt screen shows it running
@@ -234,7 +248,7 @@ export default function ScanScreen() {
     transform: [{ translateX: shake.get() }, { scale: (1.25 - 0.25 * frameIn.get()) * pulse.get() }],
   }));
 
-  const cornerColor = phase === 'success' ? c.income : phase === 'error' ? c.warning : '#fff';
+  const cornerColor = phase === 'success' ? (partly ? c.warning : c.income) : phase === 'error' ? c.warning : '#fff';
   const scanning = phase === 'scanning' || phase === 'opening';
   const showRejected = phase === 'error' || (scanning && rejected);
 
@@ -266,7 +280,7 @@ export default function ScanScreen() {
               <RunningCorners size={FRAME} arm={CORNER} thickness={4} radius={RADIUS} color={cornerColor} running={false} />
               {phase === 'success' && (
                 <Animated.View entering={FadeIn.duration(220)} style={s.caught}>
-                  <Icon name="check" size={44} color={c.income} />
+                  <Icon name={partly ? 'warning' : 'check'} size={44} color={partly ? c.warning : c.income} />
                 </Animated.View>
               )}
             </Animated.View>
@@ -295,13 +309,15 @@ export default function ScanScreen() {
         entering={FadeInDown.delay(200).duration(350)}
         style={[s.bottom, { paddingBottom: insets.bottom + 32 }]}>
         <View style={s.pill}>
-          {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
+          {phase === 'success' && <Icon name={partly ? 'warning' : 'check'} size={20} color={partly ? c.warning : c.income} />}
           <Text style={[s.text, { fontFamily: type.family }, showRejected && { color: c.warning }]}>
             {phase === 'success' && found
-              ? t(found.duplicate ? 'scan.foundDuplicate' : 'scan.found', {
-                  total: formatMoney(found.total),
-                  time: formatDateTime(found.occurredAt, loc),
-                })
+              ? found.host
+                ? [t('scan.foundUnsupported', { total: formatMoney(found.total) }), t('scan.unsupportedOfd', { host: found.host })].join('\n')
+                : t(found.duplicate ? 'scan.foundDuplicate' : 'scan.found', {
+                    total: formatMoney(found.total),
+                    time: formatDateTime(found.occurredAt, loc),
+                  })
               : showRejected
                 ? message
                 : scanning

@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react';
 import { fromLocalIso, toLocalIso } from '@/lib/dates';
 
 import { db } from './client';
-import { resolveReceipt } from './repo';
+import { isSupportedQr, resolveReceipt } from './repo';
 import { items, transactions } from './schema';
 
 export const AUTO_DAYS = 3;
@@ -115,7 +115,7 @@ export async function checkReceipt(id: number, { quiet = false } = {}): Promise<
 export async function checkPending({ minIntervalMs = 60_000, all = false } = {}) {
   const threshold = toLocalIso(new Date(Date.now() - minIntervalMs));
   const due = db
-    .select({ id: transactions.id })
+    .select({ id: transactions.id, qrUrl: transactions.qrUrl })
     .from(transactions)
     .where(
       and(
@@ -126,5 +126,6 @@ export async function checkPending({ minIntervalMs = 60_000, all = false } = {})
       ),
     )
     .all();
-  for (const { id } of due) await checkReceipt(id);
+  // a receipt of an OFD the app cannot ask (entered by hand since) has nobody to ask
+  for (const { id, qrUrl } of due) if (qrUrl && isSupportedQr(qrUrl)) await checkReceipt(id);
 }

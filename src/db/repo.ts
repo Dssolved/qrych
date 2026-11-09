@@ -292,14 +292,14 @@ export type ScanResult =
  * Saves a scanned receipt right away from what its QR says (amount, time), before OFD is asked: the purchase
  * is recorded whatever OFD does. Throws OfdError for QR codes that are not supported receipts.
  */
-export function saveReceiptFromQr(raw: string): { status: 'duplicate' | 'new'; id: number; needsPage: boolean } {
+export function saveReceiptFromQr(raw: string): { status: 'duplicate' | 'new'; id: number; needsPage: boolean; unsupported: boolean } {
   const q = parseQrUrl(raw);
   const existing = db
     .select({ id: transactions.id })
     .from(transactions)
     .where(and(eq(transactions.kkmId, q.kkmId), eq(transactions.fiscalId, q.fiscalId)))
     .get();
-  if (existing) return { status: 'duplicate', id: existing.id, needsPage: false };
+  if (existing) return { status: 'duplicate', id: existing.id, needsPage: false, unsupported: false };
 
   // Saved right away: the purchase is recorded even if OFD has no data yet.
   const { id } = db
@@ -307,19 +307,20 @@ export function saveReceiptFromQr(raw: string): { status: 'duplicate' | 'new'; i
     .values({
       kind: 'expense',
       source: 'qr',
-      status: 'pending',
+      // an OFD the app cannot ask: the amount and time stay, nothing to wait for until the OFD is added
+      status: q.supported ? 'pending' : 'error',
       occurredAt: q.occurredAt,
       total: q.total,
       qrUrl: q.url,
       kkmId: q.kkmId,
       fiscalId: q.fiscalId,
       // an OFD that shows the receipt only on its page: it waits for the user to open it
-      lastError: needsPage(q) ? 'needsPage' : null,
+      lastError: !q.supported ? `unsupportedHost|${q.host}` : needsPage(q) ? 'needsPage' : null,
     })
     .returning({ id: transactions.id })
     .get();
 
-  return { status: 'new', id, needsPage: needsPage(q) };
+  return { status: 'new', id, needsPage: needsPage(q), unsupported: !q.supported };
 }
 
 /** Saves a scanned receipt and asks OFD for it (the demo data; the scanner asks OFD itself, see scan.tsx). */
@@ -328,6 +329,7 @@ export async function addReceiptFromQr(raw: string): Promise<ScanResult> {
   const { id } = saved;
   if (saved.status === 'duplicate') return { status: 'duplicate', id };
   if (saved.needsPage) return { status: 'pending', id, error: 'needsPage' };
+  if (saved.unsupported) return { status: 'pending', id, error: 'unsupportedHost' };
   const res = await resolveReceipt(id);
   return res.ok ? { status: 'saved', id } : { status: 'pending', id, error: res.error };
 }
@@ -338,6 +340,8 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   if (!tx?.qrUrl) return { ok: false, error: 'Нет ссылки из QR' };
 
   const q = parseQrUrl(tx.qrUrl);
+  // an OFD the app cannot ask yet: nothing changes, the receipt keeps its amount and time
+  if (!q.supported) return { ok: false, error: `unsupportedHost|${q.host}` };
   // nothing to ask in the background: the receipt comes when the user opens its page
   if (needsPage(q)) return { ok: false, error: 'needsPage' };
   let json: any;
@@ -422,6 +426,30 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
       .where(eq(transactions.id, id))
       .run();
   });
+}
+
+/**
+ * Receipts of an OFD the app could not ask when they were scanned, whose OFD it can ask now (an update added it):
+ * back to waiting, and their ids, to be checked right away whatever their age.
+ */
+export function requeueNowSupported(): number[] {
+  const rows = db
+    .select({ id: transactions.id, qrUrl: transactions.qrUrl })
+    .from(transactions)
+    .where(and(eq(transactions.source, 'qr'), eq(transactions.status, 'error'), like(transactions.lastError, 'unsupportedHost|%')))
+    .all();
+  const ids = rows.filter((r) => r.qrUrl && isSupportedQr(r.qrUrl)).map((r) => r.id);
+  for (const id of ids) db.update(transactions).set({ status: 'pending', lastError: null }).where(eq(transactions.id, id)).run();
+  return ids;
+}
+
+/** The link is a receipt of an OFD the app can ask. */
+export function isSupportedQr(url: string): boolean {
+  try {
+    return parseQrUrl(url).supported;
+  } catch {
+    return false;
+  }
 }
 
 /** Re-reads saved receipts flagged as "items ≠ total" with the current parser (e.g. after the rounding rule). */

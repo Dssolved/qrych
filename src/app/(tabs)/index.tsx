@@ -259,7 +259,8 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
   const subtitle = !pending
     ? tx.subtitle
     : tx.status === 'error'
-      ? t('tx.errorTitle')
+      ? // an OFD the app cannot ask yet: not a failure, the amount and time are kept
+        tx.lastError?.startsWith('unsupportedHost') ? t('list.unsupported') : t('tx.errorTitle')
       : checking
         ? t('list.checking')
         : isStale(tx.occurredAt)
@@ -295,7 +296,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
       amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
-      amountColor={tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense}
+      amountColor={tx.status === 'error' && !tx.lastError?.startsWith('unsupportedHost') ? c.muted : tx.kind === 'income' ? c.income : c.expense}
     />
   );
   // only a row whose status changed on screen gets the animated wrapper

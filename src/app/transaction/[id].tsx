@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { CalendarSheet } from '@/components/CalendarSheet';
@@ -85,6 +85,9 @@ export default function TransactionScreen() {
   // a receipt its OFD shows only on a page with a «я не робот» check: the user opens it, nothing to poll
   const onPage = waiting && !!tx?.qrUrl && pageOnly(tx.qrUrl);
   const openPage = () => openScreen({ pathname: '/receipt-page/[id]', params: { id: String(id) } });
+  // scanned from an OFD the app cannot ask yet (status «error», nothing failed): which one
+  const unsupportedHost =
+    tx?.status === 'error' && tx.lastError?.startsWith('unsupportedHost|') ? tx.lastError.slice('unsupportedHost|'.length) : null;
   // OFD is being asked about this receipt for the first time (just scanned): placeholders, not the «not yet» card
   const firstLoad = waiting && !onPage && retrying && tx?.attempts === 0;
 
@@ -252,7 +255,30 @@ export default function TransactionScreen() {
             </Card>
           </Animated.View>
         )}
-        {tx.status !== 'ok' && !onPage && !firstLoad && (
+        {/* an OFD the app cannot ask yet: the receipt is on its site, the link is what adding that OFD needs */}
+        {unsupportedHost && tx.qrUrl && (
+          <Card style={{ gap: 8 }}>
+            <View style={s.statusRow}>
+              <Icon name="warning" size={20} color={c.warning} />
+              <Text style={s.statusTitle}>{t('tx.unsupportedTitle')}</Text>
+            </View>
+            <Text style={s.muted}>{t('tx.unsupportedBody', { host: unsupportedHost })}</Text>
+            <Button
+              title={t('tx.openInBrowser')}
+              icon="qr"
+              onPress={() => Linking.openURL(tx.qrUrl!).catch(() => {})}
+              style={{ marginTop: 6 }}
+            />
+            <Button title={t('tx.shareLink')} icon="share" onPress={() => Share.share({ message: tx.qrUrl! }).catch(() => {})} />
+            <Button
+              title={t('tx.manual')}
+              icon="edit"
+              variant="primary"
+              onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })}
+            />
+          </Card>
+        )}
+        {tx.status !== 'ok' && !onPage && !firstLoad && !unsupportedHost && (
           <Card style={{ gap: 8 }}>
             <View style={s.statusRow}>
               {retrying ? (
