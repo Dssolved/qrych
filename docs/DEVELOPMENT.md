@@ -45,21 +45,51 @@ npm install
 | `npx expo start` | Только Metro. Для ежедневной работы, когда сборка уже стоит и менялся только JS/TS |
 | `npx expo run:ios --device "iPhone 17"` | Debug на симулятор: сборка, установка, Metro |
 | `npx expo run:ios --device` | Debug на iPhone. Спросит устройство. Без Metro не работает |
-| `npx expo run:ios --device --configuration Release` | Release на iPhone: JS внутри приложения, Mac и Metro не нужны |
+| `npx expo run:ios --device --configuration Release` | Release на iPhone: JS внутри приложения, Mac и Metro не нужны. Собирает тот вариант, что лежит в `ios/`, см. «Два приложения на iPhone» |
 | `npx expo prebuild --platform ios --clean` | Пересоздать `ios/` из конфига |
 
 **`expo run:ios` создаёт `ios/`, только если папки нет.** После правки `app.json`, `app.config.ts`, `plugins/` или иконок, а также при смене варианта нужен `prebuild --clean`, иначе правка в сборку не попадёт. Он стирает команду подписи: если `run:ios` не выберет её сам, указать заново в Xcode.
 
 Кнопка Run в Xcode по умолчанию собирает Debug и Metro не запускает. Xcode удобен для подписи и нативных падений, для остального хватает терминала.
 
-### Варианты и данные
-`kz.qrych.app` и `kz.qrych.app.dev` на iPhone это два разных приложения, каждое со своей базой. Debug и Release одного варианта заменяют друг друга и **делят одну базу**. Поэтому свои траты держать в Release обычного варианта, а разрабатывать в QRych Dev на демо-данных:
+### Два приложения на iPhone: QRych и QRych Dev
+| | QRych | QRych Dev |
+| --- | --- | --- |
+| Идентификатор | `kz.qrych.app` | `kz.qrych.app.dev` |
+| Сборка | Release: весь код внутри, Mac и Metro не нужны | Debug: код берёт с Metro на Mac |
+| Для чего | свои настоящие траты | разработка, тестовые данные |
+| Иконка | светлый чек на тёмном | на iPhone красная, на Android светлая |
+
+У каждого приложения своя база. Debug и Release одного приложения встают друг на друга и делят одну базу, поэтому рядом стоят именно два разных приложения.
+
+**Главное правило.** `expo run:ios` собирает то, что лежит в `ios/`, и сам вариант не переключает. Какой вариант там сейчас, видно по имени проекта: `ls ios | grep xcodeproj` покажет `QRych.xcodeproj` или `QRychDev.xcodeproj`. Если там не тот вариант, сначала `prebuild --clean` с нужным `APP_VARIANT`, иначе соберётся не то приложение. Release-команда с `ios/` от Dev соберёт Release QRych Dev, а не QRych.
+
+**Каждый день (QRych Dev уже стоит):**
+```bash
+APP_VARIANT=development npx expo start
+```
+
+**Пересобрать QRych Dev** (новая нативная библиотека, правка `app.json`, `app.config.ts`, `plugins/`, иконок, или после `npm ci` с новыми нативными пакетами):
 ```bash
 APP_VARIANT=development npx expo prebuild --platform ios --clean
 APP_VARIANT=development npx expo run:ios --device
 ```
-Каждый день для него: `APP_VARIANT=development npx expo start`.
-Для возврата к обычному варианту те же две команды без `APP_VARIANT`, вторая с `--configuration Release`.
+Первую команду можно пропустить, если `ios/` уже `QRychDev.xcodeproj` и `app.json` / `app.config.ts` / `plugins/` / иконки не менялись.
+
+**Обновить QRych (Release):**
+1. В QRych сделать бэкап: при обновлении могут примениться миграции базы.
+2. Переключить `ios/` на обычный вариант и собрать Release:
+```bash
+npx expo prebuild --platform ios --clean
+npx expo run:ios --device --configuration Release
+```
+3. Вернуть `ios/` на Dev, чтобы дальше работать как обычно:
+```bash
+APP_VARIANT=development npx expo prebuild --platform ios --clean
+```
+Ставить QRych Dev заново после этого не нужно.
+
+Каждый `prebuild --clean` ставит CocoaPods заново (около минуты), а следующая сборка компилирует нативную часть с нуля. Подпись Xcode при этом может сброситься: тогда `open ios/<проект>.xcworkspace` → Signing & Capabilities → Team. Обе сборки поверх установленных приложений данные не трогают.
 
 База лежит в контейнере данных приложения: `Documents/SQLite/qrych.db`. Контейнер не зависит от сборки, поэтому установка поверх его не трогает, а удаление приложения стирает его вместе с данными.
 - Симулятор: `find ~/Library/Developer/CoreSimulator/Devices -name qrych.db`.
@@ -67,7 +97,7 @@ APP_VARIANT=development npx expo run:ios --device
 
 ### Подпись и установка на iPhone
 1. Xcode → Settings → Accounts: добавить Apple ID.
-2. `open ios/QRych.xcworkspace`, синий значок QRych → TARGETS → QRych → Signing & Capabilities: Automatically manage signing, Team со своим именем.
+2. `open ios/QRych.xcworkspace` (для Dev `ios/QRychDev.xcworkspace`), синий значок QRych → TARGETS → QRych → Signing & Capabilities: Automatically manage signing, Team со своим именем.
 3. Подключить iPhone кабелем, разблокировать, нажать «Доверять». В Window → Devices and Simulators должен появиться телефон.
 4. Первая попытка установки открывает в телефоне Настройки → Конфиденциальность и безопасность → Режим разработчика. До неё этой строки нет. Включить, телефон перезагрузится.
 5. Запрос `codesign` к связке ключей: пароль входа в Mac и Always Allow. Deny прерывает сборку.
