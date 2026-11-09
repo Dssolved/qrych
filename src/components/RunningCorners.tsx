@@ -1,5 +1,5 @@
-// Four QR corners with a light running round them clockwise: the one sign for «чек грузится» — on the camera
-// while OFD answers, on the receipt screen, in the list row. Still, they are a plain frame (the camera's guide).
+// Four QR corners with a light running round them clockwise: the one sign for «чек грузится» — on the receipt
+// screen and in the list row. Still, they are a plain frame (the camera's guide).
 import { useEffect } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {

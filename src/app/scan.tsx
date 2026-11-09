@@ -24,7 +24,7 @@ import { RunningCorners } from '@/components/RunningCorners';
 import { Button } from '@/components/ui';
 import { lookupProducts } from '@/db/catalogLookup';
 import { type DemoScan, saveDemoScan } from '@/db/demo';
-import { checkReceipt, useChecking } from '@/db/receiptChecks';
+import { checkReceipt } from '@/db/receiptChecks';
 import { getTransaction, saveReceiptFromQr } from '@/db/repo';
 import { useLocale } from '@/i18n';
 import { formatDateTime, toLocalIso } from '@/lib/dates';
@@ -61,8 +61,7 @@ export default function ScanScreen() {
   const [message, setMessage] = useState<string>();
   const loc = useLocale();
   // the receipt just read, from its QR: shown while the camera holds on to it
-  const [found, setFound] = useState<{ id?: number; total: number; occurredAt: string; duplicate: boolean }>();
-  const checking = useChecking();
+  const [found, setFound] = useState<{ id: number; total: number; occurredAt: string; duplicate: boolean }>();
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
   // a code that is not a receipt stays in view: complain once, not every 1.5 s
@@ -110,8 +109,13 @@ export default function ScanScreen() {
       pulse.set(withSpring(1));
     } else if (phase === 'success') {
       cancelAnimation(pulse);
-      // the frame closes in a little on the receipt and stays so: caught, held
-      pulse.set(withTiming(0.94, { duration: 260, easing: Easing.out(Easing.cubic) }));
+      // the frame closes in a little on the receipt and eases back, never past its own size (no spring)
+      pulse.set(
+        withSequence(
+          withTiming(0.92, { duration: 180, easing: Easing.out(Easing.cubic) }),
+          withTiming(1, { duration: 360, easing: Easing.inOut(Easing.cubic) }),
+        ),
+      );
     } else if (phase === 'error') {
       cancelAnimation(pulse);
       pulse.set(withSpring(1));
@@ -258,15 +262,8 @@ export default function ScanScreen() {
           <View style={[s.center, { paddingBottom: LIFT * 2 }]} pointerEvents="none">
             {/* a guide, not a target: the whole camera image is scanned, small codes are read from afar */}
             <Animated.View style={[s.frame, frameStyle]}>
-              {/* the light runs round the corners while OFD is asked */}
-              <RunningCorners
-                size={FRAME}
-                arm={CORNER}
-                thickness={4}
-                radius={RADIUS}
-                color={cornerColor}
-                running={phase === 'success' && found?.id != null && checking.has(found.id)}
-              />
+              {/* still on the camera: its wait for OFD is too short to see the light run (Артём, 2026-11-09) */}
+              <RunningCorners size={FRAME} arm={CORNER} thickness={4} radius={RADIUS} color={cornerColor} running={false} />
               {phase === 'success' && (
                 <Animated.View entering={FadeIn.duration(220)} style={s.caught}>
                   <Icon name="check" size={44} color={c.income} />
