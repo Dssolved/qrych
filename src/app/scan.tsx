@@ -1,18 +1,18 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   Easing,
+  FadeIn,
   FadeInDown,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -20,11 +20,16 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { RunningCorners } from '@/components/RunningCorners';
 import { Button } from '@/components/ui';
 import { lookupProducts } from '@/db/catalogLookup';
-import { addReceiptFromQr } from '@/db/repo';
-import { toLocalIso } from '@/lib/dates';
+import { type DemoScan, saveDemoScan } from '@/db/demo';
+import { checkReceipt } from '@/db/receiptChecks';
+import { getTransaction, saveReceiptFromQr } from '@/db/repo';
+import { useLocale } from '@/i18n';
+import { formatDateTime, toLocalIso } from '@/lib/dates';
 import { thrownText } from '@/lib/errors';
+import { formatMoney } from '@/lib/money';
 import { parseQrUrl } from '@/lib/ofd';
 import { addScanLog } from '@/lib/scanLog';
 import { usePalette, useTypography } from '@/lib/theme';
@@ -35,9 +40,19 @@ const RADIUS = 20;
 /** the frame sits above the centre, where a receipt is held in one hand */
 const LIFT = 120;
 
-type Phase = 'opening' | 'scanning' | 'loading' | 'success' | 'error';
+/** Longest wait on the camera for OFD after a receipt is read; then the receipt screen takes over. */
+const OFD_WAIT_MS = 1500;
+/** Shortest time the «caught» state stays on screen. */
+const FOUND_MIN_MS = 700;
+/** A receipt of an OFD the app cannot ask: two lines to read before the screen changes. */
+const UNSUPPORTED_MS = 2000;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+type Phase = 'opening' | 'scanning' | 'success' | 'error';
 
 export default function ScanScreen() {
+  const { demo } = useLocalSearchParams<{ demo?: DemoScan }>();
+  const demoStarted = useRef(false);
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const c = usePalette();
@@ -46,6 +61,11 @@ export default function ScanScreen() {
   const [phase, setPhase] = useState<Phase>('opening');
   const [torch, setTorch] = useState(false);
   const [message, setMessage] = useState<string>();
+  const loc = useLocale();
+  // the receipt just read, from its QR: shown while the camera holds on to it
+  const [found, setFound] = useState<{ id: number; total: number; occurredAt: string; duplicate: boolean; host?: string }>();
+  // saved, but its OFD cannot be asked: yellow, «!», not the green of a receipt that will load
+  const partly = !!found?.host;
   // onBarcodeScanned fires many times per second; a ref blocks re-entry before state updates land
   const locked = useRef(false);
   // a code that is not a receipt stays in view: complain once, not every 1.5 s
@@ -91,11 +111,15 @@ export default function ScanScreen() {
   useEffect(() => {
     if (phase === 'scanning') {
       pulse.set(withSpring(1));
-    } else if (phase === 'loading') {
-      pulse.set(withRepeat(withTiming(0.96, { duration: 500, easing: Easing.inOut(Easing.quad) }), -1, true));
     } else if (phase === 'success') {
       cancelAnimation(pulse);
-      pulse.set(withSequence(withTiming(0.88, { duration: 140 }), withSpring(1, { damping: 12 })));
+      // the frame closes in a little on the receipt and eases back, never past its own size (no spring)
+      pulse.set(
+        withSequence(
+          withTiming(0.92, { duration: 180, easing: Easing.out(Easing.cubic) }),
+          withTiming(1, { duration: 360, easing: Easing.inOut(Easing.cubic) }),
+        ),
+      );
     } else if (phase === 'error') {
       cancelAnimation(pulse);
       pulse.set(withSpring(1));
@@ -128,7 +152,7 @@ export default function ScanScreen() {
     };
   }, [phase]);
 
-  const handle = async (data: string) => {
+  const handle = async (data: string, demoKind?: DemoScan) => {
     if (locked.current || data === lastForeign.current) return;
     locked.current = true;
     setMessage(undefined);
@@ -137,34 +161,62 @@ export default function ScanScreen() {
     const readAt = performance.now();
     try {
       // a foreign code throws here, before any signal that a receipt was read
-      parseQrUrl(data);
-      // the code is read: say so now, OFD may take seconds on a fresh receipt
-      setPhase('loading');
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      const res = await addReceiptFromQr(data);
-      v.logged = true;
-      addScanLog({
-        at: toLocalIso(new Date()),
-        cameraMs: v.cameraAt ? Math.round(v.cameraAt - v.start) : undefined,
-        findMs: v.cameraAt ? Math.round(readAt - v.cameraAt) : undefined,
-        ofdMs: Math.round(performance.now() - readAt),
-        result: res.status,
-        error: res.status === 'pending' ? res.error : undefined,
-        foreign: v.foreign,
-        torch: v.torch,
+      // the camera's job is done the moment the code is read: the purchase is saved from the QR right away,
+      // waiting for OFD belongs to the receipt screen (DECISIONS «Скан: камера — только „поймал“»)
+      const { q, saved } = demoKind ? saveDemoScan(demoKind) : { q: parseQrUrl(data), saved: saveReceiptFromQr(data) };
+      setFound({
+        id: saved.id,
+        total: q.total,
+        occurredAt: q.occurredAt,
+        duplicate: saved.status === 'duplicate',
+        host: saved.unsupported ? q.host : undefined,
       });
-      // what the new items are: asked in the background, their categories update a moment later
-      lookupProducts();
-      // left while OFD was answering: the receipt is saved and waits in the list, no screen jumps in
-      if (!alive.current) return;
       setPhase('success');
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      // let the success state register before the screen changes
-      setTimeout(() => {
+      Haptics.notificationAsync(saved.unsupported ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success);
+
+      const log = (result: 'saved' | 'pending' | 'duplicate', error?: string) => {
+        v.logged = true;
+        addScanLog({
+          at: toLocalIso(new Date()),
+          cameraMs: v.cameraAt ? Math.round(v.cameraAt - v.start) : undefined,
+          findMs: v.cameraAt ? Math.round(readAt - v.cameraAt) : undefined,
+          ofdMs: Math.round(performance.now() - readAt),
+          result,
+          error,
+          foreign: v.foreign,
+          torch: v.torch,
+        });
+      };
+
+      let notice: string | undefined;
+      if (saved.status === 'duplicate') {
+        log('duplicate');
+        notice = 'duplicate';
+      } else if (saved.needsPage) {
         // a receipt shown only on its OFD page: the receipt screen opens that page right away
-        const notice = res.status === 'pending' && res.error === 'needsPage' ? 'needsPage' : res.status;
-        if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: res.id, notice } });
-      }, 320);
+        log('pending', 'needsPage');
+        notice = 'needsPage';
+      } else if (saved.unsupported) {
+        // nobody to ask: the two lines stay long enough to be read
+        log('pending', 'unsupportedHost');
+        await wait(UNSUPPORTED_MS);
+      } else {
+        // OFD often answers in a second or two: wait that long so the receipt opens complete, not as placeholders;
+        // the check goes on after the screen changes, the receipt screen shows it running
+        const check = checkReceipt(saved.id, { quiet: true }).then(
+          (ok) => {
+            log(ok ? 'saved' : 'pending', ok ? undefined : (getTransaction(saved.id)?.lastError ?? undefined));
+            // what the new items are: asked in the background, their categories update a moment later
+            if (ok) lookupProducts();
+          },
+          () => log('pending'),
+        );
+        await Promise.race([check, wait(OFD_WAIT_MS)]);
+      }
+      // the «caught» moment registers before the screen changes, however fast OFD was
+      await wait(Math.max(0, FOUND_MIN_MS - (performance.now() - readAt)));
+      // left meanwhile: the receipt is saved and waits in the list, no screen jumps in
+      if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: saved.id, notice } });
     } catch (e) {
       if (!alive.current) return;
       v.foreign += 1;
@@ -181,13 +233,22 @@ export default function ScanScreen() {
     }
   };
 
+  // QRych Dev, «scan for pretend» from settings: a receipt is «read» a moment after the camera opens
+  useEffect(() => {
+    if (!__DEV__ || !demo || phase !== 'scanning' || demoStarted.current) return;
+    demoStarted.current = true;
+    const timer = setTimeout(() => handle('', demo), 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, phase]);
+
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
   const frameStyle = useAnimatedStyle(() => ({
     opacity: frameIn.get(),
     transform: [{ translateX: shake.get() }, { scale: (1.25 - 0.25 * frameIn.get()) * pulse.get() }],
   }));
 
-  const cornerColor = phase === 'success' ? c.income : phase === 'error' ? c.warning : '#fff';
+  const cornerColor = phase === 'success' ? (partly ? c.warning : c.income) : phase === 'error' ? c.warning : '#fff';
   const scanning = phase === 'scanning' || phase === 'opening';
   const showRejected = phase === 'error' || (scanning && rejected);
 
@@ -215,9 +276,13 @@ export default function ScanScreen() {
           <View style={[s.center, { paddingBottom: LIFT * 2 }]} pointerEvents="none">
             {/* a guide, not a target: the whole camera image is scanned, small codes are read from afar */}
             <Animated.View style={[s.frame, frameStyle]}>
-              {(['tl', 'tr', 'bl', 'br'] as const).map((corner) => (
-                <View key={corner} style={[s.corner, s[corner], { borderColor: cornerColor }]} />
-              ))}
+              {/* still on the camera: its wait for OFD is too short to see the light run (Артём, 2026-11-09) */}
+              <RunningCorners size={FRAME} arm={CORNER} thickness={4} radius={RADIUS} color={cornerColor} running={false} />
+              {phase === 'success' && (
+                <Animated.View entering={FadeIn.duration(220)} style={s.caught}>
+                  <Icon name={partly ? 'warning' : 'check'} size={44} color={partly ? c.warning : c.income} />
+                </Animated.View>
+              )}
             </Animated.View>
           </View>
           <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, coverStyle]} pointerEvents="none" />
@@ -244,11 +309,15 @@ export default function ScanScreen() {
         entering={FadeInDown.delay(200).duration(350)}
         style={[s.bottom, { paddingBottom: insets.bottom + 32 }]}>
         <View style={s.pill}>
-          {phase === 'loading' && <ActivityIndicator color="#fff" />}
-          {phase === 'success' && <Icon name="check" size={20} color={c.income} />}
+          {phase === 'success' && <Icon name={partly ? 'warning' : 'check'} size={20} color={partly ? c.warning : c.income} />}
           <Text style={[s.text, { fontFamily: type.family }, showRejected && { color: c.warning }]}>
-            {phase === 'loading'
-              ? t('scan.loading')
+            {phase === 'success' && found
+              ? found.host
+                ? [t('scan.foundUnsupported', { total: formatMoney(found.total) }), t('scan.unsupportedOfd', { host: found.host })].join('\n')
+                : t(found.duplicate ? 'scan.foundDuplicate' : 'scan.found', {
+                    total: formatMoney(found.total),
+                    time: formatDateTime(found.occurredAt, loc),
+                  })
               : showRejected
                 ? message
                 : scanning
@@ -324,11 +393,7 @@ const s = StyleSheet.create({
   permission: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   frame: { width: FRAME, height: FRAME },
-  corner: { position: 'absolute', width: CORNER, height: CORNER },
-  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 20 },
-  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
-  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
-  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
+  caught: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   round: {
     width: 48,

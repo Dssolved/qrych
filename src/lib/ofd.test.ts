@@ -24,10 +24,23 @@ describe('parseQrUrl', () => {
     expect(q.total).toBe(942300);
   });
 
-  it('rejects unknown hosts and non-receipts', () => {
-    expect(() => parseQrUrl('https://evil.example/?i=1&f=2&s=3&t=20261030T170842')).toThrow(OfdError);
-    expect(() => parseQrUrl('hello')).toThrow(OfdError);
+  it('keeps a receipt link of an OFD it cannot ask: amount and time are in the link', () => {
+    expect(parseQrUrl('https://check.someofd.kz/t?i=1&f=2&s=2900.00&t=20261030T170842')).toMatchObject({
+      host: 'check.someofd.kz',
+      supported: false,
+      total: 290000,
+      occurredAt: '2026-10-30T17:08:42',
+    });
+    expect(parseQrUrl('http://consumer.oofd.kz?i=1&f=2&s=3&t=20261030T170842').supported).toBe(true);
+  });
+
+  it('rejects non-receipts; an OFD link with no receipt data says which OFD', () => {
+    expect(() => parseQrUrl('hello')).toThrow(/notReceipt/);
+    expect(() => parseQrUrl('https://example.com/?i=1&f=2')).toThrow(/notReceipt/);
+    expect(() => parseQrUrl('https://example.com/?i=1&f=2&s=abc&t=20261030T170842')).toThrow(/notReceipt/);
+    expect(() => parseQrUrl('https://new-ofd.kz/receipt/12345')).toThrow(/unsupportedHost: new-ofd.kz/);
     expect(() => parseQrUrl('https://consumer.oofd.kz/?i=1&f=2')).toThrow(/missingData/);
+    expect(() => parseQrUrl('https://consumer.oofd.kz/?i=1&f=2')).toThrow(OfdError);
   });
 });
 

@@ -1,13 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
+import { RunningCorners } from '@/components/RunningCorners';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
@@ -258,7 +259,8 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
   const subtitle = !pending
     ? tx.subtitle
     : tx.status === 'error'
-      ? t('tx.errorTitle')
+      ? // an OFD the app cannot ask yet: not a failure, the amount and time are kept
+        tx.lastError?.startsWith('unsupportedHost') ? t('list.unsupported') : t('tx.errorTitle')
       : checking
         ? t('list.checking')
         : isStale(tx.occurredAt)
@@ -275,7 +277,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
         pending ? (
           <View style={s.pendingTile}>
             {checking ? (
-              <ActivityIndicator size="small" color={c.muted} />
+              <RunningCorners size={20} color={c.muted} running />
             ) : (
               <Icon name={tx.status === 'pending' ? 'pending' : 'warning'} size={22} color={c.warning} />
             )}
@@ -294,7 +296,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
       amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
-      amountColor={tx.status === 'error' ? c.muted : tx.kind === 'income' ? c.income : c.expense}
+      amountColor={tx.status === 'error' && !tx.lastError?.startsWith('unsupportedHost') ? c.muted : tx.kind === 'income' ? c.income : c.expense}
     />
   );
   // only a row whose status changed on screen gets the animated wrapper

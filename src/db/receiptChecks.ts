@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react';
 import { fromLocalIso, toLocalIso } from '@/lib/dates';
 
 import { db } from './client';
-import { resolveReceipt } from './repo';
+import { isSupportedQr, resolveReceipt } from './repo';
 import { items, transactions } from './schema';
 
 export const AUTO_DAYS = 3;
@@ -50,13 +50,16 @@ export function useChecking(): ReadonlySet<number> {
 // ---------- receipts read while the user was elsewhere (the «чек разобран» banner) ----------
 
 export type Resolved = { id: number; store: string | null; items: number };
-let resolved: Resolved | null = null;
+// several receipts read at once (the app opened after a while) come one after another, not one over another
+let resolvedQueue: readonly Resolved[] = [];
 const resolvedListeners = new Set<() => void>();
-const setResolved = (r: Resolved | null) => {
-  resolved = r;
+const setQueue = (q: readonly Resolved[]) => {
+  resolvedQueue = q;
   resolvedListeners.forEach((l) => l());
 };
-export const dismissResolved = () => setResolved(null);
+const setResolved = (r: Resolved) => setQueue([...resolvedQueue.filter((x) => x.id !== r.id), r]);
+/** The banner shown now goes; the next one in the queue, if any, comes. */
+export const dismissResolved = () => setQueue(resolvedQueue.slice(1));
 
 export function useResolved(): Resolved | null {
   return useSyncExternalStore(
@@ -64,7 +67,7 @@ export function useResolved(): Resolved | null {
       resolvedListeners.add(l);
       return () => resolvedListeners.delete(l);
     },
-    () => resolved,
+    () => resolvedQueue[0] ?? null,
   );
 }
 
@@ -77,6 +80,9 @@ export const setViewing = (id: number | null) => {
 
 // ---------- checks ----------
 
+/** QRych Dev only: the next OFD answer comes this much later, to see the waiting states (settings → «scan for pretend»). */
+export const devOfd = { delayMs: 0 };
+
 /**
  * Asks OFD for one receipt. `quiet`: the user is looking at this receipt, so no banner.
  * Returns true when the receipt is now loaded.
@@ -85,6 +91,11 @@ export async function checkReceipt(id: number, { quiet = false } = {}): Promise<
   if (checking.has(id)) return false;
   setChecking(id, true);
   try {
+    if (__DEV__ && devOfd.delayMs) {
+      const ms = devOfd.delayMs;
+      devOfd.delayMs = 0;
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
     const res = await resolveReceipt(id);
     if (res.ok && !quiet && viewing !== id) {
       const tx = db.select({ store: transactions.storeName }).from(transactions).where(eq(transactions.id, id)).get();
@@ -104,7 +115,7 @@ export async function checkReceipt(id: number, { quiet = false } = {}): Promise<
 export async function checkPending({ minIntervalMs = 60_000, all = false } = {}) {
   const threshold = toLocalIso(new Date(Date.now() - minIntervalMs));
   const due = db
-    .select({ id: transactions.id })
+    .select({ id: transactions.id, qrUrl: transactions.qrUrl })
     .from(transactions)
     .where(
       and(
@@ -115,5 +126,6 @@ export async function checkPending({ minIntervalMs = 60_000, all = false } = {})
       ),
     )
     .all();
-  for (const { id } of due) await checkReceipt(id);
+  // a receipt of an OFD the app cannot ask (entered by hand since) has nobody to ask
+  for (const { id, qrUrl } of due) if (qrUrl && isSupportedQr(qrUrl)) await checkReceipt(id);
 }

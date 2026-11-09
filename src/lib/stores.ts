@@ -28,3 +28,14 @@ export function suggestStores(uses: StoreUse[], opts: { query: string; categoryI
     .slice(0, opts.limit)
     .map(([name]) => name);
 }
+
+/**
+ * A store name short enough for one line of a banner: the quoted name when there is one
+ * ('"MAGNUM CASH&CARRY" ЖАУАПКЕРШІЛІГІ … ФИЛИАЛЫ' → 'MAGNUM CASH&CARRY', 'ТОО "QSR"' → 'QSR'),
+ * otherwise without the legal form. The case is kept: «QSR», «ASBC» are not words to capitalize.
+ */
+export function shortStoreName(name: string): string {
+  const quoted = /["«“]([^"»”]+)["»”]/.exec(name)?.[1]?.trim();
+  if (quoted) return quoted;
+  return name.replace(/^(ТОО|ИП|АО|ЧП|ТОВАРИЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ)\s+/i, '').trim() || name;
+}

@@ -372,3 +372,55 @@ describe('all categories at once', () => {
     expect(live()).toBe(fresh());
   });
 });
+
+describe('a receipt of an OFD the app cannot ask', () => {
+  // earlier tests reset the categories: one that exists now
+  const fresh = (amount: number, day = '10') => ({ ...line(amount, day), categoryId: rootId(0) });
+  const link = 'https://check.some-ofd.kz/t?i=777&f=600700000001&s=5624.00&t=20260510T120000';
+  // the version that learned the OFD: here the stored link is simply moved to a known one
+  const learned = (id: number) =>
+    sqlite.prepare("UPDATE transactions SET qr_url = 'http://consumer.oofd.kz?i=777&f=600700000001&s=5624.00&t=20260510T120000' WHERE id = ?").run(id);
+  const ofdItems = async (id: number) => {
+    const { parseReceipt } = await import('@/lib/ofd');
+    const small = (await import('@/lib/__fixtures__/oofd-small.json')).default;
+    r.saveParsedReceipt(r.getTransaction(id)!, parseReceipt(JSON.parse(JSON.stringify(small)), { kkmId: '600700000001', fiscalId: '777' }), {});
+  };
+
+  it('is kept with its amount and time; entered by hand it still knows its OFD, and its items replace the manual entry later', async () => {
+    const saved = r.saveReceiptFromQr(link);
+    expect(saved).toMatchObject({ status: 'new', unsupported: true });
+    expect(r.getTransaction(saved.id)).toMatchObject({ status: 'error', total: 562400, lastError: 'unsupportedHost|check.some-ofd.kz' });
+    expect(r.saveReceiptFromQr(link).status).toBe('duplicate');
+
+    r.saveManual(fresh(562400), saved.id);
+    expect(r.getTransaction(saved.id)).toMatchObject({ source: 'manual', status: 'ok', lastError: 'unsupportedHost|check.some-ofd.kz' });
+    expect(r.requeueNowSupported()).toEqual([]);
+
+    learned(saved.id);
+    expect(r.requeueNowSupported()).toEqual([saved.id]);
+    expect(r.getTransaction(saved.id)).toMatchObject({ source: 'manual', status: 'ok', lastError: null });
+    await ofdItems(saved.id);
+    expect(r.getTransaction(saved.id)).toMatchObject({ source: 'qr', status: 'ok' });
+    expect(count()).toBe(1);
+  });
+
+  it('not entered by hand goes back to waiting once its OFD is known', () => {
+    const { id } = r.saveReceiptFromQr(link);
+    learned(id);
+    expect(r.requeueNowSupported()).toEqual([id]);
+    expect(r.getTransaction(id)).toMatchObject({ status: 'pending', lastError: null });
+  });
+
+  it('entered by hand into a group: when its items come, the group total follows the receipt', async () => {
+    const { id } = r.saveReceiptFromQr(link);
+    r.saveManual(fresh(5000), id);
+    const other = r.saveManual(fresh(1000));
+    const groupId = r.saveGroup({ ...group, title: 'T', existingIds: [id, other] });
+    expect(r.getTransaction(groupId)!.total).toBe(6000);
+    learned(id);
+    await ofdItems(id);
+    // the Small receipt of the fixture: 5 624 ₸, dated 2026-10-30, so it leaves a May group and the group dissolves
+    expect(r.getTransaction(groupId)).toBeUndefined();
+    expect(r.getTransaction(id)!.parentId).toBeNull();
+  });
+});

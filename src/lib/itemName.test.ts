@@ -13,6 +13,19 @@ describe('item names', () => {
     expect(name('4870000000003 Сүзбе Danone 9%180гр')).toBe('Творог Danone 9% 180 г');
   });
 
+  it('Magnum Kazakh words: loose produce, a unit with no number, drinks and bars', () => {
+    expect(name('2100000000004 САРЫМСАҚ КГ')).toBe('Чеснок');
+    expect(name('2100000000005 ҚЫРЫҚҚАБАТ ШТ')).toBe('Капуста');
+    expect(name('9000000000006 СУСЫН ТЕСТ ENERGY ҚУАТТАНДЫРҒЫШ 0,25Л')).toBe('Энергетик Тест Energy 0,25 л');
+    expect(name('9000000000007 СУСЫН ТЕСТ ГАЗДАЛҒАН 0,5Л')).toBe('Напиток тест газдалған 0,5 л');
+    expect(name('4000000000008 ТЕСТ ТВИСТ БАТОНЧИГІ 55ГР')).toBe('Батончик Тест Твист 55 г');
+    expect(name('4000000000009 ТЕСТ БАТОНЧИГІ СУПЕРНӘРЛІ 50,5 Г СТИК')).toBe('Батончик Тест супер стик 50,5 г');
+    expect(guessCategoryKey('2100000000004 САРЫМСАҚ КГ')).toBe(guessCategoryKey('Чеснок'));
+    expect(guessCategoryKey('СУСЫН ТЕСТ ҚУАТТАНДЫРҒЫШ')).toBe(guessCategoryKey('Энергетик'));
+    // «батончигі» is a bar, not «батон» bread
+    expect(guessCategoryKey('ТЕСТ ТВИСТ БАТОНЧИГІ 55ГР')).toBe(guessCategoryKey('Шоколад'));
+  });
+
   it('Astore shape: caps, Latin brand in title case, unit tail and bag sizes dropped', () => {
     expect(name('НАПИТОК ГАЗИРОВАННЫЙ COCA-COLA 0,5Л ПЭТ (шт)')).toBe('Напиток газированный Coca-Cola 0,5 л');
     expect(name('ЖЕВ.РЕЗ. ORBIT МЯТА 13,6ГР (шт)')).toBe('Жевательная резинка Orbit мята 13,6 г');

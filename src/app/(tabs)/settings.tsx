@@ -104,6 +104,11 @@ function SettingsScreen() {
             <Button title="Fill with 3 years" onPress={() => run(async () => seedThreeYears())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
+            {/* the whole scan path without a receipt in hand: the camera «reads» one by itself */}
+            <Button title="Scan for pretend · OFD fast" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'fast' } })} />
+            <Button title="Scan for pretend · OFD in 4 s" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'slow' } })} />
+            <Button title="Scan for pretend · OFD never" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'never' } })} />
+            <Button title="Scan for pretend · unknown OFD" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'unknown' } })} />
           </View>
         )}
       </Card>

@@ -13,6 +13,7 @@
 
 import { cleanItemName } from './itemName';
 import { toTiyn } from './money';
+import { isKofdResponse, parseKofdReceipt } from './ofdKofd';
 import { cleanAddress, isMismatch, OfdError, parseReceipt, shortOrgName, type ParsedItem, type ParsedReceipt } from './ofd';
 
 export const TTC_PROVIDER = 'ofd1.kz';
@@ -118,5 +119,6 @@ export function parseTtcReceipt(html: string, q: { kkmId: string; fiscalId: stri
 export function parseStoredReceipt(raw: unknown, q: { kkmId: string; fiscalId: string }): ParsedReceipt {
   const stored = raw as Partial<TtcStored> | null;
   if (stored?.provider === TTC_PROVIDER && typeof stored.html === 'string') return parseTtcReceipt(stored.html, q);
+  if (isKofdResponse(raw)) return parseKofdReceipt(raw, q);
   return parseReceipt(raw, q);
 }

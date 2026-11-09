@@ -1,8 +1,9 @@
+import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
@@ -12,6 +13,7 @@ import { ItemTypeRow } from '@/components/ItemTypeRow';
 import { LearnSheet, type Learning } from '@/components/LearnSheet';
 import { TypeChooser } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
+import { RunningCorners } from '@/components/RunningCorners';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
 import { TextDialog } from '@/components/TextDialog';
@@ -83,6 +85,23 @@ export default function TransactionScreen() {
   // a receipt its OFD shows only on a page with a «я не робот» check: the user opens it, nothing to poll
   const onPage = waiting && !!tx?.qrUrl && pageOnly(tx.qrUrl);
   const openPage = () => openScreen({ pathname: '/receipt-page/[id]', params: { id: String(id) } });
+  // scanned from an OFD the app cannot ask yet (status «error», nothing failed): which one
+  const unsupportedHost =
+    tx?.status === 'error' && tx.lastError?.startsWith('unsupportedHost|') ? tx.lastError.slice('unsupportedHost|'.length) : null;
+  // OFD is being asked about this receipt for the first time (just scanned): placeholders, not the «not yet» card
+  const firstLoad = waiting && !onPage && retrying && tx?.attempts === 0;
+
+  // the items came while this receipt is on screen: felt, not only seen
+  const lastStatus = useRef(tx?.status);
+  // and they fade in in place of the placeholders
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => {
+    if (lastStatus.current === 'pending' && tx?.status === 'ok') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setArrived(true);
+    }
+    lastStatus.current = tx?.status;
+  }, [tx?.status]);
 
   // just scanned: the page opens right away, closing it comes back here to the saved amount and date
   const pageOpened = useRef(false);
@@ -182,6 +201,7 @@ export default function TransactionScreen() {
         ) : (
         <Card style={{ gap: 2 }}>
           {/* a receipt OFD has not given yet has no store: only the date and the total from the QR */}
+          {firstLoad && <View style={[s.skeleton, { width: '60%', height: 24, marginBottom: 4 }]} />}
           {(!isReceipt || !!tx.storeName) && (
             <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
               <Text style={s.store} numberOfLines={2}>
@@ -219,10 +239,53 @@ export default function TransactionScreen() {
             <Button title={t('tx.manual')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })} />
           </Card>
         )}
-        {tx.status !== 'ok' && !onPage && (
+        {firstLoad && (
+          <Animated.View exiting={FadeOut.duration(200)}>
+            <Card style={{ gap: 12 }}>
+              <View style={s.statusRow}>
+                <RunningCorners size={20} color={c.muted} running />
+                <Text style={[s.statusTitle, { color: c.muted }]}>{t('tx.loadingTitle')}</Text>
+              </View>
+              {[0.7, 0.5, 0.62].map((w) => (
+                <View key={w} style={s.skeletonRow}>
+                  <View style={[s.skeleton, { width: `${w * 100}%`, height: 16 }]} />
+                  <View style={[s.skeleton, { width: 56, height: 16 }]} />
+                </View>
+              ))}
+            </Card>
+          </Animated.View>
+        )}
+        {/* an OFD the app cannot ask yet: the receipt is on its site, the link is what adding that OFD needs */}
+        {unsupportedHost && tx.qrUrl && (
           <Card style={{ gap: 8 }}>
             <View style={s.statusRow}>
-              <Icon name={tx.status === 'error' ? 'warning' : 'pending'} size={20} color={c.warning} />
+              <Icon name="warning" size={20} color={c.warning} />
+              <Text style={s.statusTitle}>{t('tx.unsupportedTitle')}</Text>
+            </View>
+            <Text style={s.muted}>{t('tx.unsupportedBody', { host: unsupportedHost })}</Text>
+            <Button
+              title={t('tx.openInBrowser')}
+              icon="qr"
+              onPress={() => Linking.openURL(tx.qrUrl!).catch(() => {})}
+              style={{ marginTop: 6 }}
+            />
+            <Button title={t('tx.shareLink')} icon="share" onPress={() => Share.share({ message: tx.qrUrl! }).catch(() => {})} />
+            <Button
+              title={t('tx.manual')}
+              icon="edit"
+              variant="primary"
+              onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })}
+            />
+          </Card>
+        )}
+        {tx.status !== 'ok' && !onPage && !firstLoad && !unsupportedHost && (
+          <Card style={{ gap: 8 }}>
+            <View style={s.statusRow}>
+              {retrying ? (
+                <RunningCorners size={20} color={c.warning} running />
+              ) : (
+                <Icon name={tx.status === 'error' ? 'warning' : 'pending'} size={20} color={c.warning} />
+              )}
               <Text style={s.statusTitle}>
                 {tx.status === 'error' ? t('tx.errorTitle') : stale ? t('tx.staleTitle') : t('tx.pendingTitle')}
               </Text>
@@ -258,7 +321,7 @@ export default function TransactionScreen() {
         {tx.status === 'ok' && tx.lastError && <Text style={s.warn}>{errorText(t, tx.lastError)}</Text>}
 
         {isReceipt && items.length > 0 && (
-          <>
+          <Animated.View entering={arrived ? FadeIn.duration(300) : undefined} style={{ gap: s.content.gap }}>
             <View style={s.itemsHeader}>
               <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>
               {/* put into one category by this button: the way back, for as long as nothing else was picked */}
@@ -283,12 +346,16 @@ export default function TransactionScreen() {
                 </Tap>
               </Animated.View>
             )}
-          </>
+          </Animated.View>
         )}
 
         {!isReceipt && items.length > 1 && <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>}
         {(isReceipt || items.length > 1) && (
-        <Animated.View layout={LinearTransition.duration(220)} style={s.items}>
+        <Animated.View
+          key={arrived ? 'arrived' : 'shown'}
+          entering={arrived ? FadeIn.duration(300) : undefined}
+          layout={LinearTransition.duration(220)}
+          style={s.items}>
           {items.map((it, i) => (
             <ItemRow
               key={it.id}
@@ -561,6 +628,8 @@ const useStyles = makeStyles((c, t) =>
     noteInput: { ...t.subhead, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },
     total: { ...t.display, color: c.text, marginTop: 8, fontVariant: ['tabular-nums'] },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    skeleton: { backgroundColor: c.surfaceAlt, borderRadius: 6 },
+    skeletonRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16 },
     statusTitle: { ...t.callout, fontWeight: '600', color: c.warning },
     warn: { ...t.footnote, color: c.warning },
     itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
