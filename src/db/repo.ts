@@ -425,22 +425,30 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
       })
       .where(eq(transactions.id, id))
       .run();
+    // a receipt in a group (entered by hand there, its items came later): the group's total follows
+    settleInGroup(t, id);
   });
 }
 
 /**
  * Receipts of an OFD the app could not ask when they were scanned, whose OFD it can ask now (an update added it):
- * back to waiting, and their ids, to be checked right away whatever their age.
+ * their ids, to be checked right away whatever their age. One still waiting goes back to waiting; one entered by hand
+ * meanwhile stays a valid manual entry until OFD's items replace it.
  */
 export function requeueNowSupported(): number[] {
   const rows = db
-    .select({ id: transactions.id, qrUrl: transactions.qrUrl })
+    .select({ id: transactions.id, qrUrl: transactions.qrUrl, source: transactions.source })
     .from(transactions)
-    .where(and(eq(transactions.source, 'qr'), eq(transactions.status, 'error'), like(transactions.lastError, 'unsupportedHost|%')))
-    .all();
-  const ids = rows.filter((r) => r.qrUrl && isSupportedQr(r.qrUrl)).map((r) => r.id);
-  for (const id of ids) db.update(transactions).set({ status: 'pending', lastError: null }).where(eq(transactions.id, id)).run();
-  return ids;
+    .where(like(transactions.lastError, 'unsupportedHost|%'))
+    .all()
+    .filter((r) => r.qrUrl && isSupportedQr(r.qrUrl));
+  for (const r of rows) {
+    db.update(transactions)
+      .set({ lastError: null, ...(r.source === 'qr' && { status: 'pending' as const }) })
+      .where(eq(transactions.id, r.id))
+      .run();
+  }
+  return rows.map((r) => r.id);
 }
 
 /** The link is a receipt of an OFD the app can ask. */
@@ -612,7 +620,8 @@ function writeManual(t: Tx, input: ManualInput, id?: number): number {
   ];
 
   // an imported entry stays one when edited: "delete imported" and a repeated import still know it
-  const previous = id ? t.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, id)).get()?.source : undefined;
+  const before = id ? t.select({ source: transactions.source, lastError: transactions.lastError }).from(transactions).where(eq(transactions.id, id)).get() : undefined;
+  const previous = before?.source;
   const values = {
     kind: input.kind,
     total: input.amount,
@@ -623,7 +632,8 @@ function writeManual(t: Tx, input: ManualInput, id?: number): number {
     // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
     source: previous === 'mm' || previous === 'csv' ? previous : ('manual' as const),
     status: 'ok' as const,
-    lastError: null,
+    // a receipt of an OFD the app cannot ask yet keeps saying so: when a version learns it, its items come (requeueNowSupported)
+    lastError: before?.lastError?.startsWith('unsupportedHost|') ? before.lastError : null,
   };
   const txId = id
     ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
