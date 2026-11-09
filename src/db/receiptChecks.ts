@@ -77,6 +77,9 @@ export const setViewing = (id: number | null) => {
 
 // ---------- checks ----------
 
+/** QRych Dev only: the next OFD answer comes this much later, to see the waiting states (settings → «scan for pretend»). */
+export const devOfd = { delayMs: 0 };
+
 /**
  * Asks OFD for one receipt. `quiet`: the user is looking at this receipt, so no banner.
  * Returns true when the receipt is now loaded.
@@ -85,6 +88,11 @@ export async function checkReceipt(id: number, { quiet = false } = {}): Promise<
   if (checking.has(id)) return false;
   setChecking(id, true);
   try {
+    if (__DEV__ && devOfd.delayMs) {
+      const ms = devOfd.delayMs;
+      devOfd.delayMs = 0;
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
     const res = await resolveReceipt(id);
     if (res.ok && !quiet && viewing !== id) {
       const tx = db.select({ store: transactions.storeName }).from(transactions).where(eq(transactions.id, id)).get();

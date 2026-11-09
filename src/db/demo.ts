@@ -4,10 +4,10 @@ import { eq } from 'drizzle-orm';
 
 import small from '@/lib/__fixtures__/oofd-small.json';
 import { toLocalIso } from '@/lib/dates';
-import { parseReceipt } from '@/lib/ofd';
+import { parseQrUrl, parseReceipt } from '@/lib/ofd';
 
 import { db } from './client';
-import { checkPending } from './receiptChecks';
+import { checkPending, devOfd } from './receiptChecks';
 import { addReceiptFromQr, saveManual, saveParsedReceipt } from './repo';
 import { categories, items, type Kind, transactions } from './schema';
 
@@ -103,6 +103,30 @@ export async function addDemoLoadingReceipt() {
     })
     .run();
   await checkPending();
+}
+
+/** How OFD behaves in a pretend scan: answers at once, answers in 4 s, never has the receipt. */
+export type DemoScan = 'fast' | 'slow' | 'never';
+
+const SMALL_QR = 'http://consumer.oofd.kz?i=21501233&f=010101710193&s=5624.00&t=20261030T170842';
+
+/**
+ * A receipt «read» by the camera in a pretend scan (QRych Dev): saved as pending like a real scan, with a fiscal
+ * number of its own so it is never a duplicate. «fast» and «slow» load the Small receipt from OFD, «never» has a
+ * made-up fiscal number OFD does not know.
+ */
+export function saveDemoScan(kind: DemoScan) {
+  const now = new Date();
+  const t = toLocalIso(now).replace(/[-:]/g, '').slice(0, 15);
+  const url = kind === 'never' ? `https://consumer.oofd.kz/?i=9${now.getTime() % 1e7}&f=010100805135&s=3150.00&t=${t}` : SMALL_QR;
+  const q = { ...parseQrUrl(url), occurredAt: toLocalIso(now) };
+  const { id } = db
+    .insert(transactions)
+    .values({ kind: 'expense', source: 'qr', status: 'pending', occurredAt: q.occurredAt, total: q.total, qrUrl: url, kkmId: 'demo', fiscalId: `demo-scan-${now.getTime()}` })
+    .returning({ id: transactions.id })
+    .get();
+  devOfd.delayMs = kind === 'slow' ? 4000 : 0;
+  return { q, saved: { status: 'new' as const, id, needsPage: false } };
 }
 
 // ---------- three years, for measuring on volume ----------

@@ -1,14 +1,15 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
+  Easing,
+  FadeIn,
   FadeInDown,
-  ZoomIn,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -22,6 +23,7 @@ import { Icon } from '@/components/Icon';
 import { RunningCorners } from '@/components/RunningCorners';
 import { Button } from '@/components/ui';
 import { lookupProducts } from '@/db/catalogLookup';
+import { type DemoScan, saveDemoScan } from '@/db/demo';
 import { checkReceipt, useChecking } from '@/db/receiptChecks';
 import { getTransaction, saveReceiptFromQr } from '@/db/repo';
 import { useLocale } from '@/i18n';
@@ -47,6 +49,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 type Phase = 'opening' | 'scanning' | 'success' | 'error';
 
 export default function ScanScreen() {
+  const { demo } = useLocalSearchParams<{ demo?: DemoScan }>();
+  const demoStarted = useRef(false);
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const c = usePalette();
@@ -106,7 +110,8 @@ export default function ScanScreen() {
       pulse.set(withSpring(1));
     } else if (phase === 'success') {
       cancelAnimation(pulse);
-      pulse.set(withSequence(withTiming(0.88, { duration: 140 }), withSpring(1, { damping: 12 })));
+      // the frame closes in a little on the receipt and stays so: caught, held
+      pulse.set(withTiming(0.94, { duration: 260, easing: Easing.out(Easing.cubic) }));
     } else if (phase === 'error') {
       cancelAnimation(pulse);
       pulse.set(withSpring(1));
@@ -139,7 +144,7 @@ export default function ScanScreen() {
     };
   }, [phase]);
 
-  const handle = async (data: string) => {
+  const handle = async (data: string, demoKind?: DemoScan) => {
     if (locked.current || data === lastForeign.current) return;
     locked.current = true;
     setMessage(undefined);
@@ -148,10 +153,9 @@ export default function ScanScreen() {
     const readAt = performance.now();
     try {
       // a foreign code throws here, before any signal that a receipt was read
-      const q = parseQrUrl(data);
       // the camera's job is done the moment the code is read: the purchase is saved from the QR right away,
       // waiting for OFD belongs to the receipt screen (DECISIONS «Скан: камера — только „поймал“»)
-      const saved = saveReceiptFromQr(data);
+      const { q, saved } = demoKind ? saveDemoScan(demoKind) : { q: parseQrUrl(data), saved: saveReceiptFromQr(data) };
       setFound({ id: saved.id, total: q.total, occurredAt: q.occurredAt, duplicate: saved.status === 'duplicate' });
       setPhase('success');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -211,6 +215,15 @@ export default function ScanScreen() {
     }
   };
 
+  // QRych Dev, «scan for pretend» from settings: a receipt is «read» a moment after the camera opens
+  useEffect(() => {
+    if (!__DEV__ || !demo || phase !== 'scanning' || demoStarted.current) return;
+    demoStarted.current = true;
+    const timer = setTimeout(() => handle('', demo), 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, phase]);
+
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
   const frameStyle = useAnimatedStyle(() => ({
     opacity: frameIn.get(),
@@ -255,7 +268,7 @@ export default function ScanScreen() {
                 running={phase === 'success' && found?.id != null && checking.has(found.id)}
               />
               {phase === 'success' && (
-                <Animated.View entering={ZoomIn.springify().damping(14)} style={s.caught}>
+                <Animated.View entering={FadeIn.duration(220)} style={s.caught}>
                   <Icon name="check" size={44} color={c.income} />
                 </Animated.View>
               )}
