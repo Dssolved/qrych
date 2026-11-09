@@ -5,7 +5,7 @@
 // read it, and the receipt screen shows it on tap (DECISIONS «Названия позиций из чека»).
 
 /** Bump when the rules change: saved receipt items get their names again from name_raw on the next start. */
-export const ITEM_NAME_VERSION = 3;
+export const ITEM_NAME_VERSION = 4;
 
 /** "Kazakh name - Short russian name - BRAND" */
 export function splitItemName(raw: string): { name: string; brand: string | null; kazakh?: string } {
@@ -28,6 +28,10 @@ const HEADS: Record<string, string> = {
   қаймақ: 'сметана', қаймағы: 'сметана',
   нан: 'хлеб', наны: 'хлеб',
   жұмыртқа: 'яйцо', жұмыртқасы: 'яйцо',
+  // Magnum (2026-11-09): "СУСЫН RED BULL … ҚУАТТАНДЫРҒЫШ 0,2", "MARS TWIX БАТОНЧИГІ 55ГР"
+  сусын: 'напиток', сусыны: 'напиток',
+  қуаттандырғыш: 'энергетик',
+  батончигі: 'батончик',
   су: 'вода', суы: 'вода',
   шай: 'чай', шайы: 'чай',
   қант: 'сахар', ұн: 'мука', күріш: 'рис', тұз: 'соль',
@@ -42,7 +46,13 @@ const FLAVORS: Record<string, string> = {
   құлпынай: 'клубника', таңқурай: 'малина', алмұрт: 'груша', банан: 'банан', шабдалы: 'персик',
   тауық: 'курица', сиыр: 'говядина', қой: 'баранина', жылқы: 'конина',
   пияз: 'лук', картоп: 'картофель', сәбіз: 'морковь', қияр: 'огурец', қызанақ: 'помидор',
+  сарымсақ: 'чеснок', қырыққабат: 'капуста', қызылша: 'свёкла', асқабақ: 'тыква', саңырауқұлақ: 'грибы',
+  аскөк: 'укроп', ақжелкен: 'петрушка', қауын: 'дыня', қарбыз: 'арбуз', лимон: 'лимон',
 };
+// words translated in place, never joined: "SNICKERS БАТОНЧИГІ СУПЕРНӘРЛІ" → "Батончик Snickers супер"
+const WORDS: Record<string, string> = { супернәрлі: 'супер' };
+// a head that says only "a drink": gives way to one that says which ("сусын … қуаттандырғыш" → "Энергетик …")
+const GENERIC_HEADS = new Set(['напиток']);
 // cashier abbreviations, matched at the start of a word, case-insensitive
 const ABBREVIATIONS: [RegExp, string][] = [
   [/(^|\s)жев\.\s*рез\.?(?=\s|$)/giu, '$1жевательная резинка'],
@@ -83,6 +93,7 @@ export function cleanItemName(raw: string): { name: string; brand: string | null
   const shouting = lettered.filter(isUpper).length > lettered.length / 2;
   s = s.replace(/^\d{8,14}\s+/, ''); // a barcode in front
   s = s.replace(/\s*\((?:шт|кг|г|л|уп|упак)\.?\)\s*$/iu, ''); // "(шт)" at the end
+  s = s.replace(/(\p{L})\s+(?:кг|шт|гр)\.?\s*$/iu, '$1'); // a unit with no number at the end: "САРЫМСАҚ КГ"
   s = s.replace(/\s+\d+(?:\*\d+){2,}/g, ''); // bag sizes "380*2*80*600*17"
   // "Синн/сол./карам.": words joined by a slash; short marks like "в/с", "т/б" stay
   s = s.replace(/(\p{L}{3,}\.?)\/(?=\p{L}{3,})/gu, '$1 ');
@@ -103,6 +114,7 @@ export function cleanItemName(raw: string): { name: string; brand: string | null
     const low = w.toLowerCase();
     if (HEADS[low]) return { text: HEADS[low], head: true };
     if (FLAVORS[low]) return { text: FLAVORS[low], flavor: true };
+    if (WORDS[low]) return { text: WORDS[low] };
     if (BRANDS[low]) return { text: BRANDS[low] };
     if (shouting) return { text: isLatin(w) ? titleCase(w) : low };
     return { text: w };
@@ -114,9 +126,11 @@ export function cleanItemName(raw: string): { name: string; brand: string | null
     for (const w of out) if (w.text.toLowerCase() === b) w.text = isLatin(w.text) ? titleCase(w.text) : capitalize(w.text.toLowerCase());
   }
 
-  // join neighbouring flavors with a hyphen
+  // join neighbouring flavors with a hyphen; a generic head is dropped when a telling one is there
+  const telling = out.some((w) => w.head && !GENERIC_HEADS.has(w.text));
   const joined: Word[] = [];
   for (const w of out) {
+    if (telling && w.head && GENERIC_HEADS.has(w.text)) continue;
     const prev = joined[joined.length - 1];
     if (w.flavor && prev?.flavor) prev.text = `${prev.text}-${w.text}`;
     else joined.push({ ...w });

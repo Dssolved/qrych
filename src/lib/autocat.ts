@@ -30,11 +30,14 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
     'картоф', 'картош', 'морков', 'лук ', 'лук-', 'помидор', 'томат', 'огур', 'капуст', 'перец', 'свекл', 'свёкл',
     'чеснок', 'кабач', 'баклажан', 'зелень', 'укроп', 'петрушк', 'кинза', 'салат', 'редис', 'тыкв', 'гриб', 'шампиньон',
     'брокколи', 'кукуруз', 'шпинат',
+    // Kazakh, for loose produce with no catalog code ("САРЫМСАҚ КГ" at Magnum)
+    'сарымсақ', 'пияз', 'картоп', 'сәбіз', 'қияр', 'қызанақ', 'қырыққабат', 'қызылша', 'асқабақ', 'саңырауқұлақ',
   ],
   fruit: [
     'банан', 'яблок', 'груш', 'апельсин', 'мандарин', 'лимон', 'лайм', 'грейпфрут', 'виноград', 'киви', 'персик',
     'нектарин', 'абрикос', 'слив', 'гранат', 'хурм', 'ананас', 'манго', 'авокадо', 'ягод', 'клубник', 'малин',
     'черешн', 'вишн', 'арбуз', 'дын', 'помело',
+    'алмұрт', 'шабдалы', 'жүзім', 'құлпынай', 'таңқурай', 'қауын', 'қарбыз',
   ],
   nuts: ['орех', 'миндал', 'фисташ', 'арахис', 'кешью', 'фундук', 'семечк', 'семена'],
   dried_fruit: ['изюм', 'курага', 'чернослив', 'финик', 'сухофрукт'],
@@ -59,9 +62,9 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
     'кола', 'cola', 'pepsi', 'fanta', 'sprite', '!лимонад', '!компот', 'квас', 'газ.', '!напиток', '!чай холодн',
     '!холодный чай', 'fuse tea', 'ice tea', 'icetea',
   ],
-  energy_drink: ['энергет', 'red bull', 'adrenaline', 'burn', 'flash up'],
+  energy_drink: ['энергет', 'қуаттандырғыш', 'red bull', 'adrenaline', 'burn', 'flash up'],
   alcohol: ['пиво', 'вино ', 'водка', 'коньяк', 'виски', 'шампанск'],
-  chocolate: ['шоколад', 'батончик', 'бат.', 'snickers', 'mars', 'twix', 'kitkat', 'kit kat', 'bounty', 'milky way', 'kinder', 'киндер'],
+  chocolate: ['шоколад', 'батончик', 'батончиг', 'бат.', 'snickers', 'mars', 'twix', 'kitkat', 'kit kat', 'bounty', 'milky way', 'kinder', 'киндер'],
   cookies: ['!печенье', 'печень', 'вафл', 'пряник', 'крекер', 'галет'],
   candy: ['конфет', 'мармелад', 'зефир', 'халва', 'леденц', 'chupa', 'карамел', 'пастил'],
   gum: ['!жвач', '!жеват', '!dirol', '!orbit', '!eclipse'],
@@ -119,7 +122,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 8;
+export const DICTIONARY_VERSION = 9;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>
