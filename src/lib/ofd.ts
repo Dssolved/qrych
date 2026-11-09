@@ -16,6 +16,8 @@ export type OfdErrorCode =
   | 'notJson'
   | 'badFormat'
   | 'unsupportedOperation'
+  /** the OFD has no such receipt yet: the cash register sends it later */
+  | 'notYet'
   /** the receipt is on an OFD page that asks the user to pass a check first */
   | 'needsPage';
 
@@ -63,6 +65,14 @@ const PROVIDERS: Record<string, Provider> = {
       'https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url' +
       `?f=${encodeURIComponent(q.kkmId)}&i=${encodeURIComponent(q.fiscalId)}` +
       `&s=${encodeURIComponent(q.s)}&t=${encodeURIComponent(q.t)}`,
+  },
+  // kOFD, АО «QMobile» (ex Jusan Mobile): the QR page is an app on cabinet.kofd.kz over this endpoint, answer parsed in ofdKofd.ts
+  'consumer.kofd.kz': {
+    kind: 'api',
+    apiUrl: (q) =>
+      'https://cabinet.kofd.kz/api/tickets' +
+      `?registrationNumber=${encodeURIComponent(q.kkmId)}&ticketNumber=${encodeURIComponent(q.fiscalId)}` +
+      `&ticketDate=${q.occurredAt.slice(0, 10)}`,
   },
   // АО «Транстелеком»
   'ofd1.kz': { kind: 'page' },

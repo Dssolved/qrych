@@ -17,7 +17,6 @@ import {
   needsPage,
   OfdError,
   parseQrUrl,
-  parseReceipt,
   type ParsedItem,
   type ParsedReceipt,
 } from '@/lib/ofd';
@@ -334,7 +333,7 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   let parsed;
   try {
     json = await fetchReceiptJson(q);
-    parsed = parseReceipt(json, q);
+    parsed = parseStoredReceipt(json, q);
   } catch (e) {
     const error = e instanceof OfdError ? e.stored : `network|${e instanceof Error ? e.message : String(e)}`;
     const retryable = !(e instanceof OfdError) || e.retryable;

@@ -73,6 +73,7 @@ export const en: Resources = {
     unsupportedOperation: "This receipt type (a refund?) isn't supported yet",
     mismatch: "Items don't add up to the receipt total",
     needsPage: 'The receipt is waiting for you to open it',
+    notYet: "The receipt server hasn't got this receipt yet",
   },
   receiptPage: {
     title: 'Receipt',
