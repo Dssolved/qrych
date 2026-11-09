@@ -1,20 +1,28 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { SwipeAway } from '@/components/SwipeAway';
 import { Tap } from '@/components/Tap';
 import { dismissResolved, useResolved } from '@/db/receiptChecks';
 import { openScreen } from '@/lib/nav';
+import { shortStoreName } from '@/lib/stores';
+import { useUndo } from '@/lib/undo';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 const SHOWN_MS = 6000;
 
-/** «Чек Small разобран · 8 позиций»: a receipt OFD gave while the user was elsewhere. Tap opens it. */
+/**
+ * «MAGNUM CASH&CARRY / Чек разобран · 8 позиций»: a receipt OFD gave while the user was elsewhere. Tap opens it,
+ * a swipe up sends it away. Waits while «Отменить» is up: the same place, and undo cannot wait.
+ */
 export function ResolvedBanner() {
-  const resolved = useResolved();
+  const queued = useResolved();
+  const undo = useUndo();
+  const resolved = undo ? null : queued;
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const c = usePalette();
@@ -27,7 +35,7 @@ export function ResolvedBanner() {
   }, [resolved]);
 
   if (!resolved) return null;
-  const title = resolved.store ? t('resolved.title', { store: resolved.store }) : t('resolved.titleNoStore');
+  const items = t('resolved.items', { count: resolved.items });
 
   return (
     <Animated.View
@@ -36,20 +44,27 @@ export function ResolvedBanner() {
       exiting={FadeOutUp.duration(200)}
       // at the top: the bottom belongs to the scan and add buttons
       style={[s.wrap, { top: insets.top + 8 }]}>
-      <Tap
-        scaleTo={0.97}
-        onPress={() => {
-          dismissResolved();
-          openScreen(`/transaction/${resolved.id}`);
-        }}
-        style={s.banner}>
-        <Icon name="check" size={22} color={c.income} />
-        <Text style={s.text} numberOfLines={2}>
-          {title}
-          <Text style={s.muted}> · {t('resolved.items', { count: resolved.items })}</Text>
-        </Text>
-        <Icon name="chevronRight" size={22} color={c.faint} />
-      </Tap>
+      <SwipeAway onAway={dismissResolved}>
+        <Tap
+          scaleTo={0.97}
+          onPress={() => {
+            dismissResolved();
+            openScreen(`/transaction/${resolved.id}`);
+          }}
+          style={s.banner}>
+          <Icon name="check" size={22} color={c.income} />
+          {/* the store on a line of its own, cut if it must: whether it worked and how many items always show */}
+          <View style={s.lines}>
+            <Text style={s.text} numberOfLines={1}>
+              {resolved.store ? shortStoreName(resolved.store) : t('resolved.done')}
+            </Text>
+            <Text style={s.muted} numberOfLines={1}>
+              {resolved.store ? `${t('resolved.done')} · ${items}` : items}
+            </Text>
+          </View>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      </SwipeAway>
     </Animated.View>
   );
 }
@@ -65,9 +80,15 @@ const useStyles = makeStyles((c, t) =>
       paddingVertical: 14,
       borderRadius: 18,
       backgroundColor: c.surfaceAlt,
+      // the same shadow on iPhone as «Отменить» has: without it the banner melts into the cards there
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
       elevation: 8,
     },
-    text: { ...t.callout, fontWeight: '500', color: c.text, flex: 1 },
-    muted: { fontWeight: '400', color: c.muted },
+    lines: { flex: 1, gap: 2 },
+    text: { ...t.callout, fontWeight: '600', color: c.text },
+    muted: { ...t.footnote, color: c.muted },
   }),
 );

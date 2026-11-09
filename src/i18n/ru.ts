@@ -366,8 +366,7 @@ export const ru = {
     share: 'Поделиться',
   },
   resolved: {
-    title: 'Чек {{store}} разобран',
-    titleNoStore: 'Чек разобран',
+    done: 'Чек разобран',
     items_one: '{{count}} позиция',
     items_few: '{{count}} позиции',
     items_many: '{{count}} позиций',

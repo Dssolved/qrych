@@ -1,0 +1,63 @@
+// A banner pushed up and away by a finger: it goes without doing anything, a tap still does what it does.
+// PanResponder + Reanimated, like SortableList: no gesture library, nothing native to rebuild.
+import { type ReactNode, useMemo } from 'react';
+import { PanResponder, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+
+/** Far enough up, or flicked up fast enough: away. */
+const AWAY_DY = -24;
+const AWAY_VY = -0.4;
+const AWAY_MS = 180;
+
+export function SwipeAway({
+  onAway,
+  style,
+  children,
+}: {
+  onAway: () => void;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const dy = useSharedValue(0);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        // only a vertical drag is ours: a tap goes to the banner itself
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        // up follows the finger, down only gives a little
+        onPanResponderMove: (_, g) => dy.set(g.dy < 0 ? g.dy : g.dy / 4),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy < AWAY_DY || g.vy < AWAY_VY) {
+            dy.set(
+              withTiming(-160, {
+                duration: AWAY_MS,
+                easing: Easing.in(Easing.quad),
+              }),
+            );
+            setTimeout(onAway, AWAY_MS);
+          } else {
+            dy.set(
+              withTiming(0, {
+                duration: 200,
+                easing: Easing.out(Easing.cubic),
+              }),
+            );
+          }
+        },
+        onPanResponderTerminate: () => dy.set(withTiming(0, { duration: 200 })),
+      }),
+    [dy, onAway],
+  );
+
+  const animated = useAnimatedStyle(() => ({
+    transform: [{ translateY: dy.get() }],
+    opacity: 1 + Math.min(0, dy.get()) / 160,
+  }));
+
+  return (
+    <Animated.View style={[style, animated]} {...responder.panHandlers}>
+      {children}
+    </Animated.View>
+  );
+}

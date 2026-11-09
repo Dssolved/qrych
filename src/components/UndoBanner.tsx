@@ -4,13 +4,17 @@ import { StyleSheet, Text } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SwipeAway } from '@/components/SwipeAway';
 import { Tap } from '@/components/Tap';
 import { makeStyles } from '@/lib/theme';
 import { dismissUndo, useUndo } from '@/lib/undo';
 
 const SHOWN_MS = 5000;
 
-/** «Операция удалена · Отменить»: deleting asks nothing, a tap here within a few seconds brings it back. */
+/**
+ * «Операция удалена · Отменить»: deleting asks nothing, a tap here within a few seconds brings it back.
+ * A swipe up sends it away without undoing: deleting several in a row, it covered the next one's trash can.
+ */
 export function UndoBanner() {
   const undo = useUndo();
   const insets = useSafeAreaInsets();
@@ -32,19 +36,21 @@ export function UndoBanner() {
       exiting={FadeOutUp.duration(200)}
       // at the top, like the receipt banner: the bottom belongs to the scan and add buttons
       style={[s.wrap, { top: insets.top + 8 }]}>
-      <Tap
-        scaleTo={0.97}
-        onPress={() => {
-          dismissUndo();
-          undo.run();
-        }}
-        accessibilityRole="button"
-        style={s.banner}>
-        <Text style={s.text} numberOfLines={1}>
-          {undo.text}
-        </Text>
-        <Text style={s.action}>{t('common.undo')}</Text>
-      </Tap>
+      <SwipeAway onAway={dismissUndo}>
+        <Tap
+          scaleTo={0.97}
+          onPress={() => {
+            dismissUndo();
+            undo.run();
+          }}
+          accessibilityRole="button"
+          style={s.banner}>
+          <Text style={s.text} numberOfLines={1}>
+            {undo.text}
+          </Text>
+          <Text style={s.action}>{t('common.undo')}</Text>
+        </Tap>
+      </SwipeAway>
     </Animated.View>
   );
 }

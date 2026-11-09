@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { suggestStores } from './stores';
+import { shortStoreName, suggestStores } from './stores';
 
 const TAXI = 1;
 const FOOD = 2;
@@ -25,5 +25,15 @@ describe('where suggestions', () => {
   it('a query filters, an exact match is not suggested again', () => {
     expect(suggestStores(uses, { query: 'ma', categoryId: TAXI, limit: 5 })).toEqual(['Magnum', 'Small'].filter((n) => n.toLowerCase().includes('ma')));
     expect(suggestStores(uses, { query: 'Magnum', categoryId: null, limit: 5 })).toEqual([]);
+  });
+});
+
+describe('shortStoreName', () => {
+  it('takes the quoted name, drops the legal form, keeps a name given by hand', () => {
+    expect(shortStoreName('"ТЕСТ МАРКЕТ" ЖАУАПКЕРШІЛІГІ ШЕКТЕУЛІ СЕРІКТЕСТІГІНІҢ №1 ФИЛИАЛЫ')).toBe('ТЕСТ МАРКЕТ');
+    expect(shortStoreName('ТОО "QSR"')).toBe('QSR');
+    expect(shortStoreName('ТОО «Пример»')).toBe('Пример');
+    expect(shortStoreName('ИП Иванов')).toBe('Иванов');
+    expect(shortStoreName('Burger King')).toBe('Burger King');
   });
 });

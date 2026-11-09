@@ -368,8 +368,7 @@ export const en: Resources = {
     share: 'Share',
   },
   resolved: {
-    title: 'Receipt from {{store}} is ready',
-    titleNoStore: 'Receipt is ready',
+    done: 'Receipt is ready',
     items_one: '{{count}} item',
     items_few: '{{count}} items',
     items_many: '{{count}} items',

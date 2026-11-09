@@ -50,13 +50,16 @@ export function useChecking(): ReadonlySet<number> {
 // ---------- receipts read while the user was elsewhere (the «чек разобран» banner) ----------
 
 export type Resolved = { id: number; store: string | null; items: number };
-let resolved: Resolved | null = null;
+// several receipts read at once (the app opened after a while) come one after another, not one over another
+let resolvedQueue: readonly Resolved[] = [];
 const resolvedListeners = new Set<() => void>();
-const setResolved = (r: Resolved | null) => {
-  resolved = r;
+const setQueue = (q: readonly Resolved[]) => {
+  resolvedQueue = q;
   resolvedListeners.forEach((l) => l());
 };
-export const dismissResolved = () => setResolved(null);
+const setResolved = (r: Resolved) => setQueue([...resolvedQueue.filter((x) => x.id !== r.id), r]);
+/** The banner shown now goes; the next one in the queue, if any, comes. */
+export const dismissResolved = () => setQueue(resolvedQueue.slice(1));
 
 export function useResolved(): Resolved | null {
   return useSyncExternalStore(
@@ -64,7 +67,7 @@ export function useResolved(): Resolved | null {
       resolvedListeners.add(l);
       return () => resolvedListeners.delete(l);
     },
-    () => resolved,
+    () => resolvedQueue[0] ?? null,
   );
 }
 
