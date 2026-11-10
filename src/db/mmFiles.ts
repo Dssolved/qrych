@@ -65,8 +65,9 @@ export function applyMm(transactions: MmTransaction[]): number {
 
 export const countImportedMm = () => countMmImported(sql);
 
-/** Removes everything imported from MM; manual entries and receipts stay. */
+/** Removes everything imported from MM after a snapshot (to go back to); manual entries and receipts stay. */
 export function removeImportedMm() {
+  writeSnapshot();
   deleteMmImport(sql);
   syncAllGroups();
   clearMonthCache();

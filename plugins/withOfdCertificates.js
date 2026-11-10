@@ -7,11 +7,13 @@ const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins')
 
 const CERTS = ['gogetssl_rsa_dv_ca'];
 const OFD_DOMAINS = ['oofd.kz'];
+// Plain http only in QRych Dev: its dev client talks to Metro over http. The real QRych asks OFDs
+// and the national catalog over https only (QR links on http are turned into https first).
+const CLEARTEXT = process.env.APP_VARIANT === 'development';
 
 const networkSecurityConfig = `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <!-- cleartext stays allowed as before: the dev client talks to Metro over http -->
-  <base-config cleartextTrafficPermitted="true">
+  <base-config cleartextTrafficPermitted="${CLEARTEXT}">
     <trust-anchors>
       <certificates src="system" />
     </trust-anchors>

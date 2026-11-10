@@ -135,24 +135,34 @@ export function parseQrUrl(raw: string): QrReceipt {
   };
 }
 
+/**
+ * Asks the OFD for a receipt. The time limit covers the whole answer, body included: a connection
+ * dropped mid-answer once could leave the receipt «Проверяем…» until the app was restarted. The
+ * race does not rely on the fetch implementation honouring the abort while reading the body.
+ */
 export async function fetchReceiptJson(q: QrReceipt, timeoutMs = 15000): Promise<unknown> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const provider = PROVIDERS[providerHost(q.host)];
   if (!provider) throw new OfdError('unsupportedHost', false, q.host);
   if (provider.kind !== 'api') throw new OfdError('needsPage', false);
+  const ctrl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ctrl.abort();
+      reject(new OfdError('network', true, 'timeout'));
+    }, timeoutMs);
+  });
   let res: Response;
+  let body: string;
   try {
-    res = await fetch(provider.apiUrl(q), {
-      headers: { Accept: 'application/json' },
-      signal: ctrl.signal,
-    });
+    res = await Promise.race([fetch(provider.apiUrl(q), { headers: { Accept: 'application/json' }, signal: ctrl.signal }), timeout]);
+    body = await Promise.race([res.text(), timeout]);
   } catch (e) {
+    if (e instanceof OfdError) throw e;
     throw new OfdError('network', true, e instanceof Error ? e.message : String(e));
   } finally {
     clearTimeout(timer);
   }
-  const body = await res.text();
   // OFD answers 500 {"code":"INTERNAL_ERROR"} both for "not uploaded yet" and for real failures
   if (!res.ok) throw new OfdError('http', true, String(res.status));
   try {

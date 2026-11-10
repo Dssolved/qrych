@@ -31,3 +31,39 @@ export function folderLabel(uri: string): string {
   const colon = last.indexOf(':');
   return colon >= 0 && colon < last.length - 1 ? last.slice(colon + 1) : last;
 }
+
+/** a failing auto backup is shown once the last good one is this many calendar days old */
+export const STALE_DAYS = 2;
+
+/** What the main screen warns about: the folder can't be reached, or backups keep failing. */
+export type BackupAlert = { kind: 'folderLost' } | { kind: 'failing'; days: number | null } | null;
+
+type AlertState = {
+  autoBackup: boolean;
+  backupDir: string | null;
+  backupDirLost: boolean;
+  lastBackupAt: string | null;
+  backupFailedAt: string | null;
+};
+
+/** Calendar days from a local "YYYY-MM-DD…" to now (0 the same day). */
+function daysSince(iso: string, now: Date) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const then = new Date(y, m - 1, d);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((today.getTime() - then.getTime()) / 86_400_000);
+}
+
+/**
+ * A lost folder is shown at once: retrying won't help until it is picked again. A one-off failure
+ * is retried on the next open and stays quiet; it is shown only when the last good backup is
+ * STALE_DAYS old (or there never was one) and the last attempt failed.
+ */
+export function backupAlert(s: AlertState, now = new Date()): BackupAlert {
+  if (!s.backupDir) return null;
+  if (s.backupDirLost) return { kind: 'folderLost' };
+  if (!s.autoBackup || !s.backupFailedAt) return null;
+  if (!s.lastBackupAt) return { kind: 'failing', days: null };
+  const days = daysSince(s.lastBackupAt, now);
+  return days >= STALE_DAYS ? { kind: 'failing', days } : null;
+}

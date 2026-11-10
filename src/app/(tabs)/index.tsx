@@ -5,6 +5,7 @@ import { FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'reac
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackupAlert } from '@/components/BackupAlert';
 import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
@@ -94,6 +95,8 @@ export default function TransactionsScreen() {
         dir={title.dir}
         onChange={showMonth}
       />
+      {/* outside the month layers: it does not slide with the month */}
+      <BackupAlert />
       {/* the month on screen stays until the new one is laid out, then they swap with a slide + fade */}
       <PeriodSwap
         periodKey={shown.month}

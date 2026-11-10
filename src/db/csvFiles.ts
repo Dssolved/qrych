@@ -73,8 +73,9 @@ export function applyCsv(operations: CsvOperation[]): number {
 
 export const countImportedCsv = () => countImported(sql, 'csv');
 
-/** Removes everything imported from a file; manual entries and receipts stay. */
+/** Removes everything imported from a file after a snapshot (to go back to); manual entries and receipts stay. */
 export function removeImportedCsv() {
+  writeSnapshot();
   deleteCsvImport(sql);
   syncAllGroups();
   clearMonthCache();

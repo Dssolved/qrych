@@ -9,9 +9,12 @@ import { Icon, type IconName } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { lookupProducts } from '@/db/catalogLookup';
+import { writeSnapshot } from '@/db/backupFiles';
+import { clearMonthCache } from '@/db/monthCache';
 import { checkPending } from '@/db/receiptChecks';
 import { resetApp } from '@/db/resetApp';
 import { clearAllData, listBankNotifications } from '@/db/repo';
@@ -38,6 +41,8 @@ function SettingsScreen() {
   const c = usePalette();
   const settings = useSettings();
   const scanLog = useScanLog();
+  const backupAlert = useBackupAlert();
+  const backupProblem = useBackupAlertText(backupAlert);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   // deleting everything asks twice; 0 = not asking
@@ -109,6 +114,16 @@ function SettingsScreen() {
             <Button title="Scan for pretend · OFD in 4 s" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'slow' } })} />
             <Button title="Scan for pretend · OFD never" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'never' } })} />
             <Button title="Scan for pretend · unknown OFD" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'unknown' } })} />
+            <Text style={s.h}>Backup alert · dev</Text>
+            <Segmented
+              value={settings.devBackupAlert}
+              onChange={(devBackupAlert) => updateSettings({ devBackupAlert })}
+              options={[
+                { value: 'real', label: 'real' },
+                { value: 'folderLost', label: 'folder lost' },
+                { value: 'failing', label: '3 days' },
+              ]}
+            />
           </View>
         )}
       </Card>
@@ -117,7 +132,14 @@ function SettingsScreen() {
         <ListsRow icon="category" title={t('categories.title')} hint={t('categories.hint')} onPress={() => openScreen('/categories')} />
         <ListsRow icon="tag" title={t('tags.title')} hint={t('tags.hint')} onPress={() => openScreen('/tags')} divider />
         <ListsRow icon="place" title={t('places.title')} hint={t('places.hint')} onPress={() => openScreen('/places')} divider />
-        <ListsRow icon="unarchive" title={t('settings.backup')} hint={t('settings.backupRow')} onPress={() => openScreen('/backup')} divider />
+        <ListsRow
+          icon="unarchive"
+          title={t('settings.backup')}
+          hint={backupProblem ? backupProblem.title : t('settings.backupRow')}
+          warn={!!backupProblem}
+          onPress={() => openScreen('/backup')}
+          divider
+        />
       </Card>
 
       {collectorAvailable && <CollectorCard />}
@@ -181,8 +203,14 @@ function SettingsScreen() {
       onConfirm={() => {
         if (clearStep === 1) return setClearStep(2);
         setClearStep(0);
-        clearAllData();
-        updateSettings({ savedTags: [], savedPlaces: [] });
+        // a snapshot first, as before an import: «Бэкап» then offers to bring the data back. If it
+        // can't be written, nothing is deleted.
+        run(async () => {
+          writeSnapshot();
+          clearAllData();
+          clearMonthCache();
+          updateSettings({ savedTags: [], savedPlaces: [] });
+        });
       }}
     />
     <ConfirmSheet
@@ -204,7 +232,22 @@ function SettingsScreen() {
   );
 }
 
-function ListsRow({ icon, title, hint, divider, onPress }: { icon: IconName; title: string; hint: string; divider?: boolean; onPress: () => void }) {
+function ListsRow({
+  icon,
+  title,
+  hint,
+  warn,
+  divider,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  hint: string;
+  /** the hint is a problem to look at */
+  warn?: boolean;
+  divider?: boolean;
+  onPress: () => void;
+}) {
   const c = usePalette();
   const s = useStyles();
   return (
@@ -212,7 +255,7 @@ function ListsRow({ icon, title, hint, divider, onPress }: { icon: IconName; tit
       <Icon name={icon} size={24} color={c.text} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.h}>{title}</Text>
-        <Text style={s.muted}>{hint}</Text>
+        <Text style={[s.muted, warn && { color: c.warning }]}>{hint}</Text>
       </View>
       <Icon name="chevronRight" size={22} color={c.faint} />
     </Tap>
