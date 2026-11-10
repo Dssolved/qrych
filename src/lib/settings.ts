@@ -24,8 +24,13 @@ type Settings = {
   backupDir: string | null;
   /** local time of the last automatic or "save now" backup, "YYYY-MM-DDTHH:mm:ss" */
   lastBackupAt: string | null;
-  /** the folder became unreachable: auto backup was turned off, settings ask to pick it again */
+  /** the folder can't be reached: the main screen and settings ask to pick it again; auto backup stays on and retries */
   backupDirLost: boolean;
+  /** local time of the last auto backup attempt that failed; cleared by a good one */
+  backupFailedAt: string | null;
+  /** QRych Dev: show the backup alert without breaking the folder, and in which look */
+  devBackupAlert: 'real' | 'folderLost' | 'failing';
+  devBackupLook: BackupAlertLook;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
   /** added by hand in settings: suggested even before any operation has them */
@@ -55,7 +60,14 @@ const DEFAULTS: Settings = {
   backupDir: null,
   lastBackupAt: null,
   backupDirLost: false,
+  backupFailedAt: null,
+  devBackupAlert: 'real',
+  devBackupLook: 'card',
 };
+
+/** where the main screen shows a backup problem; being chosen in QRych Dev */
+export const BACKUP_ALERT_LOOKS = ['card', 'strip', 'badge'] as const;
+export type BackupAlertLook = (typeof BACKUP_ALERT_LOOKS)[number];
 const listeners = new Set<() => void>();
 
 function read(): Settings {

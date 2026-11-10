@@ -105,7 +105,7 @@ export function restoreSnapshot() {
 export async function pickBackupFolder(): Promise<boolean> {
   try {
     const dir = await Directory.pickDirectoryAsync();
-    updateSettings({ backupDir: dir.uri, backupDirLost: false });
+    updateSettings({ backupDir: dir.uri, backupDirLost: false, backupFailedAt: null });
     return true;
   } catch {
     // closed without picking
@@ -113,9 +113,28 @@ export async function pickBackupFolder(): Promise<boolean> {
   }
 }
 
+/** Picks a folder, turns auto backup on and writes the first backup; false when no folder was picked. */
+export async function setUpBackupFolder(): Promise<boolean> {
+  if (!(await pickBackupFolder())) return false;
+  updateSettings({ autoBackup: true });
+  backupToFolder();
+  return true;
+}
+
+/** The folder is gone or its permission was taken back (a reinstall, a removed SD card). */
+function folderLost(uri: string) {
+  try {
+    return !new Directory(uri).exists;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Writes today's backup into the picked folder (replacing today's earlier one) and keeps the last
- * KEEP. A folder that can't be reached turns auto backup off quietly; settings say so.
+ * KEEP. A failure never turns auto backup off: today's backup stays due and is tried again when
+ * the app next comes to the front; the main screen speaks up when the folder is lost or backups
+ * keep failing (lib/backupSchedule.ts → backupAlert).
  */
 export function backupToFolder(): boolean {
   const { backupDir } = getSettings();
@@ -130,10 +149,10 @@ export function backupToFolder(): boolean {
     const files = dir.list().filter((f): f is File => f instanceof File);
     const own = ownBackups(files.map((f) => f.name));
     for (const old of own.slice(0, Math.max(0, own.length - KEEP))) files.find((f) => f.name === old)?.delete();
-    updateSettings({ lastBackupAt: now, backupDirLost: false });
+    updateSettings({ lastBackupAt: now, backupDirLost: false, backupFailedAt: null });
     return true;
   } catch {
-    updateSettings({ autoBackup: false, backupDirLost: true });
+    updateSettings({ backupDirLost: folderLost(backupDir), backupFailedAt: toLocalIso(new Date()) });
     return false;
   }
 }

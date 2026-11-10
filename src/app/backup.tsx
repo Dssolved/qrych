@@ -7,7 +7,7 @@ import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { Button, Card, Toggle } from '@/components/ui';
 import type { BackupSummary } from '@/db/backup';
-import { backupToFolder, exportBackup, pickBackup, pickBackupFolder, type Picked, restore, restoreSnapshot, snapshotSummary } from '@/db/backupFiles';
+import { backupToFolder, exportBackup, pickBackup, pickBackupFolder, type Picked, restore, restoreSnapshot, setUpBackupFolder, snapshotSummary } from '@/db/backupFiles';
 import { applyCsv, countImportedCsv, type CsvPicked, exportCsv, pickCsv, removeImportedCsv } from '@/db/csvFiles';
 import { applyMm, countImportedMm, type MmPicked, pickMm, removeImportedMm } from '@/db/mmFiles';
 import { countTransactions } from '@/db/repo';
@@ -155,23 +155,18 @@ export default function BackupScreen() {
 
   const toggleAuto = () =>
     run(async () => {
-      if (settings.autoBackup) return updateSettings({ autoBackup: false });
+      // turned off on purpose: nothing left to warn about
+      if (settings.autoBackup) return updateSettings({ autoBackup: false, backupDirLost: false, backupFailedAt: null });
       // turning it on needs a folder: ask for one when there is none (or it was lost)
-      if (!settings.backupDir || settings.backupDirLost) {
-        if (!(await pickBackupFolder())) return;
-      }
-      updateSettings({ autoBackup: true, backupDirLost: false });
+      if (!settings.backupDir || settings.backupDirLost) return void (await setUpBackupFolder());
+      updateSettings({ autoBackup: true });
       backupToFolder();
     });
 
+  const whenText = (iso: string) =>
+    isSameDay(fromLocalIso(iso), new Date()) ? t('settings.todayAt', { time: iso.slice(11, 16) }) : formatDateTime(iso, loc);
   const last = settings.lastBackupAt;
-  const lastText = !last
-    ? t('settings.lastNever')
-    : t('settings.lastBackup', {
-        when: isSameDay(fromLocalIso(last), new Date())
-          ? t('settings.todayAt', { time: last.slice(11, 16) })
-          : formatDateTime(last, loc),
-      });
+  const lastText = !last ? t('settings.lastNever') : t('settings.lastBackup', { when: whenText(last) });
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
@@ -224,7 +219,8 @@ export default function BackupScreen() {
         </View>
         <Toggle value={settings.autoBackup} />
       </Tap>
-      <Tap highlight onPress={() => run(pickBackupFolder)} style={[s.navRow, s.navDivider]}>
+      {/* a lost folder picked again also turns auto backup back on (the old code turned it off) */}
+      <Tap highlight onPress={() => run(settings.backupDirLost ? setUpBackupFolder : pickBackupFolder)} style={[s.navRow, s.navDivider]}>
         <View style={{ flex: 1, gap: 2 }}>
           {settings.backupDirLost ? (
             <Text style={[s.h, { color: c.warning }]}>{t('settings.folderLost')}</Text>
@@ -234,6 +230,9 @@ export default function BackupScreen() {
             </Text>
           )}
           {settings.backupDir && <Text style={s.muted}>{lastText}</Text>}
+          {settings.backupDir && !settings.backupDirLost && settings.backupFailedAt && (
+            <Text style={[s.muted, { color: c.warning }]}>{t('settings.lastFailed', { when: whenText(settings.backupFailedAt) })}</Text>
+          )}
         </View>
         <Icon name="chevronRight" size={22} color={c.faint} />
       </Tap>
