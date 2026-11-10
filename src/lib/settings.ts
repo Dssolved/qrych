@@ -28,9 +28,8 @@ type Settings = {
   backupDirLost: boolean;
   /** local time of the last auto backup attempt that failed; cleared by a good one */
   backupFailedAt: string | null;
-  /** QRych Dev: show the backup alert without breaking the folder, and in which look */
+  /** QRych Dev: show the backup alert without breaking the folder */
   devBackupAlert: 'real' | 'folderLost' | 'failing';
-  devBackupLook: BackupAlertLook;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
   /** added by hand in settings: suggested even before any operation has them */
@@ -62,12 +61,7 @@ const DEFAULTS: Settings = {
   backupDirLost: false,
   backupFailedAt: null,
   devBackupAlert: 'real',
-  devBackupLook: 'card',
 };
-
-/** where the main screen shows a backup problem; being chosen in QRych Dev */
-export const BACKUP_ALERT_LOOKS = ['card', 'strip', 'badge'] as const;
-export type BackupAlertLook = (typeof BACKUP_ALERT_LOOKS)[number];
 const listeners = new Set<() => void>();
 
 function read(): Settings {

@@ -19,7 +19,7 @@ import { clearAllData, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
-import { BACKUP_ALERT_LOOKS, type BackupAlertLook, type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
 import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
 import { openScreen } from '@/lib/nav';
@@ -121,11 +121,6 @@ function SettingsScreen() {
                 { value: 'folderLost', label: 'folder lost' },
                 { value: 'failing', label: '3 days' },
               ]}
-            />
-            <Segmented<BackupAlertLook>
-              value={settings.devBackupLook}
-              onChange={(devBackupLook) => updateSettings({ devBackupLook })}
-              options={BACKUP_ALERT_LOOKS.map((l) => ({ value: l, label: l }))}
             />
           </View>
         )}
