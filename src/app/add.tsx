@@ -8,11 +8,11 @@ import Animated, {
   FadeIn,
   interpolate,
   LinearTransition,
-  useAnimatedKeyboard,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
 } from 'react-native-reanimated';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
@@ -326,12 +326,14 @@ export default function AddScreen() {
   // Transforms only, on the UI thread: nothing is laid out again while the keyboard moves, so the amount
   // never drops out for a frame. The app is edge-to-edge: the translucent flags keep Reanimated from
   // changing the window's margins, which re-laid the whole screen out when the keyboard opened.
-  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
+  // from react-native-keyboard-controller, like the rest of the app (KeyboardProvider in the root layout): reanimated's
+  // useAnimatedKeyboard beside it would listen to the same window insets. Its height is negative while open
+  const keyboard = useReanimatedKeyboardAnimation();
   const bottomPad = insets.bottom + 8;
   const typing = step === 'details';
   /** how far the bottom panel goes up: the keyboard's height minus the bottom padding it already had */
   const lift = useDerivedValue(() => {
-    const kb = typing ? keyboard.height.get() : 0;
+    const kb = typing ? -keyboard.height.get() : 0;
     return kb > 0 ? Math.max(0, kb + 8 - bottomPad) : 0;
   });
   const panelLift = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }));

@@ -7,7 +7,7 @@ const s = await import('./stats');
 // synthetic categories: 1 = food (10, 11 under it), 2 = rent (fixed, 20 under it), 3 = cafe
 const ROOT: Record<number, number> = { 1: 1, 10: 1, 11: 1, 2: 2, 20: 2, 3: 3 };
 const rootOf = (id: number) => ROOT[id] ?? null;
-const isFixed = (root: number | null) => root === 2;
+const isFixed = (id: number) => rootOf(id) === 2;
 const T = 100; // tiyn in a tenge
 
 describe('usual level', () => {
@@ -26,6 +26,17 @@ describe('usual level', () => {
     expect(u.fixed).toBe(150_000 * T);
     expect(u.byRoot.get(1)).toBe(30_000 * T);
     expect(u.byCategory.get(10)).toBe(30_000 * T);
+  });
+
+  it('a fixed subcategory of an everyday section counts as fixed, its siblings do not', () => {
+    const totals = new Map(units.map((u) => [u, 50_000 * T]));
+    const sums = units.flatMap((unit) => [
+      { unit, categoryId: 11, sum: 20_000 * T },
+      { unit, categoryId: 10, sum: 30_000 * T },
+    ]);
+    const subFixed = (id: number) => id === 11 || rootOf(id) === 2;
+    expect(s.usualLevel(units, totals, sums, rootOf, subFixed)!.fixed).toBeCloseTo(20_000 * T);
+    expect(s.fixedByUnit(sums, subFixed).get(units[0])).toBe(20_000 * T);
   });
 
   it('skips months without data: the history may start inside the window', () => {

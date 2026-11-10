@@ -37,6 +37,21 @@ export function ItemTypeRow({
   );
 }
 
+/** «Цена: 1 250 ₸ ›» in the item sheet: a tap corrects what the line cost. */
+export function ItemPriceRow({ text, onPress }: { text: string; onPress: () => void }) {
+  const c = usePalette();
+  const s = useStyles();
+  return (
+    <Tap highlight onPress={onPress} accessibilityRole="button" style={s.row}>
+      <Icon name="price" size={20} color={c.muted} />
+      <Text style={s.text} numberOfLines={1}>
+        {text}
+      </Text>
+      <Icon name="chevronRight" size={20} color={c.faint} />
+    </Tap>
+  );
+}
+
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 12 },

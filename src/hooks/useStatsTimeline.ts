@@ -106,7 +106,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
 
   return useMemo(() => {
     const rootOf = (id: number) => cats.rootOf(id)?.id ?? null;
-    const isFixedRoot = (root: number | null) => root != null && cats.isFixed(root);
+    const isFixed = (id: number) => cats.isFixed(id);
     const inScope = scoped ? new Set(ids ?? [null]) : null;
     const sums = inScope ? allSums.filter((s) => inScope.has(s.categoryId)) : allSums;
     const itemTotal = sums.reduce((a, s) => a + s.sum, 0);
@@ -119,17 +119,17 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
       return m;
     };
     const monthTotals = scoped ? sumRows(monthSums) : sumRows(monthPaid);
-    const monthFixed = fixedByUnit(monthSums, rootOf, isFixedRoot);
+    const monthFixed = fixedByUnit(monthSums, isFixed);
 
     // the usual level, by the period's kind
     let usual: Usual | null = null;
     if (period.kind === 'month' || period.kind === 'year') {
-      usual = usualLevel(plan.baseline, monthTotals, monthSums, rootOf, isFixedRoot, MIN_USUAL_UNITS);
+      usual = usualLevel(plan.baseline, monthTotals, monthSums, rootOf, isFixed, MIN_USUAL_UNITS);
     } else if (period.kind === 'week') {
       const weekOf = (day: string) => periodAt('week', parseDay(day)).start;
       const weekSums: UnitSums = daySums.map((r) => ({ ...r, unit: weekOf(r.unit) }));
       const weekTotals = scoped ? sumRows(weekSums) : sumRows(dayPaid.map((r) => ({ ...r, unit: weekOf(r.unit) })));
-      usual = usualLevel(plan.baseline, weekTotals, weekSums, rootOf, isFixedRoot, MIN_USUAL_UNITS);
+      usual = usualLevel(plan.baseline, weekTotals, weekSums, rootOf, isFixed, MIN_USUAL_UNITS);
     }
 
     // an unfinished month or week is compared by where it is heading; a year by its average month

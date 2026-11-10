@@ -2,8 +2,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { BottomSheet } from '@/components/BottomSheet';
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
@@ -147,7 +147,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <Animated.ScrollView animatedProps={scrollProps} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <KeyboardScrollView lockProps={scrollProps} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Card style={s.nameCard}>
           <EmojiTile emoji={icon} colorKey={tileColor} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -223,20 +223,34 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
           </>
         )}
 
-        {isRoot && kind === 'expense' && (
+        {kind === 'expense' && (
           <Card style={s.list}>
-            <Tap
-              highlight
-              onPress={() => (cat ? updateCategory(cat.id, { fixed: !cat.fixed }) : setFixedDraft(!fixedDraft))}
-              style={s.toggleRow}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: cat?.fixed ?? fixedDraft }}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.toggleTitle}>{t('categories.fixed')}</Text>
-                <Text style={s.hint}>{t('categories.fixedHint')}</Text>
+            {/* a subcategory of a fixed section is fixed with it: shown on, not switched here
+                (DECISIONS «Обязательные подкатегории») */}
+            {parent?.fixed ? (
+              <View style={s.toggleRow} accessibilityRole="switch" accessibilityState={{ checked: true, disabled: true }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.toggleTitle}>{t('categories.fixed')}</Text>
+                  <Text style={s.hint}>{t('categories.fixedBySection', { name: cats.name(parent.id) })}</Text>
+                </View>
+                <View style={{ opacity: 0.5 }}>
+                  <Toggle value />
+                </View>
               </View>
-              <Toggle value={cat?.fixed ?? fixedDraft} />
-            </Tap>
+            ) : (
+              <Tap
+                highlight
+                onPress={() => (cat ? updateCategory(cat.id, { fixed: !cat.fixed }) : setFixedDraft(!fixedDraft))}
+                style={s.toggleRow}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: cat?.fixed ?? fixedDraft }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.toggleTitle}>{t('categories.fixed')}</Text>
+                  <Text style={s.hint}>{t(isRoot ? 'categories.fixedHint' : 'categories.fixedSubHint')}</Text>
+                </View>
+                <Toggle value={cat?.fixed ?? fixedDraft} />
+              </Tap>
+            )}
           </Card>
         )}
 
@@ -350,7 +364,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
             </View>
           </>
         )}
-      </Animated.ScrollView>
+      </KeyboardScrollView>
       <ConfirmSheet
         visible={deleteAsk}
         title={t('categories.deleteConfirm', { name: cats.name(id) })}
@@ -415,12 +429,14 @@ function Grid({
   render: (item: string) => ReactNode;
 }) {
   const [width, setWidth] = useState(0);
-  const size = Math.floor(width / columns);
+  // a share of the width, not a rounded-down size: the remainder (up to 7 dp) piled up on the right,
+  // and the whole grid looked shifted left in its card
+  const cell = { width: `${100 / columns}%` as const, height: cellHeight ?? width / columns };
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0 &&
         items.map((item) => (
-          <View key={item} style={{ width: size, height: cellHeight ?? size, alignItems: 'center', justifyContent: 'center' }}>
+          <View key={item} style={[cell, { alignItems: 'center', justifyContent: 'center' }]}>
             {render(item)}
           </View>
         ))}

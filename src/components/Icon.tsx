@@ -37,6 +37,7 @@ const ICONS = {
   settings: { md: 'settings', sf: 'gearshape' },
   remove: { md: 'do_not_disturb_on', sf: 'minus.circle.fill' },
   person: { md: 'person', sf: 'person' },
+  price: { md: 'payments', sf: 'banknote' },
   keyboardHide: { md: 'keyboard_hide', sf: 'keyboard.chevron.compact.down' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 

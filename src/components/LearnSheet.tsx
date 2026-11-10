@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,16 +9,24 @@ import { BottomSheet } from './BottomSheet';
 import { CategoryChip } from './CategoryChip';
 import { Tap } from './Tap';
 
-/** What a category pick could mean beyond this item or receipt (DECISIONS «Автокатегории: Нацкаталог и типы товара»). */
+/**
+ * What a category pick could mean beyond this item or receipt (DECISIONS «Автокатегории: Нацкаталог и типы товара»,
+ * «Категория позиции: только в этом чеке»). For an item the whole type is offered only when it goes elsewhere now.
+ */
 export type Learning =
-  | { kind: 'type'; itemId: number; type: ProductType; item: string; categoryId: number; current: number | null; count: number }
+  | { kind: 'item'; itemId: number; item: string; categoryId: number; type: ProductType | null; current: number | null; count: number }
   | { kind: 'store'; bin: string; store: string; categoryId: number; count: number };
 
+/** The item pick reaches the whole type: «всё молоко» is one of the answers. */
+const offersType = (l: Learning): l is Extract<Learning, { kind: 'item' }> & { type: ProductType } =>
+  l.kind === 'item' && l.type != null && l.current !== l.categoryId;
+
 /**
- * After a pick that could mean more than this item or receipt nothing has changed yet: it asks «only this product,
- * or all milk» or «only this receipt, or this one and the store's next ones», and closing it changes nothing.
+ * After a pick that could mean more than this item or receipt nothing has changed yet: it asks «only in this receipt,
+ * this product everywhere, or all milk» or «only this receipt, or this one and the store's next ones»; closing it
+ * changes nothing.
  */
-type Answers = { onOne: () => void; onAll: () => void; onClose: () => void };
+type Answers = { onHere: () => void; onOne: () => void; onAll: () => void; onClose: () => void };
 
 export function LearnSheet({ learning, ...answers }: { learning: Learning | undefined } & Answers) {
   return (
@@ -27,48 +36,79 @@ export function LearnSheet({ learning, ...answers }: { learning: Learning | unde
   );
 }
 
-function Content({ learning, onOne, onAll, onClose }: { learning: Learning } & Answers) {
+function Content({ learning, onHere, onOne, onAll }: { learning: Learning } & Answers) {
   const { t } = useTranslation();
   const s = useStyles();
-  const isType = learning.kind === 'type';
-  const count = learning.count > 0 ? t(isType ? 'learn.moved' : 'learn.movedReceipts', { count: learning.count }) : null;
+  if (learning.kind === 'store') {
+    const count = learning.count > 0 ? t('learn.movedReceipts', { count: learning.count }) : null;
+    return (
+      <View style={s.body}>
+        <What subject={t('learn.receiptOf', { store: learning.store })} into={t('learn.wholeInto')} categoryId={learning.categoryId} />
+        <Text style={s.question}>{t('learn.receiptQuestion', { store: learning.store })}</Text>
+        <Option title={t('learn.onlyReceipt')} onPress={onOne}>
+          <Text style={s.muted}>{t('learn.onlyReceiptHint', { store: learning.store })}</Text>
+        </Option>
+        <Option title={t('learn.thisAndNext', { store: learning.store })} onPress={onAll}>
+          <Text style={s.muted}>{t('learn.wholeStoreHint')}</Text>
+          {count && <Text style={s.count}>{count}</Text>}
+        </Option>
+      </View>
+    );
+  }
 
+  const withType = offersType(learning);
+  const count = learning.count > 0 ? t('learn.moved', { count: learning.count }) : null;
   return (
     <View style={s.body}>
-        <View style={s.what}>
-          <Text style={s.subject} numberOfLines={2}>
-            {isType ? learning.item : t('learn.receiptOf', { store: learning.store })}
-          </Text>
+      <What subject={learning.item} into={t('learn.into')} categoryId={learning.categoryId} />
+      <Text style={s.question}>{t('learn.nextTime')}</Text>
+      <Option title={t('learn.onlyHere')} onPress={onHere}>
+        <Text style={s.muted}>{t('learn.onlyHereHint')}</Text>
+      </Option>
+      <Option title={t('learn.onlyProduct')} onPress={onOne}>
+        {!withType ? (
+          <Text style={s.muted}>{t('learn.onlyProductEverywhere')}</Text>
+        ) : learning.current != null ? (
           <View style={s.inline}>
-            <Text style={s.muted}>{isType ? t('learn.into') : t('learn.wholeInto')}</Text>
-            <CategoryChip id={learning.categoryId} />
+            <Text style={s.muted}>{t('learn.onlyProductHint')}</Text>
+            <CategoryChip id={learning.current} />
           </View>
-        </View>
-
-        <Text style={s.question}>{isType ? t('learn.nextTime') : t('learn.receiptQuestion', { store: learning.store })}</Text>
-
-        <Tap highlight scaleTo={0.98} onPress={onOne} accessibilityRole="button" style={s.option}>
-          <Text style={s.optionTitle}>{isType ? t('learn.onlyProduct') : t('learn.onlyReceipt')}</Text>
-          {isType ? (
-            learning.current != null ? (
-              <View style={s.inline}>
-                <Text style={s.muted}>{t('learn.onlyProductHint')}</Text>
-                <CategoryChip id={learning.current} />
-              </View>
-            ) : (
-              <Text style={s.muted}>{t('learn.onlyProductHintNone')}</Text>
-            )
-          ) : (
-            <Text style={s.muted}>{t('learn.onlyReceiptHint', { store: learning.store })}</Text>
-          )}
-        </Tap>
-
-        <Tap highlight scaleTo={0.98} onPress={onAll} accessibilityRole="button" style={s.option}>
-          <Text style={s.optionTitle}>{isType ? t(`ptypeAll.${learning.type}`) : t('learn.thisAndNext', { store: learning.store })}</Text>
-          <Text style={s.muted}>{isType ? t('learn.allTypeHint') : t('learn.wholeStoreHint')}</Text>
+        ) : (
+          <Text style={s.muted}>{t('learn.onlyProductHintNone')}</Text>
+        )}
+      </Option>
+      {withType && (
+        <Option title={t(`ptypeAll.${learning.type}`)} onPress={onAll}>
+          <Text style={s.muted}>{t('learn.allTypeHint')}</Text>
           {count && <Text style={s.count}>{count}</Text>}
-        </Tap>
+        </Option>
+      )}
     </View>
+  );
+}
+
+function What({ subject, into, categoryId }: { subject: string; into: string; categoryId: number }) {
+  const s = useStyles();
+  return (
+    <View style={s.what}>
+      <Text style={s.subject} numberOfLines={2}>
+        {subject}
+      </Text>
+      <View style={s.inline}>
+        <Text style={s.muted}>{into}</Text>
+        <CategoryChip id={categoryId} />
+      </View>
+    </View>
+  );
+}
+
+function Option({ title, onPress, children }: { title: string; onPress: () => void; children: ReactNode }) {
+  const s = useStyles();
+  return (
+    <Tap highlight scaleTo={0.98} onPress={onPress} accessibilityRole="button" style={s.option}>
+      <Text style={s.optionTitle}>{title}</Text>
+      {children}
+    </Tap>
   );
 }
 

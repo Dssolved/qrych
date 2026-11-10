@@ -2,14 +2,15 @@ import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
-import { ItemTypeRow } from '@/components/ItemTypeRow';
+import { ItemPriceRow, ItemTypeRow } from '@/components/ItemTypeRow';
 import { LearnSheet, type Learning } from '@/components/LearnSheet';
 import { TypeChooser } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
@@ -28,9 +29,11 @@ import {
   retagOperation,
   setItemTags,
   countStoreReceipts,
+  canRemember,
   countTypeMoves,
   itemTypeSource,
   setItemCategory,
+  setItemSum,
   setItemType,
   setStoreCategory,
   setTransactionCategory,
@@ -47,7 +50,7 @@ import { useCategories } from '@/hooks/useCategories';
 import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { unionTags } from '@/lib/notes';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, toTiyn } from '@/lib/money';
 import { cleanAddress, needsPage, parseQrUrl } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -74,9 +77,11 @@ export default function TransactionScreen() {
   const group = useDbQuery(() => (groupId != null ? getTransaction(groupId) : undefined), ['transactions'], groupId ?? 0);
   const [picking, setPicking] = useState<Picking>();
   const [pickingType, setPickingType] = useState(false);
-  // after a pick that could mean more than this item or receipt: «only this product, or all such?»
+  // after a pick that could mean more than this item or receipt: «only here, this product, or all such?»
   const [asking, setAsking] = useState<Learning>();
   const [renaming, setRenaming] = useState(false);
+  // the item whose price is being corrected (its sheet has closed first)
+  const [pricing, setPricing] = useState<Item>();
   const [pickingDate, setPickingDate] = useState(false);
   const [lastItemAsk, setLastItemAsk] = useState(false);
   const retrying = useChecking().has(id);
@@ -168,12 +173,14 @@ export default function TransactionScreen() {
       return setPicking(undefined);
     }
     if (!pickedItem || picking?.mode !== 'item') return;
-    // the whole type too? Asked only when it goes elsewhere now, and not in sort-out mode (the next item's picker
-    // opens right away, a question would cover it). When asked, nothing changes until the answer
-    const type = pickedItem.type;
-    const current = type ? typeCategoryId(type) : null;
-    if (type && current !== categoryId && !picking.sortOut) {
-      ask({ kind: 'type', itemId: pickedItem.id, type, item: pickedItem.name, categoryId, current, count: countTypeMoves(type, categoryId, pickedItem.id) });
+    // only in this receipt, this product everywhere, or the whole type (when it goes elsewhere now)? Not asked in
+    // sort-out mode (the next item's picker opens right away, a question would cover it): there the product is
+    // remembered. When asked, nothing changes until the answer
+    if (!picking.sortOut && canRemember(pickedItem)) {
+      const type = pickedItem.type;
+      const current = type ? typeCategoryId(type) : null;
+      const count = type && current !== categoryId ? countTypeMoves(type, categoryId, pickedItem.id) : 0;
+      ask({ kind: 'item', itemId: pickedItem.id, item: pickedItem.name, categoryId, type, current, count });
       return setPicking(undefined);
     }
     setItemCategory(pickedItem.id, categoryId);
@@ -193,7 +200,7 @@ export default function TransactionScreen() {
           headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {noticeText && <Text style={s.notice}>{noticeText}</Text>}
 
         {!isReceipt ? (
@@ -384,7 +391,7 @@ export default function TransactionScreen() {
             <Button title={t('group.create')} icon="group" onPress={() => openScreen({ pathname: '/group/[id]', params: { id: 'new', from: String(id) } })} />
           )
         )}
-      </ScrollView>
+      </KeyboardScrollView>
 
       <CategoryPicker
         visible={!!picking}
@@ -428,6 +435,14 @@ export default function TransactionScreen() {
                 source={typeSource}
                 onPress={() => setPickingType(true)}
               />
+              <ItemPriceRow
+                text={t('tx.itemPrice', { sum: formatMoney(pickedItem.sum) })}
+                onPress={() => {
+                  const item = pickedItem;
+                  setPicking(undefined);
+                  setTimeout(() => setPricing(item), SHEET_CLOSE_MS);
+                }}
+              />
               <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
             </View>
           ) : undefined
@@ -436,15 +451,19 @@ export default function TransactionScreen() {
 
       <LearnSheet
         learning={asking}
+        onHere={() => {
+          if (asking?.kind === 'item') setItemCategory(asking.itemId, asking.categoryId, false);
+          setAsking(undefined);
+        }}
         onOne={() => {
           if (asking?.kind === 'store') setTransactionCategory(id, asking.categoryId);
           else if (asking) setItemCategory(asking.itemId, asking.categoryId);
           setAsking(undefined);
         }}
         onAll={() => {
-          if (asking?.kind === 'type') {
+          if (asking?.kind === 'item') {
             setItemCategory(asking.itemId, asking.categoryId);
-            setTypeCategory(asking.type, asking.categoryId);
+            if (asking.type) setTypeCategory(asking.type, asking.categoryId);
           } else if (asking) {
             setTransactionCategory(id, asking.categoryId);
             setStoreCategory(asking.bin, asking.categoryId);
@@ -475,6 +494,25 @@ export default function TransactionScreen() {
           setTimeout(remove, SHEET_CLOSE_MS);
         }}
       />
+
+      {pricing && (
+        <TextDialog
+          title={t('tx.itemPriceTitle')}
+          hint={pricing.quantity !== 1 ? t('tx.itemPriceHintQty', { qty: `${pricing.quantity} ${pricing.unit ?? ''}`.trim() }) : t('tx.itemPriceHint')}
+          initial={String(pricing.sum / 100)}
+          keyboardType="decimal-pad"
+          onClose={() => setPricing(undefined)}
+          onSave={(value) => {
+            // an empty field or something that is not an amount changes nothing
+            if (!value.trim()) return;
+            try {
+              setItemSum(pricing.id, toTiyn(value));
+            } catch {
+              // not a number: the price stays
+            }
+          }}
+        />
+      )}
 
       {renaming && tx.storeBin && (
         <TextDialog

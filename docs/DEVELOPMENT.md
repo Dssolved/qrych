@@ -20,6 +20,7 @@
 - **Сканер:** патч `patches/expo-camera…` ускоряет чтение QR только на Android (`buildFromSource` — Android); на iOS сканер стандартный, качество на мятых чеках проверить отдельно.
 - **ОФД:** плагин `withOfdCertificates` чинит неполную цепочку сертификатов `oofd.kz` для Android; на iOS плагин не нужен, загрузка чеков работает (проверено на iPhone 2026-11-05).
 - **Окна снизу** — системная шторка из `@expo/ui` (нативный модуль, с 2026-11-08): после подтягивания master пересобрать dev-сборку. На iOS это лист SwiftUI; окно поверх окна SwiftUI показывает только вложенным, поэтому второе окно у нас открывается после ухода первого.
+- **Клавиатура** — `react-native-keyboard-controller` (нативный модуль, с 2026-11-10): после подтягивания master пересобрать dev-сборку. Поля держит над клавиатурой `KeyboardScrollView`; reanimated `useAnimatedKeyboard` рядом не использовать — слушает те же отступы окна.
 - **Плагины только для Android:** `withMaterial3Theme`, `withWindowsCmake`; скрипты `apk*`, `dev`, `scripts/phone.sh` — adb.
 - **Сборка iOS:** локально на Mac с Xcode, см. ниже. Без Mac: `eas build --platform ios --profile development` (в `eas.json` профилю `development` тогда стоит добавить `"env": { "APP_VARIANT": "development" }`, и профилей под iOS там пока нет). Установка на свой iPhone: бесплатный Apple ID, сборка живёт 7 дней. Apple Developer ($99/год): профиль на год и TestFlight.
 - Найденное при адаптации — в этот раздел: что работает иначе, что пришлось обойти.
@@ -141,7 +142,7 @@ APP_VARIANT=development npx expo prebuild --platform ios --clean
 2. `npm run apk` в фоне (8–9 минут, делает `prebuild --clean` при смене варианта).
 3. Артём делает свежий бэкап в настоящем QRych («Сохранить сейчас»). Если в сборке новые миграции — скопировать бэкап с телефона **за пределы репозитория** (`adb pull /sdcard/Documents/QRych/qrych-backup-<дата>.json <временная папка>`; в Git Bash перед командой `MSYS_NO_PATHCONV=1`) и прогнать `node scripts/rehearse-migrations.mjs <путь>`: база в схеме бэкапа → новые миграции → сравнение операций, позиций, сумм по категориям, правил, магазинов. Любое `DIFF` — не ставить, разбираться.
 4. Проверить, что патч камеры в APK: строка `easeZoomTo` в `classes*.dex` (раздел «Патчи»).
-5. Установка: `adb install` часто висит, надёжнее сразу `adb push …/release/app-release.apk /data/local/tmp/qrych.apk` → `adb shell pm install -r /data/local/tmp/qrych.apk` → `adb shell rm /data/local/tmp/qrych.apk`; проверить `dumpsys package kz.qrych.app | grep lastUpdateTime`.
+5. Установка (в Git Bash — с `MSYS_NO_PATHCONV=1`, иначе `/data/local/tmp` превращается в путь Windows): `adb install` часто висит, надёжнее сразу `adb push …/release/app-release.apk /data/local/tmp/qrych.apk` → `adb shell pm install -r /data/local/tmp/qrych.apk` → `adb shell rm /data/local/tmp/qrych.apk`; проверить `dumpsys package kz.qrych.app | grep lastUpdateTime`. 2026-11-09 `pm install` ждал подтверждения на экране телефона (Play Protect) — попросить Артёма подтвердить; сама команда может не вернуться и после установки, верить `lastUpdateTime`. Если `adb` молчит даже на `adb devices` — убить процесс `adb` и `adb start-server`.
 6. Документация: CHANGELOG (что вошло), ROADMAP («Следующая сборка» пуста, «Состояние»), отдельным PR.
 
 ## Ежедневный цикл

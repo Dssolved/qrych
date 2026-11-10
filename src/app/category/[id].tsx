@@ -68,7 +68,6 @@ export default function CategoryScreen() {
   const total = tl.total;
   const long = period.kind === 'custom';
   const color = rootId == null ? c.faint : categoryColor(c, cats.colorKey(rootId)).color;
-  const fixed = cats.isFixed(rootId);
   const subs = useMemo(() => [...tl.sums].sort((a, b) => b.sum - a.sum), [tl.sums]);
   const fullCount = tl.fullMonths.length;
 
@@ -85,7 +84,7 @@ export default function CategoryScreen() {
           : `${t(period.kind === 'week' ? 'stats.usualWeek' : 'stats.usualMonth')} — ${t('stats.usually', { value: money(roundLevel(usual.total), { currency: false }) })}`;
       plate = `${delta > 0 ? '↑' : '↓'} ${Math.round(Math.abs(delta) * 100)}% ${caption}`;
       if (children.length > 0) {
-        const comparable = subs.map((x) => ({ categoryId: x.categoryId, sum: tl.comparable(x.sum, fixed, usual.byCategory.get(x.categoryId)) }));
+        const comparable = subs.map((x) => ({ categoryId: x.categoryId, sum: tl.comparable(x.sum, cats.isFixed(x.categoryId), usual.byCategory.get(x.categoryId)) }));
         const mover = biggestMover(comparable, usual.byCategory, ids ?? [], delta > 0 ? 1 : -1);
         if (mover != null && mover !== rootId) plate += `. ${t(delta > 0 ? 'stats.grewMost' : 'stats.fellMost', { name: cats.name(mover) })}`;
       }
@@ -147,7 +146,7 @@ export default function CategoryScreen() {
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.subcategories')}</Text>
             {subs.map((x) => {
               const u = usual?.byCategory.get(x.categoryId);
-              const d = usual && (tl.state === 'pace' || tl.state === 'done') ? badge(tl.comparable(x.sum, fixed, u), u) : null;
+              const d = usual && (tl.state === 'pace' || tl.state === 'done') ? badge(tl.comparable(x.sum, cats.isFixed(x.categoryId), u), u) : null;
               return (
                 <View key={String(x.categoryId)} style={[s.row, s.rowBorder]}>
                   <Text style={s.rowIcon}>{cats.icon(x.categoryId)}</Text>

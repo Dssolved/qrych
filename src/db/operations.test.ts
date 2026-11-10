@@ -424,3 +424,40 @@ describe('a receipt of an OFD the app cannot ask', () => {
     expect(r.getTransaction(id)!.parentId).toBeNull();
   });
 });
+
+describe('an item of a receipt', () => {
+  const receipt = async (fiscalId: string) => {
+    const { parseReceipt } = await import('@/lib/ofd');
+    const small = (await import('@/lib/__fixtures__/oofd-small.json')).default;
+    const { id } = r.saveReceiptFromQr(`http://consumer.oofd.kz?i=${fiscalId}&f=600700000001&s=5624.00&t=20260510T120000`);
+    r.saveParsedReceipt(r.getTransaction(id)!, parseReceipt(JSON.parse(JSON.stringify(small)), { kkmId: '600700000001', fiscalId }), {});
+    return id;
+  };
+  const first = (id: number) => r.getItems(id).find((it) => r.canRemember(it))!;
+
+  it('a category only in this receipt is remembered nowhere; for the product, the other receipt follows', async () => {
+    sqlite.exec('DELETE FROM category_rules;');
+    // earlier tests reset the categories: ones that exist now
+    const [catA, catB] = [rootId(0), rootId(1)];
+    const [one, two] = [await receipt('801'), await receipt('802')];
+    const before = first(two).categoryId;
+    r.setItemCategory(first(one).id, catB, false);
+    expect(first(one)).toMatchObject({ categoryId: catB, categorySource: 'user' });
+    expect(first(two).categoryId).toBe(before);
+    expect(sqlite.prepare('SELECT count(*) n FROM category_rules').get()).toEqual({ n: 0 });
+
+    r.setItemCategory(first(one).id, catA);
+    expect(first(two).categoryId).toBe(catA);
+  });
+
+  it('a new price moves the total by the difference, the unit price follows', async () => {
+    const id = await receipt('803');
+    const item = first(id);
+    const total = r.getTransaction(id)!.total;
+    r.setItemSum(item.id, item.sum + 10000);
+    expect(r.getTransaction(id)!.total).toBe(total + 10000);
+    const now = r.getItems(id).find((it) => it.id === item.id)!;
+    expect(now.sum).toBe(item.sum + 10000);
+    expect(now.price).toBe(Math.round(now.sum / now.quantity));
+  });
+});

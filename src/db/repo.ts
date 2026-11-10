@@ -72,7 +72,7 @@ export function createCategory(input: CategoryInput & { kind: Kind; parentId: nu
         name: input.name.trim(),
         icon: input.icon,
         color: input.parentId == null ? (input.color ?? null) : null,
-        fixed: input.parentId == null && !!input.fixed,
+        fixed: !!input.fixed,
         sortOrder: (last ?? -1) + 1,
       })
       .returning({ id: categories.id })
@@ -765,15 +765,21 @@ export const placeCounts = (): ValueUse[] =>
 
 // ---------- editing ----------
 
-/** Sets an item's category and remembers it for the same product in future receipts. */
-export function setItemCategory(itemId: number, categoryId: number) {
+/**
+ * Sets an item's category and, unless `remember` is off, remembers it for the same product in other receipts.
+ * Without remembering it is «только в этом чеке»: the item is picked by hand, so nothing guessed overrides it later.
+ */
+export function setItemCategory(itemId: number, categoryId: number, remember = true) {
   const item = db.select().from(items).where(eq(items.id, itemId)).get();
   if (!item) return;
   db.transaction((t) => {
     t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.id, itemId)).run();
-    learn(t, item, categoryId);
+    if (remember) learn(t, item, categoryId);
   });
 }
+
+/** The item is a product something can be remembered for (a receipt line, not a manual entry). */
+export const canRemember = (item: Pick<Item, 'ntin' | 'nameRaw'>) => ruleKeys(item).length > 0;
 
 /**
  * Puts every item of a receipt into one category (pharmacy, cafe...) and remembers it for the store,
@@ -972,6 +978,22 @@ export function setTransactionDate(id: number, occurredAt: string) {
   db.transaction((t) => {
     t.update(transactions).set({ occurredAt }).where(eq(transactions.id, id)).run();
     settleInGroup(t, id);
+  });
+}
+
+/**
+ * A new sum for one item of a receipt (the line, all its quantity): the price per unit follows it, the receipt's
+ * total moves by the difference — a discount on the receipt stays as it was.
+ */
+export function setItemSum(itemId: number, sum: number) {
+  const item = db.select().from(items).where(eq(items.id, itemId)).get();
+  if (!item || sum < 0 || sum === item.sum) return;
+  const tx = getTransaction(item.transactionId);
+  db.transaction((t) => {
+    const price = item.quantity > 0 ? Math.round(sum / item.quantity) : sum;
+    t.update(items).set({ sum, price }).where(eq(items.id, itemId)).run();
+    t.update(transactions).set({ total: Math.max(0, (tx?.total ?? 0) + sum - item.sum) }).where(eq(transactions.id, item.transactionId)).run();
+    if (tx?.parentId != null) syncGroup(t, tx.parentId);
   });
 }
 
