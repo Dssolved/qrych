@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import small from './__fixtures__/oofd-small.json';
 import { formatMoney, toTiyn } from './money';
 import { splitItemName } from './itemName';
-import { cleanAddress, OfdError, parseQrUrl, parseReceipt, shortOrgName } from './ofd';
+import { cleanAddress, fetchReceiptJson, OfdError, parseQrUrl, parseReceipt, shortOrgName } from './ofd';
 
 describe('parseQrUrl', () => {
   it('parses Small receipt QR (http, no slash before ?)', () => {
@@ -109,5 +109,32 @@ describe('helpers', () => {
     expect(toTiyn(0.1 + 0.2)).toBe(30);
     expect(formatMoney(562400)).toBe('5 624 ₸');
     expect(formatMoney(2966)).toBe('29,66 ₸');
+  });
+});
+
+describe('fetchReceiptJson', () => {
+  const q = parseQrUrl('http://consumer.oofd.kz?i=1&f=2&s=3.00&t=20261030T170842');
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('gives up when the answer stops halfway: the time limit covers the body too', async () => {
+    vi.useFakeTimers();
+    // headers arrive, the body never does
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, text: () => new Promise<string>(() => {}) }));
+    const answer = fetchReceiptJson(q, 1000);
+    const check = expect(answer).rejects.toMatchObject({ code: 'network', retryable: true, detail: 'timeout' });
+    await vi.advanceTimersByTimeAsync(1000);
+    await check;
+  });
+
+  it('reads a whole answer and keeps network errors retryable', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, text: async () => '{"ticket":1}' }));
+    await expect(fetchReceiptJson(q)).resolves.toEqual({ ticket: 1 });
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline');
+    });
+    await expect(fetchReceiptJson(q)).rejects.toMatchObject({ code: 'network', retryable: true, detail: 'offline' });
   });
 });
