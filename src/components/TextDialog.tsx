@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type KeyboardTypeOptions, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -26,17 +26,23 @@ export function TextDialog({
   const c = usePalette();
   const s = useStyles();
   const [value, setValue] = useState(initial);
+  // autoFocus inside a Modal focuses before its window can take the keyboard on Android, and a later focus()
+  // on a focused field does nothing: the field is focused once the dialog is shown
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const focusSoon = () => {
+    setTimeout(() => input.current?.focus(), 100);
+  };
   const save = () => {
     onSave(value);
     onClose();
   };
   return (
-    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose} onShow={focusSoon}>
       <View style={s.backdrop}>
         <Card style={{ width: '86%', gap: 12 }}>
           <Text style={s.title}>{title}</Text>
           {hint && <Text style={s.hint}>{hint}</Text>}
-          <TextInput value={value} onChangeText={setValue} onSubmitEditing={save} autoFocus selectTextOnFocus keyboardType={keyboardType} returnKeyType="done" style={s.input} placeholderTextColor={c.faint} />
+          <TextInput ref={input} value={value} onChangeText={setValue} onSubmitEditing={save} selectTextOnFocus keyboardType={keyboardType} returnKeyType="done" style={s.input} placeholderTextColor={c.faint} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title={t('common.cancel')} onPress={onClose} style={{ flex: 1 }} />
             <Button title={t('common.save')} variant="primary" onPress={save} style={{ flex: 1 }} />

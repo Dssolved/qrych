@@ -429,12 +429,14 @@ function Grid({
   render: (item: string) => ReactNode;
 }) {
   const [width, setWidth] = useState(0);
-  const size = Math.floor(width / columns);
+  // a share of the width, not a rounded-down size: the remainder (up to 7 dp) piled up on the right,
+  // and the whole grid looked shifted left in its card
+  const cell = { width: `${100 / columns}%` as const, height: cellHeight ?? width / columns };
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0 &&
         items.map((item) => (
-          <View key={item} style={{ width: size, height: cellHeight ?? size, alignItems: 'center', justifyContent: 'center' }}>
+          <View key={item} style={[cell, { alignItems: 'center', justifyContent: 'center' }]}>
             {render(item)}
           </View>
         ))}
