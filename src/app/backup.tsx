@@ -72,12 +72,12 @@ export default function BackupScreen() {
       else setPicked(res);
     });
 
-  const apply = (fn: () => void) => {
+  const apply = (fn: () => void, failed = t('settings.errRestore')) => {
     try {
       fn();
       setProblem(undefined);
     } catch {
-      setProblem(t('settings.errRestore'));
+      setProblem(failed);
     }
     setSnapshot(snapshotSummary());
   };
@@ -281,12 +281,12 @@ export default function BackupScreen() {
       <ConfirmSheet
         visible={mmDeleteAsk}
         title={t('settings.mmDeleteTitle')}
-        lines={[t('settings.mmDeleteText', { n: imported })]}
+        lines={[t('settings.mmDeleteText', { n: imported }), t('settings.deleteSnapshot')]}
         confirm={t('settings.mmDeleteConfirm')}
         onClose={() => setMmDeleteAsk(false)}
         onConfirm={() => {
           setMmDeleteAsk(false);
-          removeImportedMm();
+          apply(removeImportedMm, t('settings.errDelete'));
         }}
       />
       <ConfirmSheet
@@ -304,12 +304,12 @@ export default function BackupScreen() {
       <ConfirmSheet
         visible={csvDeleteAsk}
         title={t('settings.csvDeleteTitle')}
-        lines={[t('settings.csvDeleteText', { n: importedCsv })]}
+        lines={[t('settings.csvDeleteText', { n: importedCsv }), t('settings.deleteSnapshot')]}
         confirm={t('settings.mmDeleteConfirm')}
         onClose={() => setCsvDeleteAsk(false)}
         onConfirm={() => {
           setCsvDeleteAsk(false);
-          removeImportedCsv();
+          apply(removeImportedCsv, t('settings.errDelete'));
         }}
       />
       <ConfirmSheet

@@ -13,6 +13,8 @@ import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { lookupProducts } from '@/db/catalogLookup';
+import { writeSnapshot } from '@/db/backupFiles';
+import { clearMonthCache } from '@/db/monthCache';
 import { checkPending } from '@/db/receiptChecks';
 import { resetApp } from '@/db/resetApp';
 import { clearAllData, listBankNotifications } from '@/db/repo';
@@ -201,8 +203,14 @@ function SettingsScreen() {
       onConfirm={() => {
         if (clearStep === 1) return setClearStep(2);
         setClearStep(0);
-        clearAllData();
-        updateSettings({ savedTags: [], savedPlaces: [] });
+        // a snapshot first, as before an import: «Бэкап» then offers to bring the data back. If it
+        // can't be written, nothing is deleted.
+        run(async () => {
+          writeSnapshot();
+          clearAllData();
+          clearMonthCache();
+          updateSettings({ savedTags: [], savedPlaces: [] });
+        });
       }}
     />
     <ConfirmSheet
