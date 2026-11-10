@@ -1,6 +1,7 @@
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { useFonts } from 'expo-font';
 import { Stack, ThemeProvider } from 'expo-router';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
@@ -119,6 +120,8 @@ export default function RootLayout() {
   }
 
   return (
+    // edge-to-edge on Android: the keyboard's height comes from here, the window does not shrink for it
+    <KeyboardProvider statusBarTranslucent navigationBarTranslucent preserveEdgeToEdge>
     <ThemeProvider value={navTheme(c)}>
       <CategoriesProvider>
       <StatusBar style={c.scheme === 'dark' ? 'light' : 'dark'} />
@@ -153,5 +156,6 @@ export default function RootLayout() {
       <UndoBanner />
       </CategoriesProvider>
     </ThemeProvider>
+    </KeyboardProvider>
   );
 }

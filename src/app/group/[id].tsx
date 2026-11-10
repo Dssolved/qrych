@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
@@ -210,7 +211,7 @@ export default function GroupScreen() {
           headerRight: savedId != null ? () => <IconButton icon="trash" color={c.danger} onPress={() => setDeleteAsk(true)} label={t('common.delete')} /> : undefined,
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <KeyboardScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Text style={s.total}>{formatMoney(total)}</Text>
 
         <Card style={s.form}>
@@ -292,7 +293,7 @@ export default function GroupScreen() {
           <Button title={t('group.addNew')} icon="add" style={s.addButton} onPress={() => openScreen({ pathname: '/add', params: { line: 'new', date: occurredAt } })} />
           <Button title={t('group.addExisting')} icon="category" style={s.addButton} onPress={() => setPicking(true)} />
         </View>
-      </ScrollView>
+      </KeyboardScrollView>
 
       <View style={[s.footer, { paddingBottom: insets.bottom + 8 }]}>
         {problem && <Text style={s.problem}>{problem}</Text>}

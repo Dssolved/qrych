@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type KeyboardTypeOptions, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -11,12 +11,14 @@ export function TextDialog({
   title,
   hint,
   initial = '',
+  keyboardType,
   onSave,
   onClose,
 }: {
   title: string;
   hint?: string;
   initial?: string;
+  keyboardType?: KeyboardTypeOptions;
   onSave: (value: string) => void;
   onClose: () => void;
 }) {
@@ -34,7 +36,7 @@ export function TextDialog({
         <Card style={{ width: '86%', gap: 12 }}>
           <Text style={s.title}>{title}</Text>
           {hint && <Text style={s.hint}>{hint}</Text>}
-          <TextInput value={value} onChangeText={setValue} onSubmitEditing={save} autoFocus selectTextOnFocus returnKeyType="done" style={s.input} placeholderTextColor={c.faint} />
+          <TextInput value={value} onChangeText={setValue} onSubmitEditing={save} autoFocus selectTextOnFocus keyboardType={keyboardType} returnKeyType="done" style={s.input} placeholderTextColor={c.faint} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title={t('common.cancel')} onPress={onClose} style={{ flex: 1 }} />
             <Button title={t('common.save')} variant="primary" onPress={save} style={{ flex: 1 }} />

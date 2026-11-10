@@ -98,7 +98,7 @@ export function usualLevel(
   totals: Map<string, number>,
   sums: UnitSums,
   rootOf: (id: number) => number | null,
-  isFixed: (rootId: number | null) => boolean,
+  isFixed: (categoryId: number) => boolean,
   min = MIN_USUAL_UNITS,
 ): Usual | null {
   const counted = units.filter((u) => (totals.get(u) ?? 0) > 0);
@@ -114,16 +114,16 @@ export function usualLevel(
     const root = s.categoryId == null ? null : rootOf(s.categoryId);
     byRoot.set(root, (byRoot.get(root) ?? 0) + s.sum / n);
     byCategory.set(s.categoryId, (byCategory.get(s.categoryId) ?? 0) + s.sum / n);
-    if (isFixed(root)) fixed += s.sum / n;
+    if (s.categoryId != null && isFixed(s.categoryId)) fixed += s.sum / n;
   }
   return { units: counted, total, fixed, byRoot, byCategory };
 }
 
-/** Fixed part of each unit (items in fixed sections), for "everyday = total − fixed". */
-export function fixedByUnit(sums: UnitSums, rootOf: (id: number) => number | null, isFixed: (rootId: number | null) => boolean) {
+/** Fixed part of each unit (items in fixed categories), for "everyday = total − fixed". */
+export function fixedByUnit(sums: UnitSums, isFixed: (categoryId: number) => boolean) {
   const out = new Map<string, number>();
   for (const s of sums) {
-    if (s.categoryId != null && isFixed(rootOf(s.categoryId))) out.set(s.unit, (out.get(s.unit) ?? 0) + s.sum);
+    if (s.categoryId != null && isFixed(s.categoryId)) out.set(s.unit, (out.get(s.unit) ?? 0) + s.sum);
   }
   return out;
 }

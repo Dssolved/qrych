@@ -88,7 +88,8 @@ function useCategoryIndex(): CategoryIndex {
         const root = id != null ? rootOf(id) : undefined;
         return root ? (root.color ?? root.key) : null;
       },
-      isFixed: (id) => (id != null ? (rootOf(id)?.fixed ?? false) : false),
+      // a subcategory is fixed on its own, or with its whole section (DECISIONS «Обязательные подкатегории»)
+      isFixed: (id) => (id != null ? !!byId.get(id)?.fixed || (rootOf(id)?.fixed ?? false) : false),
     };
     // i18n.language makes names re-translate when the language changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
