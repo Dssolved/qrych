@@ -174,7 +174,7 @@ scripts/                 сборка/установка APK, dev-сервер, 
 | Код | вшит в APK | грузится с компьютера (Metro), правки прилетают сразу |
 | Сборка | `npm run apk` + `npm run apk:install` | `npm run apk:dev` (собрать и поставить) |
 
-Варианты задаёт `app.config.ts` по переменной `APP_VARIANT=development`.
+Варианты задаёт `app.config.ts` по переменной `APP_VARIANT=development`. Там же номер сборки (`android.versionCode`, `ios.buildNumber`) считается из `version` в `app.json`: `MAJOR·10000 + MINOR·100 + PATCH` (0.2.0 → 200), так Android не поставит старую версию поверх новой. Версия — только в `app.json`; когда её поднимать — DECISIONS «Версии».
 
 ## Ежедневная разработка
 ```bash
@@ -188,10 +188,11 @@ QRych (настоящий) пересобирается пачкой, когда
 npm run apk          # release APK (prebuild + gradle, arm64)
 npm run apk:install  # поставить release на телефон
 npm run apk:dev      # собрать и поставить QRych Dev
-npm test             # парсер чеков, словарь, калькулятор, переводы, планы запросов (vitest, алиас @/ — vitest.config.ts)
+npm test             # парсер чеков, словарь, калькулятор, переводы, планы запросов (vitest, алиас @/ — vitest.config.mts)
 npm run typecheck
-npm run lint
+npm run lint         # набор Expo + правила проекта (eslint.config.js): Tap, openScreen, цвета из палитры, шкала текста
 ```
+CI (`.github/workflows/ci.yml`) на каждый PR гоняет то же плюс `expo-doctor` и «миграции совпадают со схемой». `npm run apk` не собирает release, если в git есть незакоммиченные правки.
 Папка `android/` генерируется (`expo prebuild`) и не хранится в git; нативные настройки — только через `app.json`, `app.config.ts` и `plugins/`. При смене варианта скрипт делает чистый prebuild (метка `android/.qrych-variant`).
 
 На Windows нужен CMake 3.31+ в Android SDK (Android Studio → SDK Manager → SDK Tools → CMake), плагин `withWindowsCmake` подхватит самый новый.
