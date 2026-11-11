@@ -149,17 +149,20 @@ function SettingsScreen() {
         />
       </Card>
 
-      <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <Tap highlight onPress={() => openScreen('/scan-log')} style={s.navRow}>
-          <Icon name="qr" size={24} color={c.text} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={s.h}>{t('scanLog.title')}</Text>
-            <Text style={s.muted}>{t('scanLog.hint')}</Text>
-          </View>
-          <Text style={s.muted}>{scanLog.length}</Text>
-          <Icon name="chevronRight" size={22} color={c.faint} />
-        </Tap>
-      </Card>
+      {/* the scan log is a tool for tuning the scanner: a card only in QRych Dev; in QRych — a long press on the version */}
+      {__DEV__ && (
+        <Card style={{ padding: 0, overflow: 'hidden' }}>
+          <Tap highlight onPress={() => openScreen('/scan-log')} style={s.navRow}>
+            <Icon name="qr" size={24} color={c.text} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.h}>{t('scanLog.title')}</Text>
+              <Text style={s.muted}>{t('scanLog.hint')}</Text>
+            </View>
+            <Text style={s.muted}>{scanLog.length}</Text>
+            <Icon name="chevronRight" size={22} color={c.faint} />
+          </Tap>
+        </Card>
+      )}
 
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.data')}</Text>
@@ -168,9 +171,11 @@ function SettingsScreen() {
         <Button title={t('settings.resetApp')} variant="danger" disabled={busy} onPress={() => setResetStep(1)} />
       </Card>
 
-      <Text style={[s.muted, { textAlign: 'center' }]}>
-        QRych · {t('settings.version', { version: Constants.expoConfig?.version })}
-      </Text>
+      <Tap onLongPress={() => openScreen('/scan-log')} delayLongPress={600} scaleTo={1} accessibilityHint={t('scanLog.title')}>
+        <Text style={[s.muted, { textAlign: 'center' }]}>
+          QRych · {t('settings.version', { version: Constants.expoConfig?.version })}
+        </Text>
+      </Tap>
     </ScrollView>
     <ConfirmSheet
       visible={clearStep > 0}
