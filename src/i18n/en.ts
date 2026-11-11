@@ -4,6 +4,20 @@ export const en: Resources = {
   tabs: { transactions: 'Activity', stats: 'Stats', settings: 'Settings' },
   common: { hideKeyboard: 'Hide keyboard', back: 'Back', ok: 'OK', undo: 'Undo', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
   summary: { expenses: 'Spent', income: 'Income', balance: 'Balance', hide: 'Hide amounts', show: 'Show amounts' },
+  rescue: {
+    crashTitle: 'Something went wrong',
+    crashText: "The screen couldn't open. Your data is safe — nothing was deleted.",
+    retry: 'Try again',
+    saveBackup: 'Save a backup',
+    migrationTitle: "Couldn't update your data",
+    migrationText:
+      "QRych was updated, but the database couldn't be moved to the new version. Your data is safe — nothing was deleted. Save it as a file and send it to the developer with the error text.",
+    shareDatabase: 'Share the database file',
+    shareLastBackup: 'Share the latest backup',
+    details: 'Error text — tap to send',
+    shareError: 'Send the error text',
+    failed: "That didn't work. Try another button.",
+  },
   backupAlert: {
     lostTitle: 'Backups are not being saved',
     lostText: 'No access to the folder — pick it again',

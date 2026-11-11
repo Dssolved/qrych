@@ -1,13 +1,14 @@
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { useFonts } from 'expo-font';
-import { Stack, ThemeProvider } from 'expo-router';
+import { type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, AppState, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 
+import { CrashScreen, MigrationFailedScreen } from '@/components/RescueScreen';
 import { ResolvedBanner } from '@/components/ResolvedBanner';
 import { UndoBanner } from '@/components/UndoBanner';
 import { autoBackupIfDue } from '@/db/backupFiles';
@@ -19,6 +20,7 @@ import { importCollectedNotifications, recheckMismatches, recleanReceiptItemName
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
+import { useSettings } from '@/lib/settings';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
 import { perfMark, perfReport } from '@/lib/perf';
 import { DEV_FONT_FAMILIES } from '@/lib/typography';
@@ -27,8 +29,18 @@ import migrations from '../../drizzle/migrations';
 
 perfMark('app');
 
+/**
+ * Any error while drawing — in this layout or any screen — lands here instead of a white screen
+ * or a crash: Expo Router wraps the root layout itself in this boundary, so it renders outside the
+ * providers below and uses none of them.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <CrashScreen error={error} retry={retry} />;
+}
+
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
+  const devFailMigration = useSettings().devFailMigration;
   // Onest is embedded natively; only the dev comparison fonts load here, without blocking anything
   useFonts(__DEV__ ? DEV_FONT_FAMILIES : []);
   const c = usePalette();
@@ -104,13 +116,9 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [success]);
 
-  if (error) {
-    return (
-      <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24 }}>
-        <Text style={{ color: c.danger, fontSize: 16 }}>DB migration failed: {error.message}</Text>
-      </View>
-    );
-  }
+  // QRych Dev can fake a failed migration from settings to see the screen
+  const migrationError = error ?? (__DEV__ && devFailMigration ? new Error('pretend (dev): no such column: items.example') : null);
+  if (migrationError) return <MigrationFailedScreen error={migrationError} />;
   if (!success) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}>
