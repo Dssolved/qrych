@@ -58,6 +58,22 @@ describe('import into the database', () => {
     expect(rows[0]).toMatchObject({ sum: 10000, place: 'Magnum', tags: ['а'] });
     for (const lang of ['ru', 'en'] as const) expect(read(operationsToCsv(rows, lang))).toHaveLength(0);
   });
+
+  it('a receipt without items yet is one «waiting» row with its QR total, and reads back as nothing new (R16)', () => {
+    const add = (status: string, lastError: string | null, total: number, fiscal: string) =>
+      db
+        .prepare("INSERT INTO transactions (kind, source, status, occurred_at, total, last_error, kkm_id, fiscal_id) VALUES ('expense', 'qr', ?, '2026-10-12T12:00:00', ?, ?, 'K', ?)")
+        .run(status, total, lastError, fiscal);
+    add('pending', null, 300000, '1');
+    add('error', 'unsupportedHost|consumer.example-ofd.kz', 530000, '2');
+    add('error', 'notReceipt', 999900, '3');
+    const rows = readCsvExport(sql, () => ({ category: '', subcategory: '' }));
+    expect(rows.filter((r) => r.waiting).map((r) => r.sum)).toEqual([300000, 530000]);
+    const text = operationsToCsv(rows, 'ru');
+    expect(text).toContain('Ждёт чек');
+    expect(text).not.toContain('9999');
+    expect(read(text)).toHaveLength(0);
+  });
 });
 
 describe('categories the file brings', () => {

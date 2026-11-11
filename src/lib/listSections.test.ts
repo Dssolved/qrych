@@ -61,6 +61,21 @@ describe('day sections', () => {
     expect(sections[0].data[0].title).toBe('Чек');
   });
 
+  it('a receipt of an unknown OFD and an unreadable one count with their QR total (R6)', () => {
+    const { sections, expense } = buildSections(
+      [
+        tx('2026-11-03T10:00:00', 5_300_00, { source: 'qr', status: 'error', lastError: 'unsupportedHost|check.example-ofd.kz' }),
+        tx('2026-11-03T09:00:00', 1_000_00, { source: 'qr', status: 'error', lastError: 'badFormat|TypeError' }),
+        tx('2026-11-03T08:00:00', 9_999_00, { source: 'qr', status: 'error', lastError: 'notReceipt' }),
+      ],
+      [],
+      cats,
+      'Чек',
+    );
+    expect(sections[0].expense).toBe(6_300_00);
+    expect(expense).toBe(6_300_00);
+  });
+
   it('a day with only income has no spending', () => {
     const { sections } = buildSections([tx('2026-11-05T10:00:00', 1_000_00, { kind: 'income' })], [], cats, 'Чек');
     expect(sections[0]).toMatchObject({ expense: 0, income: 1_000_00 });

@@ -18,7 +18,7 @@ import {
 import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
 import { withTopCategory } from './analytics';
-import { makeGuesser } from './autocat';
+import { makeGuesser, reguessReceiptItems } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
@@ -285,29 +285,62 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   if (!q.supported) return { ok: false, error: `unsupportedHost|${q.host}` };
   // nothing to ask in the background: the receipt comes when the user opens its page
   if (needsPage(q)) return { ok: false, error: 'needsPage' };
-  let json: any;
-  let parsed;
-  try {
-    json = await fetchReceiptJson(q);
-    parsed = parseStoredReceipt(json, q);
-  } catch (e) {
-    const error = e instanceof OfdError ? e.stored : `network|${e instanceof Error ? e.message : String(e)}`;
-    const retryable = !(e instanceof OfdError) || e.retryable;
+  const failed = (error: string, retryable: boolean, answer?: unknown) => {
     db.update(transactions)
       .set({
         // a receipt already entered by hand stays a valid manual entry while OFD keeps failing
         ...(tx.source === 'qr' && { status: retryable ? ('pending' as const) : ('error' as const) }),
         lastError: error,
+        // an answer the parser could not read is kept: the sample to fix it by, and read again after the fix
+        ...(answer !== undefined && { rawJson: JSON.stringify(answer) }),
         attempts: tx.attempts + 1,
         lastAttemptAt: toLocalIso(new Date()),
       })
       .where(eq(transactions.id, id))
       .run();
-    return { ok: false, error };
+    return { ok: false as const, error };
+  };
+
+  // the request and the parsing fail for different reasons: a dropped connection is asked again, a
+  // format the parser does not know is not — it used to be stored as «network» and asked forever (R7)
+  let json: any;
+  try {
+    json = await fetchReceiptJson(q);
+  } catch (e) {
+    if (e instanceof OfdError) return failed(e.stored, e.retryable);
+    return failed(`network|${e instanceof Error ? e.message : String(e)}`, true);
+  }
+  let parsed;
+  try {
+    parsed = parseStoredReceipt(json, q);
+  } catch (e) {
+    if (e instanceof OfdError) return failed(e.stored, e.retryable, e.code === 'badFormat' ? json : undefined);
+    return failed(`badFormat|${e instanceof Error ? e.message : String(e)}`, false, json);
   }
 
   saveParsedReceipt(tx, parsed, json);
   return { ok: true };
+}
+
+/**
+ * Receipts whose OFD answer the parser could not read, read again from the kept answer: after an update
+ * that fixed the parser they load by themselves, without asking OFD. Still unreadable — they stay as they
+ * are (counted by their QR amount, lib/counted.ts).
+ */
+export function reparseUnreadReceipts() {
+  const rows = db
+    .select()
+    .from(transactions)
+    .where(and(like(transactions.lastError, 'badFormat%'), isNotNull(transactions.rawJson)))
+    .all();
+  for (const tx of rows) {
+    try {
+      const json = JSON.parse(tx.rawJson!);
+      saveParsedReceipt(tx, parseStoredReceipt(json, { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' }), json);
+    } catch {
+      // the parser does not read it yet
+    }
+  }
 }
 
 /**
@@ -417,6 +450,21 @@ export function recheckMismatches() {
       // a receipt the parser no longer reads keeps its flag
     }
   }
+}
+
+/**
+ * After a restore or «вернуть как было»: the data may come from an older version, so the fixes the app
+ * runs once per version are run again on it — names cleaned, items guessed, unreadable receipts read.
+ * The version marks stay current through a restore, so without this an old backup kept its old names
+ * and guesses until the next dictionary update (R9).
+ */
+export function refreshAfterRestore() {
+  Storage.setItemSync('itemNameVersion', '');
+  Storage.setItemSync('dictionaryVersion', '');
+  recleanReceiptItemNames();
+  reguessReceiptItems();
+  recheckMismatches();
+  reparseUnreadReceipts();
 }
 
 /** Names of saved receipt items again from their raw lines, when the cleaning rules changed. */

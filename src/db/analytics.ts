@@ -6,8 +6,9 @@
 // so a receipt split across categories counts in each of them. Totals are summed over what was
 // paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
 // and a receipt OFD has not given yet already has its total from the QR but no items.
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 
+import { COUNTED_ERROR_PREFIXES } from '@/lib/counted';
 import type { Period } from '@/lib/period';
 import type { ProductType } from '@/lib/productTypes';
 
@@ -59,8 +60,14 @@ const inCategories = (ids: number[] | null) => (ids === null ? isNull(items.cate
 const inPeriod = (p: Period) =>
   and(gte(transactions.occurredAt, p.start), lt(transactions.occurredAt, p.end), eq(transactions.status, 'ok'));
 
-/** Loaded receipts and manual entries plus receipts still waiting for OFD; a group counts through its operations. */
-const counted = and(inArray(transactions.status, ['ok', 'pending']), ne(transactions.source, 'group'));
+/** A failed receipt that still counts (lib/counted.ts): its amount from the QR is real. */
+const countedError = and(eq(transactions.status, 'error'), or(...COUNTED_ERROR_PREFIXES.map((p) => like(transactions.lastError, `${p}%`))));
+
+/**
+ * Loaded receipts and manual entries, receipts still waiting for OFD and receipts that did not load but
+ * whose amount is known (lib/counted.ts — the list reads the same rule); a group counts through its operations.
+ */
+const counted = and(or(inArray(transactions.status, ['ok', 'pending']), countedError), ne(transactions.source, 'group'));
 
 export function categorySums(p: Period, kind: Kind) {
   return db
@@ -72,7 +79,10 @@ export function categorySums(p: Period, kind: Kind) {
     .all();
 }
 
-/** Receipts OFD has not given yet: one "waiting for the receipt" slice next to the categories. */
+/**
+ * Counted receipts without items: waiting for OFD, or from an OFD that is not supported yet. One "waiting
+ * for the receipt" slice next to the categories, so the slices add up to the period's total.
+ */
 export function pendingTotal(p: Period, kind: Kind): number {
   const row = db
     .select({ total: sql<number>`coalesce(sum(${transactions.total}), 0)` })
@@ -81,7 +91,7 @@ export function pendingTotal(p: Period, kind: Kind): number {
       and(
         gte(transactions.occurredAt, p.start),
         lt(transactions.occurredAt, p.end),
-        eq(transactions.status, 'pending'),
+        or(eq(transactions.status, 'pending'), countedError),
         eq(transactions.kind, kind),
       ),
     )

@@ -16,7 +16,7 @@ import { db } from '@/db/client';
 import { checkPending, checkReceipt } from '@/db/receiptChecks';
 import { ensureDefaultTags } from '@/lib/defaultTags';
 import { lookupProducts } from '@/db/catalogLookup';
-import { importCollectedNotifications, recheckMismatches, recleanReceiptItemNames, requeueNowSupported, reguessReceiptItems } from '@/db/repo';
+import { importCollectedNotifications, recheckMismatches, recleanReceiptItemNames, reparseUnreadReceipts, requeueNowSupported, reguessReceiptItems } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -55,6 +55,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (!success) return;
     recheckMismatches();
+    // answers the parser could not read: an update may have taught it
+    reparseUnreadReceipts();
     // receipts of an OFD this version has just learned: asked right away, however old
     for (const id of requeueNowSupported()) checkReceipt(id).catch(() => {});
     recleanReceiptItemNames();

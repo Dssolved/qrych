@@ -1,4 +1,5 @@
 // Reading and writing operations for CSV, through the plain-SQL executor (as backup.ts).
+import { COUNTED_ERROR_PREFIXES } from '@/lib/counted';
 import { type CsvExportRow, type CsvOperation, type NewCategory, operationSignature } from '@/lib/csvOperations';
 
 import type { Sql } from './backup';
@@ -86,21 +87,36 @@ export function deleteCsvImport(sql: Sql) {
   }
 }
 
-/** Every loaded item with its operation, oldest first; `nameOf` gives the category and subcategory names. */
+/**
+ * Every loaded item with its operation, oldest first; `nameOf` gives the category and subcategory names.
+ * A receipt that counts but has no items yet (waiting for OFD, an OFD not supported yet, an unreadable
+ * answer — lib/counted.ts) is one row with its QR total and «ждёт чек»: the file adds up to what the app
+ * shows (R16). Read back into the same database it adds nothing: the moment, kind and total are there.
+ */
 export function readCsvExport(sql: Sql, nameOf: (categoryId: number | null) => { category: string; subcategory: string }): CsvExportRow[] {
+  const waitingErrors = COUNTED_ERROR_PREFIXES.map(() => 't.last_error LIKE ?').join(' OR ');
   return sql
     .all(
       `SELECT t.id AS operation, t.occurred_at AS occurredAt, t.kind, i.sum, i.category_id AS categoryId, t.store_name AS place,
-        t.counterparty AS "from", t.note, i.tags, CASE WHEN t.source = 'qr' THEN i.name END AS item, p.title AS "group"
+        t.counterparty AS "from", t.note, i.tags, CASE WHEN t.source = 'qr' THEN i.name END AS item, p.title AS "group",
+        0 AS waiting, i.position
       FROM items i
       JOIN transactions t ON t.id = i.transaction_id
       LEFT JOIN transactions p ON p.id = t.parent_id
       WHERE t.status = 'ok'
-      ORDER BY t.occurred_at, t.id, i.position`,
+      UNION ALL
+      SELECT t.id, t.occurred_at, t.kind, t.total, NULL, t.store_name, t.counterparty, t.note, NULL, NULL, p.title, 1, 0
+      FROM transactions t
+      LEFT JOIN transactions p ON p.id = t.parent_id
+      WHERE t.source <> 'group' AND (t.status = 'pending' OR (t.status = 'error' AND (${waitingErrors})))
+        AND NOT EXISTS (SELECT 1 FROM items x WHERE x.transaction_id = t.id)
+      ORDER BY occurredAt, operation, position`,
+      COUNTED_ERROR_PREFIXES.map((p) => `${p}%`),
     )
-    .map((r) => ({
-      ...(r as Omit<CsvExportRow, 'tags' | 'category' | 'subcategory'>),
+    .map(({ waiting, position: _position, ...r }) => ({
+      ...(r as Omit<CsvExportRow, 'tags' | 'category' | 'subcategory' | 'waiting'>),
       ...nameOf(r.categoryId as number | null),
       tags: r.tags ? (JSON.parse(String(r.tags)) as string[]) : null,
+      waiting: Boolean(waiting),
     }));
 }

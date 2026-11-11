@@ -49,6 +49,8 @@ export const en: Resources = {
     unsupportedOfd: "{{host}} isn't supported yet",
     permission: 'Camera access is needed to scan receipt QR codes',
     allow: 'Allow',
+    permissionDenied: 'Camera access is turned off in the phone settings. Turn it on there under Permissions, then come back here.',
+    openSettings: 'Open settings',
   },
   tx: {
     tagAll: 'Tags for the whole receipt',
@@ -59,7 +61,7 @@ export const en: Resources = {
     duplicate: 'This receipt was already added',
     loadingTitle: 'Loading the receipt from OFD…',
     unsupportedTitle: "This OFD isn't supported yet",
-    unsupportedBody: 'The amount and time from the QR code are saved. What you bought is on the OFD website. Once QRych reads {{host}} receipts, the items will load by themselves.',
+    unsupportedBody: 'The amount and time from the QR code are saved, and the amount already counts in the totals. What you bought is on the OFD website. Once QRych reads {{host}} receipts, the items will load by themselves.',
     openInBrowser: 'Open the receipt in the browser',
     shareLink: 'Share the link',
     pendingTitle: "The receipt hasn't reached OFD yet",

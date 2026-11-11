@@ -257,12 +257,14 @@ export type CsvExportRow = {
   tags: string[] | null;
   item: string | null;
   group: string | null;
+  /** a receipt that counts but has no items yet: one row with its QR total, «ждёт чек» in the item column */
+  waiting?: boolean;
 };
 
 const EXPORT_COLUMNS: CsvColumn[] = ['date', 'kind', 'amount', 'category', 'subcategory', 'place', 'from', 'note', 'tags', 'item', 'group', 'operation'];
 const TITLES: Record<'ru' | 'en', Record<string, string>> = {
-  ru: { date: 'Дата', kind: 'Тип', amount: 'Сумма', category: 'Категория', subcategory: 'Подкатегория', place: 'Где', from: 'От кого', note: 'Комментарий', tags: 'Теги', item: 'Позиция', group: 'Группа', operation: 'Операция', expense: 'Расход', income: 'Доход' },
-  en: { date: 'Date', kind: 'Type', amount: 'Amount', category: 'Category', subcategory: 'Subcategory', place: 'Where', from: 'From', note: 'Note', tags: 'Tags', item: 'Item', group: 'Group', operation: 'Operation', expense: 'Expense', income: 'Income' },
+  ru: { date: 'Дата', kind: 'Тип', amount: 'Сумма', category: 'Категория', subcategory: 'Подкатегория', place: 'Где', from: 'От кого', note: 'Комментарий', tags: 'Теги', item: 'Позиция', group: 'Группа', operation: 'Операция', expense: 'Расход', income: 'Доход', waiting: 'Ждёт чек' },
+  en: { date: 'Date', kind: 'Type', amount: 'Amount', category: 'Category', subcategory: 'Subcategory', place: 'Where', from: 'From', note: 'Note', tags: 'Tags', item: 'Item', group: 'Group', operation: 'Operation', expense: 'Expense', income: 'Income', waiting: 'Receipt pending' },
 };
 
 /** One row per item. Russian spreadsheets expect ";" and a decimal comma, English ones "," and a dot. */
@@ -285,7 +287,7 @@ export function operationsToCsv(rows: CsvExportRow[], lang: 'ru' | 'en'): string
         protectCell(r.from ?? ''),
         protectCell(r.note ?? ''),
         protectCell((r.tags ?? []).join(', ')),
-        protectCell(r.item ?? ''),
+        protectCell(r.waiting ? titles.waiting : (r.item ?? '')),
         protectCell(r.group ?? ''),
         String(r.operation),
       ]),
