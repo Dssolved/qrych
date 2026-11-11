@@ -40,6 +40,7 @@ src/components/
   MonthSummary.tsx       шапка главной: расходы, доходы, итог; тап скрывает её суммы (crossfade)
 src/db/
   schema.ts, client.ts   Drizzle-схема и подключение
+  autocat.ts             автокатегории позиций чека: какая категория (makeGuesser), переугадывание (planReguess / reguessItems), правила товара, типа, магазина; `repo.ts` реэкспортирует
   repo.ts                все запросы и изменения: чеки, ручные операции, правила
   testSqlite.ts          только для тестов: драйвер drizzle поверх node:sqlite со всеми миграциями (`autocat.test.ts`)
   backup.ts              бэкап как данные: выгрузка, проверка файла, восстановление одной транзакцией + миграции данных для старых бэкапов (чистый SQL, тесты на node:sqlite)
