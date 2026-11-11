@@ -24,6 +24,12 @@ const SCALE = {
   tag: [10, '600', 12],
 } as const satisfies Record<string, readonly [number, TextStyle['fontWeight'], number]>;
 
+/**
+ * Emoji used as icons (category tiles, rows): not text to read, so they sit outside the roles, but in one
+ * place with them (C3 of the 2026-11-10 audit).
+ */
+export const EMOJI = { row: 20, tile: 22, big: 24 } as const;
+
 export type TypeRole = keyof typeof SCALE;
 export type Typography = Record<TypeRole, TextStyle> & { family: string | undefined };
 

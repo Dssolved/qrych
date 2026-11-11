@@ -107,7 +107,7 @@ export function parseTtcReceipt(html: string, q: { kkmId: string; fiscalId: stri
     kkmId: text(spanByClass(html, 'ticket_state_number') ?? '') || q.kkmId,
     fiscalId: text(spanByClass(html, 'ticket_fiscal_mark') ?? '') || q.fiscalId,
     occurredAt: date ? `${date[1]}T${date[2]}` : '',
-    storeName: shortOrgName(title ? text(title) : 'Магазин'),
+    storeName: title ? shortOrgName(text(title)) : null,
     storeBin: bin,
     storeAddress: address ? cleanAddress(text(address)) || null : null,
     total,

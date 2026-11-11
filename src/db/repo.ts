@@ -278,7 +278,7 @@ export async function addReceiptFromQr(raw: string): Promise<ScanResult> {
 /** Fetches receipt details from OFD and fills the transaction. */
 export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
   const tx = db.select().from(transactions).where(eq(transactions.id, id)).get();
-  if (!tx?.qrUrl) return { ok: false, error: 'Нет ссылки из QR' };
+  if (!tx?.qrUrl) return { ok: false, error: 'missingQrUrl' };
 
   const q = parseQrUrl(tx.qrUrl);
   // an OFD the app cannot ask yet: nothing changes, the receipt keeps its amount and time

@@ -195,7 +195,8 @@ export type ParsedReceipt = {
   kkmId: string;
   fiscalId: string;
   occurredAt: string;
-  storeName: string;
+  /** null when the receipt has no title: screens show «Чек» in the reader's language, nothing is stored in one */
+  storeName: string | null;
   storeBin: string | null;
   storeAddress: string | null;
   total: number;
@@ -283,7 +284,7 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     kkmId: d.kkmFnsId || q.kkmId,
     fiscalId: t.fiscalId || q.fiscalId,
     occurredAt: (t.transactionDate ?? '').slice(0, 19),
-    storeName: shortOrgName(d.orgTitle ?? 'Магазин'),
+    storeName: d.orgTitle ? shortOrgName(d.orgTitle) : null,
     storeBin: d.orgId || null,
     storeAddress: d.retailPlaceAddress ? cleanAddress(d.retailPlaceAddress) || null : null,
     total,

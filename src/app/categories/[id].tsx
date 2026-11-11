@@ -24,6 +24,7 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { categoryColor, makeStyles, type Palette, usePalette } from '@/lib/theme';
+import { EMOJI as EMOJI_SIZE } from '@/lib/typography';
 import { openScreen } from '@/lib/nav';
 
 const EMOJI: Record<Kind, string[]> = {
@@ -471,7 +472,7 @@ const useStyles = makeStyles((c, t) =>
     emojiCard: { padding: 10, gap: 8 },
     emoji: { width: '92%', height: '92%', alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden' },
     emojiActive: { backgroundColor: c.surfaceAlt },
-    emojiText: { fontSize: 24 },
+    emojiText: { fontSize: EMOJI_SIZE.big },
     ownEmoji: { ...t.body, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
     colors: { padding: 10 },
     swatchRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },

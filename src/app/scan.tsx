@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { RunningCorners } from '@/components/RunningCorners';
+import { Tap } from '@/components/Tap';
 import { Button } from '@/components/ui';
 import { lookupProducts } from '@/db/catalogLookup';
 import { type DemoScan, saveDemoScan } from '@/db/demo';
@@ -32,8 +33,26 @@ import { thrownText } from '@/lib/errors';
 import { formatMoney } from '@/lib/money';
 import { OfdError, parseQrUrl } from '@/lib/ofd';
 import { addScanLog } from '@/lib/scanLog';
-import { usePalette, useTypography } from '@/lib/theme';
+import { usePalette } from '@/lib/theme';
+import { TYPOGRAPHY } from '@/lib/typography';
 
+
+/**
+ * Colors over the camera picture: always white on dark, whatever the theme — the palette's light theme
+ * would put dark text on a dark picture. Named here, the one place they live (C2 of the 2026-11-10 audit).
+ */
+const CAMERA = {
+  bg: '#000',
+  fg: '#fff',
+  /** an icon on the white «on» torch button */
+  onLight: '#111',
+  /** the dimmed picture around the frame */
+  dim: 'rgba(0,0,0,0.5)',
+  button: 'rgba(0,0,0,0.45)',
+  pill: 'rgba(0,0,0,0.55)',
+  /** a lighter pill: «попробовать ещё раз», «ввести вручную» */
+  ghost: 'rgba(255,255,255,0.18)',
+};
 const FRAME = 260;
 const CORNER = 36;
 const RADIUS = 20;
@@ -56,7 +75,6 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const c = usePalette();
-  const type = useTypography();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   // back from the phone's settings: the camera opens by itself if access was turned on there
   useEffect(() => {
@@ -263,7 +281,7 @@ export default function ScanScreen() {
     transform: [{ translateX: shake.get() }, { scale: (1.25 - 0.25 * frameIn.get()) * pulse.get() }],
   }));
 
-  const cornerColor = phase === 'success' ? (partly ? c.warning : c.income) : phase === 'error' ? c.warning : '#fff';
+  const cornerColor = phase === 'success' ? (partly ? c.warning : c.income) : phase === 'error' ? c.warning : CAMERA.fg;
   const scanning = phase === 'scanning' || phase === 'opening';
   const showRejected = phase === 'error' || (scanning && rejected);
 
@@ -300,12 +318,12 @@ export default function ScanScreen() {
               )}
             </Animated.View>
           </View>
-          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, coverStyle]} pointerEvents="none" />
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: CAMERA.bg }, coverStyle]} pointerEvents="none" />
         </>
       ) : (
         <View style={s.permission}>
           {/* refused for good (twice on Android, once on iOS): the system no longer asks, only its settings can turn it on */}
-          <Text style={[s.text, { fontFamily: type.family }]}>{t(permission?.canAskAgain === false ? 'scan.permissionDenied' : 'scan.permission')}</Text>
+          <Text style={s.text}>{t(permission?.canAskAgain === false ? 'scan.permissionDenied' : 'scan.permission')}</Text>
           {permission && (
             <Button
               title={t(permission.canAskAgain ? 'scan.allow' : 'scan.openSettings')}
@@ -318,12 +336,12 @@ export default function ScanScreen() {
       )}
 
       <View style={[s.topBar, { top: insets.top + 8 }]}>
-        <RoundButton onPress={() => router.back()} label="close">
+        <RoundButton onPress={() => router.back()} label={t('scan.close')}>
           <Icon name="close" size={24} color="#fff" />
         </RoundButton>
         {permission?.granted && (
-          <RoundButton onPress={() => setTorch((v) => !v)} label="torch" active={torch} nudge={stuck > 0 && !torch}>
-            <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? '#111' : '#fff'} />
+          <RoundButton onPress={() => setTorch((v) => !v)} label={t('scan.torch')} active={torch} nudge={stuck > 0 && !torch}>
+            <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? CAMERA.onLight : CAMERA.fg} />
           </RoundButton>
         )}
       </View>
@@ -333,7 +351,7 @@ export default function ScanScreen() {
         style={[s.bottom, { paddingBottom: insets.bottom + 32 }]}>
         <View style={s.pill}>
           {phase === 'success' && <Icon name={partly ? 'warning' : 'check'} size={20} color={partly ? c.warning : c.income} />}
-          <Text style={[s.text, { fontFamily: type.family }, showRejected && { color: c.warning }]}>
+          <Text style={[s.text, showRejected && { color: c.warning }]}>
             {phase === 'success' && found
               ? found.host
                 ? [t('scan.foundUnsupported', { total: formatMoney(found.total) }), t('scan.unsupportedOfd', { host: found.host })].join('\n')
@@ -350,19 +368,16 @@ export default function ScanScreen() {
         </View>
         {rejected && scanning && (
           <Animated.View entering={FadeInDown.duration(300)}>
-            <Pressable onPress={retry} hitSlop={8} style={({ pressed }) => [s.pill, s.manual, pressed && { opacity: 0.7 }]}>
-              <Text style={[s.text, { fontFamily: type.family }]}>{t('scan.retry')}</Text>
-            </Pressable>
+            <Tap onPress={retry} hitSlop={8} style={[s.pill, s.manual]}>
+              <Text style={s.text}>{t('scan.retry')}</Text>
+            </Tap>
           </Animated.View>
         )}
         {stuck === 2 && scanning && !rejected && (
           <Animated.View entering={FadeInDown.duration(300)}>
-            <Pressable
-              onPress={() => router.replace('/add')}
-              hitSlop={8}
-              style={({ pressed }) => [s.pill, s.manual, pressed && { opacity: 0.7 }]}>
-              <Text style={[s.text, { fontFamily: type.family }]}>{t('scan.manual')}</Text>
-            </Pressable>
+            <Tap onPress={() => router.replace('/add')} hitSlop={8} style={[s.pill, s.manual]}>
+              <Text style={s.text}>{t('scan.manual')}</Text>
+            </Tap>
           </Animated.View>
         )}
       </Animated.View>
@@ -381,7 +396,7 @@ function Dim({ width, height, lift }: { width: number; height: number; lift: num
     `V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
   return (
     <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Path d={`M0 0H${width}V${height}H0Z${hole}`} fill="rgba(0,0,0,0.5)" fillRule="evenodd" />
+      <Path d={`M0 0H${width}V${height}H0Z${hole}`} fill={CAMERA.dim} fillRule="evenodd" />
     </Svg>
   );
 }
@@ -401,18 +416,14 @@ function RoundButton({
   nudge?: boolean;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={12}
-      accessibilityLabel={label}
-      style={({ pressed }) => [s.round, active && { backgroundColor: '#fff' }, nudge && s.nudge, pressed && { opacity: 0.7 }]}>
+    <Tap onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} style={[s.round, active && { backgroundColor: CAMERA.fg }, nudge && s.nudge]}>
       {children}
-    </Pressable>
+    </Tap>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#000' },
+  screen: { flex: 1, backgroundColor: CAMERA.bg },
   permission: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   frame: { width: FRAME, height: FRAME },
@@ -422,22 +433,23 @@ const s = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: CAMERA.button,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nudge: { borderWidth: 2, borderColor: '#fff' },
+  nudge: { borderWidth: 2, borderColor: CAMERA.fg },
   bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center', gap: 12 },
-  manual: { backgroundColor: 'rgba(255,255,255,0.18)' },
+  manual: { backgroundColor: CAMERA.ghost },
   pill: {
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: CAMERA.pill,
     borderRadius: 20,
     paddingHorizontal: 18,
     paddingVertical: 12,
     minHeight: 46,
   },
-  text: { color: '#fff', fontSize: 15, textAlign: 'center', flexShrink: 1 },
+  // the type scale's callout, white over the camera
+  text: { ...TYPOGRAPHY.callout, color: CAMERA.fg, textAlign: 'center', flexShrink: 1 },
 });

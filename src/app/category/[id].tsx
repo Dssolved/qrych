@@ -20,6 +20,7 @@ import { openScreen } from '@/lib/nav';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
 import { BADGE_MIN_CHANGE, badge, biggestMover, change, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
+import { EMOJI } from '@/lib/typography';
 
 /** Purchases shown before "show all": the screen's point is above them, and a big month is hundreds of rows. */
 const PURCHASES_PREVIEW = 10;
@@ -284,7 +285,7 @@ const useStyles = makeStyles((c, t) =>
     cardTitleInList: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
     rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    rowIcon: { fontSize: 20, width: 28, textAlign: 'center' },
+    rowIcon: { fontSize: EMOJI.row, width: 28, textAlign: 'center' },
     rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     rowName: { ...t.callout, fontWeight: '500', color: c.text, flexShrink: 1 },
     rowPercent: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'], marginLeft: 'auto' },

@@ -19,6 +19,8 @@ export type Palette = BaseColors & {
   /** translucent tint for pressed rows and tiles */
   ripple: string;
   overlay: string;
+  /** shadows of floating banners: black in both themes, its strength set by shadowOpacity */
+  shadow: string;
   categories: (typeof CATEGORY_COLORS)['dark'];
 };
 
@@ -32,6 +34,7 @@ function palette(scheme: 'light' | 'dark'): Palette {
       scheme,
       ripple: scheme === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.07)',
       overlay: scheme === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.35)',
+      shadow: '#000',
       categories: CATEGORY_COLORS[scheme],
     };
     palettes.set(scheme, p);

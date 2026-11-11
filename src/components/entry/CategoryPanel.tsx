@@ -10,6 +10,7 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { tileLines } from '@/lib/labels';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { EMOJI } from '@/lib/typography';
 
 type Tile = { key: string; id: number; icon: string; label: string; active: boolean; more: boolean; onPress: () => void };
 
@@ -156,7 +157,7 @@ const useStyles = makeStyles((c, t) =>
       overflow: 'hidden',
     },
     tileActive: { borderColor: c.accent, backgroundColor: c.surfaceAlt },
-    tileIcon: { fontSize: 22 },
+    tileIcon: { fontSize: EMOJI.tile },
     tileText: { ...t.micro, color: c.muted, textAlign: 'center', alignSelf: 'stretch' },
     moreDot: { position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: 3, backgroundColor: c.faint },
   }),
