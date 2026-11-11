@@ -29,12 +29,13 @@ const B = catId('household');
 const C = catId('health');
 
 const GUM = '4870000000011';
+const OTHER_GUM = '4870000000028';
 const STORE = '111111111111';
 const OTHER_STORE = '222222222222';
 
 let fiscal = 0;
 /** A receipt with one gum item (a catalog card says it is gum); its category is guessed as on a real scan. */
-function receipt(bin: string = OTHER_STORE): number {
+function receipt(bin: string = OTHER_STORE, ntin = GUM): number {
   fiscal++;
   const tx = sqlite
     .prepare(
@@ -42,9 +43,9 @@ function receipt(bin: string = OTHER_STORE): number {
     )
     .get(bin, String(fiscal)) as { id: number };
   const item = sqlite
-    .prepare("INSERT INTO items (transaction_id, name, name_raw, ntin, price, sum) VALUES (?, 'Orbit', 'Жев.рез. Orbit', ?, 300, 300) RETURNING id")
-    .get(tx.id, GUM) as { id: number };
-  r.reguessProducts([GUM]);
+    .prepare("INSERT INTO items (transaction_id, name, name_raw, ntin, price, sum) VALUES (?, 'Orbit', ?, ?, 300, 300) RETURNING id")
+    .get(tx.id, ntin === GUM ? 'Жев.рез. Orbit' : 'Жев.рез. Dirol', ntin) as { id: number };
+  r.reguessProducts([ntin]);
   return item.id;
 }
 const item = (id: number) => sqlite.prepare('SELECT category_id c, category_source s, type FROM items WHERE id = ?').get(id) as { c: number | null; s: string | null; type: string | null };
@@ -52,8 +53,8 @@ const setSource = (id: number, source: string, categoryId: number) =>
   sqlite.prepare('UPDATE items SET category_source = ?, category_id = ? WHERE id = ?').run(source, categoryId, id);
 
 beforeEach(() => {
-  sqlite.exec('DELETE FROM items; DELETE FROM transactions; DELETE FROM category_rules; DELETE FROM products; UPDATE categories SET archived = 0;');
-  sqlite.prepare("INSERT INTO products (ntin, type, status, checked_at) VALUES (?, 'gum', 'found', '2026-11-01T12:00:00')").run(GUM);
+  sqlite.exec('DELETE FROM items; DELETE FROM transactions; DELETE FROM category_rules; DELETE FROM products; UPDATE categories SET archived = 0, deleted = 0;');
+  for (const ntin of [GUM, OTHER_GUM]) sqlite.prepare("INSERT INTO products (ntin, type, status, checked_at) VALUES (?, 'gum', 'found', '2026-11-01T12:00:00')").run(ntin);
 });
 
 describe('which guess wins', () => {
@@ -146,15 +147,17 @@ describe('a rule for the type', () => {
 
   it('«перенесём N» counts exactly what the rule then moves', () => {
     const picked = receipt();
-    const remembered = receipt();
-    r.setItemCategory(remembered, C, true); // a product rule: the type rule will not move it
-    sqlite.prepare("UPDATE category_rules SET category_id = ? WHERE key LIKE 'ntin:%'").run(C);
-    const moving = [receipt(STORE), receipt()];
-    r.setTypeCategory('gum', B);
+    // stay: another gum remembered by hand (a product rule), and gum from a store with its own rule
+    const remembered = receipt(OTHER_STORE, OTHER_GUM);
+    r.setItemCategory(remembered, C);
+    const inStore = receipt(STORE);
+    r.setStoreCategory(STORE, B);
+    const all = [picked, remembered, inStore, receipt(), receipt()];
+    const before = all.map((id) => item(id).c);
     const promised = r.countTypeMoves('gum', A, picked);
-    const before = moving.map((id) => item(id).c);
     r.setTypeCategory('gum', A);
-    const moved = moving.filter((id, i) => item(id).c !== before[i]).length;
+    const moved = all.filter((id, i) => id !== picked && item(id).c !== before[i]).length;
+    expect(moved).toBe(2);
     expect(promised).toBe(moved);
   });
 });
