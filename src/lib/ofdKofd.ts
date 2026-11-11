@@ -7,6 +7,7 @@
 //     "Номад Воппер", "1 (Штука) x 2 900,00₸                = 2 900,00₸", "НДС  400,00₸", "-----…",
 //     … "БАРЛЫҒЫ/ИТОГО: 2 900,00₸" (style 1), advertising lines]}, "error": null}
 // Thousands are split with a no-break space, decimals with a comma.
+// WOFD (Smartcontract, consumer.wofd.kz) prints the same way: parsePrintedTicket reads both (ofdWofd.ts).
 
 import { cleanItemName } from './itemName';
 import { toTiyn } from './money';
@@ -28,7 +29,14 @@ const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
 export function parseKofdReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscalId'>): ParsedReceipt {
   if (!isKofdResponse(json)) throw new OfdError('badFormat', false);
-  const data = json.data;
+  return parsePrintedTicket(json.data, q);
+}
+
+/** The ticket printed line by line, as kOFD and WOFD give it: { found, ticket: [{ text, style }] }. */
+export function parsePrintedTicket(
+  data: { found?: number; ticket?: { text?: string }[] | null } | null | undefined,
+  q: Pick<QrReceipt, 'kkmId' | 'fiscalId'>,
+): ParsedReceipt {
   // nothing found: the cash register has not sent the receipt to the OFD yet
   if (!data?.found || !Array.isArray(data.ticket)) throw new OfdError('notYet', true);
   const lines = data.ticket.map((l) => (l?.text ?? '').replace(/\s+/g, ' ').trim());
@@ -38,7 +46,13 @@ export function parseKofdReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fi
   if (opAt >= 0 && /Возврат|Қайтару/i.test(lines[opAt])) throw new OfdError('unsupportedOperation', false, 'return');
 
   const title = lines.slice(0, binAt >= 0 ? binAt : 1).filter(Boolean).join(' ');
-  const address = binAt >= 0 && opAt > binAt ? lines.slice(binAt + 1, opAt).filter(Boolean).join(', ') : '';
+  const head = binAt >= 0 && opAt > binAt ? lines.slice(binAt + 1, opAt).filter(Boolean).join(', ') : '';
+  // WOFD prints the address at the end, in Kazakh and then in Russian («г.Алматы, …, д.» + «63/92»)
+  const cityAt = head ? -1 : lines.findIndex((l) => /^г\.\s?[А-ЯЁ]/.test(l));
+  // the address goes on until an empty line, a «ФДО: …» line or a separator
+  const cityEnd = cityAt < 0 ? -1 : lines.findIndex((l, i) => i > cityAt && (!l || l.includes(':') || /^-{5,}/.test(l)));
+  const tail = cityAt >= 0 ? lines.slice(cityAt, cityEnd < 0 ? undefined : cityEnd).join(' ') : '';
+  const address = head || tail;
   const find = (re: RegExp) => lines.map((l) => re.exec(l)).find(Boolean) ?? null;
   const bin = find(/БИН\s*(\d{12})/)?.[1] ?? null;
   const fiscalId = find(/ФИСКАЛЬНЫЙ ПРИЗНАК:\s*(\d+)/)?.[1];
@@ -58,7 +72,8 @@ export function parseKofdReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fi
       const nameRaw = name.join(' ');
       name = [];
       if (!nameRaw) continue;
-      const unit = m[2]?.trim();
+      // «(Штука)», or Kazakh and Russian «(Дана/Штука)»
+      const unit = m[2]?.split('/').pop()?.trim();
       const { name: clean, brand } = cleanItemName(nameRaw);
       items.push({
         name: clean,

@@ -55,7 +55,8 @@ src/db/
   demo.ts                демо-данные для QRych Dev
 src/lib/
   ofd.ts                 разбор QR, запрос к ОФД, парсинг чека, коды ошибок; какие ОФД — с API, какие — через страницу (`needsPage`)
-  ofdKofd.ts             чек kOFD (consumer.kofd.kz): разбор построчного ответа `cabinet.kofd.kz/api/tickets`
+  ofdKofd.ts             чек kOFD (consumer.kofd.kz): разбор построчного ответа `cabinet.kofd.kz/api/tickets`; `parsePrintedTicket` — общий разбор «чека строками» для kOFD и WOFD
+  ofdWofd.ts             чек WOFD (consumer.wofd.kz): тот же построчный ответ `cabinet.wofd.kz/api/tickets`, без обёртки `data`
   ofdTtc.ts              чек Транстелекома (ofd1.kz): разбор HTML-блока страницы, что хранить в `raw_json`, `parseStoredReceipt` для любого ОФД
   mmImport.ts            разбор операций Money Manager по утверждённой таблице → операции QRych + сводка
   productTypes.ts        типы товара (молоко, сок, тушёнка…) и категория каждого по умолчанию
