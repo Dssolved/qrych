@@ -22,8 +22,7 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
 import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
-import { DESIGN_BASES, type DesignBase, makeStyles, usePalette } from '@/lib/theme';
-import { FONT_CHOICES, type FontChoice } from '@/lib/typography';
+import { makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 export default function SettingsTab() {
@@ -94,21 +93,9 @@ function SettingsScreen() {
             ]}
           />
         </View>
-        {/* dev-only tool for comparing palettes on the phone; not translated on purpose */}
+        {/* dev-only tools: demo data, pretend scans, alerts and rescue screens; not translated on purpose */}
         {__DEV__ && (
           <View style={{ gap: 8 }}>
-            <Text style={s.h}>Palette · dev</Text>
-            <Segmented<DesignBase>
-              value={settings.design}
-              onChange={(design) => updateSettings({ design })}
-              options={DESIGN_BASES.map((b) => ({ value: b, label: b }))}
-            />
-            <Text style={s.h}>Font · dev</Text>
-            <Segmented<FontChoice>
-              value={settings.font}
-              onChange={(font) => updateSettings({ font })}
-              options={FONT_CHOICES.map((f) => ({ value: f, label: f }))}
-            />
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Fill with 3 years" onPress={() => run(async () => seedThreeYears())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />

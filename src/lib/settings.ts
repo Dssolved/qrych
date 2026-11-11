@@ -2,20 +2,15 @@ import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
 import { DEFAULT_STATS_BLOCKS, type StatsBlock } from './statsBlocks';
-import type { DesignBase } from './theme';
-import type { FontChoice } from './typography';
 
 // Small persistent key-value settings (SQLite-backed, synchronous reads).
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type LangPref = 'system' | 'ru' | 'en';
 
-/** design and font are dev-only comparison switches; the real app ignores them */
 type Settings = {
   theme: ThemePref;
   lang: LangPref;
-  design: DesignBase;
-  font: FontChoice;
   /** daily backup into a folder on the phone (Storage Access Framework); see db/backupFiles.ts */
   autoBackup: boolean;
   /** ask the national catalog what receipt items are (db/catalogLookup.ts): only product codes leave the phone */
@@ -48,8 +43,6 @@ type Settings = {
 const DEFAULTS: Settings = {
   theme: 'system',
   lang: 'system',
-  design: 'ink',
-  font: 'onest',
   hideAmounts: false,
   savedTags: [],
   defaultTagsAdded: false,
