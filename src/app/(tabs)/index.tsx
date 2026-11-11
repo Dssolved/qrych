@@ -100,7 +100,8 @@ export default function TransactionsScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await checkPending({ minIntervalMs: 0, all: true }).catch(() => {});
+    // recent receipts only; older ones (up to two weeks) — «Перепроверить сейчас» in settings
+    await checkPending({ minIntervalMs: 0 }).catch(() => {});
     setRefreshing(false);
   };
 

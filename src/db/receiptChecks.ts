@@ -109,23 +109,47 @@ export async function checkReceipt(id: number, { quiet = false } = {}): Promise<
 }
 
 /**
- * Checks pending receipts not asked about in the last `minIntervalMs`.
- * `all`: also the ones older than AUTO_DAYS (pull to refresh, «Перепроверить сейчас»).
+ * After this many days a receipt OFD never gave is not asked any more, not even by «Перепроверить сейчас»:
+ * a cash register offline must send its receipts within 72 hours, two weeks is plenty. Its own screen can
+ * still ask. Without this limit the list only grew, and «Перепроверить» took longer every month (R13).
+ */
+export const GIVE_UP_DAYS = 14;
+/** How many receipts are asked at once. */
+const AT_ONCE = 3;
+
+const giveUpSince = () => toLocalIso(new Date(Date.now() - GIVE_UP_DAYS * 86_400_000));
+
+/** Receipts to ask OFD about: waiting ones and late ones already entered by hand (they keep their QR link). */
+function dueReceipts({ minIntervalMs, all }: { minIntervalMs: number; all: boolean }) {
+  const threshold = toLocalIso(new Date(Date.now() - minIntervalMs));
+  return (
+    db
+      .select({ id: transactions.id, qrUrl: transactions.qrUrl })
+      .from(transactions)
+      .where(
+        and(
+          or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl))),
+          gte(transactions.occurredAt, all ? giveUpSince() : autoSince()),
+          or(isNull(transactions.lastAttemptAt), lt(transactions.lastAttemptAt, threshold)),
+        ),
+      )
+      .all()
+      // a receipt of an OFD the app cannot ask (entered by hand since) has nobody to ask
+      .filter((r) => r.qrUrl && isSupportedQr(r.qrUrl))
+  );
+}
+
+/** How many receipts «Перепроверить сейчас» would ask about. */
+export const countRecheckable = () => dueReceipts({ minIntervalMs: 0, all: true }).length;
+
+/**
+ * Checks receipts not asked about in the last `minIntervalMs`, a few at a time: the last AUTO_DAYS
+ * (on open, while open, pull to refresh) or, with `all`, the last GIVE_UP_DAYS («Перепроверить сейчас»).
  */
 export async function checkPending({ minIntervalMs = 60_000, all = false } = {}) {
-  const threshold = toLocalIso(new Date(Date.now() - minIntervalMs));
-  const due = db
-    .select({ id: transactions.id, qrUrl: transactions.qrUrl })
-    .from(transactions)
-    .where(
-      and(
-        // waiting receipts, and late ones already entered by hand (they keep their QR link)
-        or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl))),
-        all ? undefined : gte(transactions.occurredAt, autoSince()),
-        or(isNull(transactions.lastAttemptAt), lt(transactions.lastAttemptAt, threshold)),
-      ),
-    )
-    .all();
-  // a receipt of an OFD the app cannot ask (entered by hand since) has nobody to ask
-  for (const { id, qrUrl } of due) if (qrUrl && isSupportedQr(qrUrl)) await checkReceipt(id);
+  const queue = dueReceipts({ minIntervalMs, all }).map((r) => r.id);
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) await checkReceipt(id);
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, worker));
 }
