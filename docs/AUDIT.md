@@ -62,14 +62,14 @@
 - ✅ сделано, PR #33 · **B1 · P2 · S — открытый HTTP разрешён и в настоящем QRych.** `plugins/withOfdCertificates.js`: `cleartextTrafficPermitted="true"` нужен только dev-клиенту для Metro. Чинить: включать по `APP_VARIANT`.
 - ✅ сделано, ветка `cleanup` · **B2 · P3 · S — шрифты и палитры для сравнения едут в release.** `src/lib/typography.ts:1-12` импортирует Inter и Manrope (8 файлов), `palette.generated.ts` держит `indigo` и `slate`. Шрифт и палитра выбраны — переключатели и оба пакета шрифтов можно убрать.
 - ✅ сделано, ветка `cleanup` · **B3 · P3 · S — веб не цель.** `react-dom`, `react-native-web`, блок `web` в `app.json`, `assets/favicon.png`.
-- **B13 · P3 · M — `@react-native-community/datetimepicker` нужен одному месту.** Только `PeriodBar` на Android; замена на `CalendarSheet` уже в плане iOS-1. После неё пакет уходит.
-- **B14 · P3 · S — лишние разрешения.** `SYSTEM_ALERT_WINDOW`, `READ/WRITE_EXTERNAL_STORAGE` в манифесте (проверено в сборке Dev; для release сверить) — закрыть через `android.blockedPermissions`.
+- **B13 · P3 · M — `@react-native-community/datetimepicker` нужен одному месту.** Только `PeriodBar` на Android (на iOS там уже свой `CalendarPicker`). Перевести и Android на него — пакет уйдёт; вид выбора периода на Android поменяется.
+- ✅ сделано, PR #42 · **B14 · P3 · S — лишние разрешения.** `SYSTEM_ALERT_WINDOW`, `READ/WRITE_EXTERNAL_STORAGE` в манифесте (проверено в сборке Dev; для release сверить) — закрыть через `android.blockedPermissions`.
 - **B15 · P3 · 💬 — `allowBackup="true"`.** Android может сам копировать базу в Google-аккаунт. Это и запасной бэкап, и вопрос приватности — решить осознанно.
-- **B4 · P3 · S** — `eslint-config-expo` лежит в `dependencies`, место ему в `devDependencies`.
-- **B5 · P3 · S** — `vitest.config.ts` даёт предупреждение (ESM в CommonJS): переименовать в `.mts`; `isolate: false` ускорит тесты.
-- **B6 · P3 · S** — версии расходятся (`package.json` 1.0.0, `app.json` 0.1.0), в настройках всегда «0.1.0»: по телефону не понять, какая сборка стоит. Показывать дату сборки или коммит.
-- **B8 · P3 · S** — обновления: патчи (`react` 19.3.1, `react-native-svg`, `react-native-worklets`, `keyboard-controller` 1.23, `datetimepicker` 9.3); мажорные — `i18next` 27, `react-i18next` 18, `eslint` 10, `typescript` 7. `npm audit`: 11 замечаний средней важности, все в инструментах разработки, в приложение не попадают.
-- **B9 · P3 · M — правила проекта никто не проверяет автоматически.** ESLint — только набор Expo; CI не гоняет `expo-doctor` и не сверяет миграции со схемой. Чинить: `no-restricted-syntax` / `no-restricted-imports` на `router.push`, `Pressable` вне `Tap`, цвета строкой; шаг `expo-doctor` и `drizzle-kit check` в CI.
+- ✅ сделано, PR #42 · **B4 · P3 · S** — `eslint-config-expo` лежит в `dependencies`, место ему в `devDependencies`.
+- ✅ сделано, PR #42 · **B5 · P3 · S** — `vitest.config.ts` даёт предупреждение (ESM в CommonJS): переименовать в `.mts`; `isolate: false` ускорит тесты.
+- ✅ сделано, PR #42 · **B6 · P3 · S** — версии расходятся (`package.json` 1.0.0, `app.json` 0.1.0), в настройках всегда «0.1.0»: по телефону не понять, какая сборка стоит. Показывать дату сборки или коммит.
+- ✅ сделано, PR #42 · **B8 · P3 · S** — обновления: патчи (`react` 19.3.1, `react-native-svg`, `react-native-worklets`, `keyboard-controller` 1.23, `datetimepicker` 9.3); мажорные — `i18next` 27, `react-i18next` 18, `eslint` 10, `typescript` 7. `npm audit`: 11 замечаний средней важности, все в инструментах разработки, в приложение не попадают.
+- ✅ сделано, PR #42 · **B9 · P3 · M — правила проекта никто не проверяет автоматически.** ESLint — только набор Expo; CI не гоняет `expo-doctor` и не сверяет миграции со схемой. Чинить: `no-restricted-syntax` / `no-restricted-imports` на `router.push`, `Pressable` вне `Tap`, цвета строкой; шаг `expo-doctor` и `drizzle-kit check` в CI.
 - ✅ сделано, ветка `small-reliability` · **B10 · P3 · S** — `scripts/perf.sh` тапает и жмёт «назад» без проверки фокуса, которая есть в `scripts/phone.sh`.
 - ✅ сделано, ветка `data-safety-2` · **B11 · P3 · S** — `scripts/rehearse-migrations.mjs` знает таблицы списком: новую таблицу молча пропустит.
 
@@ -79,7 +79,7 @@
 - ✅ сделано, ветка `cleanup` · **D1 · P3 · S — неиспользуемое.** Экспорты: `NewTransaction`, `NewItem`, `BankNotification` (`schema.ts`), `isProductType` (`productTypes.ts`); `monthlyTotals` (`analytics.ts:103`) зовут только тесты. Ключи переводов: `list.andMore`, `tx.noName`, `learn.nowIn`, `learn.storeRulesEmpty`, `stats.total`, `stats.average`.
 - ✅ сделано, ветка `cleanup` · **T11 · P3 · S** — `src/app/transaction/[id].tsx:212-216`: условие и запасное название, до которых код не доходит.
 - ✅ сделано, ветка `cleanup` · **D2 · P3 · S — два способа узнать высоту клавиатуры.** `src/hooks/useKeyboardHeight.ts` (свой) и `react-native-keyboard-controller`; свой остался в `Suggestions` и `KeyboardHideButton`.
-- **D3 · P3 · 💬 — журнал сканов** всё ещё пишется и виден в настройках настоящего QRych; решение «убрать или спрятать» ждёт с волны 1.
+- ✅ сделано, ветка `roadmap-tidy` (решение Артёма: писать дальше, экран спрятать — долгое нажатие на версию в настройках) · **D3 · P3 · 💬 — журнал сканов** всё ещё пишется и виден в настройках настоящего QRych; решение «убрать или спрятать» ждёт с волны 1.
 - **D4 · P3 · S** — `src/db/demo.ts` и dev-кнопки попадают в release-бандл (закрыты `__DEV__`, но код едет).
 
 ## 4. Правила проекта
@@ -96,7 +96,7 @@
 
 - **I1 · P3 · S** — кнопки «+» и QR на главной имеют только `elevation` (`index.tsx:344`): на iPhone без тени, как было с плашкой «Чек разобран».
 - **I2** — автобэкап на iOS теряет папку после перезапуска (уже в ROADMAP, P1 для Андрея).
-- **I3** — выбор дат в статистике на iOS (уже в волне iOS-1).
+- ✅ сделано, PR #9 · **I3** — выбор дат в статистике на iOS (`CalendarPicker` в `PeriodBar`).
 
 ## 6. Приватность
 
