@@ -41,6 +41,7 @@ import { TYPOGRAPHY } from '@/lib/typography';
  * Colors over the camera picture: always white on dark, whatever the theme — the palette's light theme
  * would put dark text on a dark picture. Named here, the one place they live (C2 of the 2026-11-10 audit).
  */
+/* eslint-disable no-restricted-syntax -- the camera colors, named once: see above */
 const CAMERA = {
   bg: '#000',
   fg: '#fff',
@@ -53,6 +54,7 @@ const CAMERA = {
   /** a lighter pill: «попробовать ещё раз», «ввести вручную» */
   ghost: 'rgba(255,255,255,0.18)',
 };
+/* eslint-enable no-restricted-syntax */
 const FRAME = 260;
 const CORNER = 36;
 const RADIUS = 20;
@@ -337,7 +339,7 @@ export default function ScanScreen() {
 
       <View style={[s.topBar, { top: insets.top + 8 }]}>
         <RoundButton onPress={() => router.back()} label={t('scan.close')}>
-          <Icon name="close" size={24} color="#fff" />
+          <Icon name="close" size={24} color={CAMERA.fg} />
         </RoundButton>
         {permission?.granted && (
           <RoundButton onPress={() => setTorch((v) => !v)} label={t('scan.torch')} active={torch} nudge={stuck > 0 && !torch}>

@@ -25,3 +25,14 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # dependency and config problems (versions off the SDK, duplicates, config errors)
+      - run: npx expo-doctor
+      # src/db/schema.ts changed without a migration: generating would produce a new file
+      - name: Migrations match the schema
+        run: |
+          npx drizzle-kit generate
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            git status --porcelain drizzle
+            echo "::error::schema.ts and drizzle/ differ — run npm run db:generate and commit the migration"
+            exit 1
+          fi
