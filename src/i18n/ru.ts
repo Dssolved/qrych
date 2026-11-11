@@ -34,7 +34,6 @@ export const ru = {
     unsupported: 'ОФД не поддерживается',
     checking: 'Проверяем…',
     stale: 'ОФД не отдал чек',
-    andMore: '+{{count}}',
   },
   scan: {
     hint: 'Наведи камеру на QR-код чека',
@@ -99,7 +98,6 @@ export const ru = {
     renameTitle: 'Название магазина',
     renameHint: 'Применится ко всем чекам этого магазина',
     auto: 'авто',
-    noName: 'Без названия',
   },
   ofd: {
     notReceipt: 'Это не похоже на QR-код чека',
@@ -340,7 +338,6 @@ export const ru = {
     fromUser: 'выбран вручную',
     pickType: 'Тип товара',
     typeNow: 'Сейчас: {{type}}',
-    nowIn: 'теперь в',
     into: 'в',
     nextTime: 'А в следующий раз?',
     onlyHere: 'Только в этом чеке',
@@ -371,7 +368,6 @@ export const ru = {
     changeTypeYes: 'Да, поменять',
     storeRules: 'Чеки целиком в одну категорию',
     storeRulesHint: 'Чеки из этих мест не разбираются по товарам, а целиком идут в выбранную категорию.',
-    storeRulesEmpty: 'Таких мест пока нет',
   },
   statsBlocks: {
     title: 'Блоки статистики',
@@ -498,7 +494,6 @@ export const ru = {
     purchases: 'Покупки',
     showAll: 'Показать все ({{n}})',
     subcategories: 'Подкатегории',
-    total: 'Всего',
     usualMonth: 'к обычному месяцу',
     usualWeek: 'к обычной неделе',
     usualYear: 'месяц к прошлому году',
@@ -519,7 +514,6 @@ export const ru = {
     rest: 'Остальное',
     ofExpenses: '{{percent}} расходов',
     ofIncome: '{{percent}} доходов',
-    average: 'средняя {{value}}',
     onAverage: 'в среднем {{value}}',
     avgShort: 'ср.',
     usualShort: 'обычно',

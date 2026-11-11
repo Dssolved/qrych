@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
@@ -67,7 +67,6 @@ export default function TransactionScreen() {
   usePerfMount('transaction screen', 'tx');
   const { t } = useTranslation();
   const loc = useLocale();
-  const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
   const navigation = useNavigation();
@@ -212,20 +211,20 @@ export default function TransactionScreen() {
         <Card style={{ gap: 2 }}>
           {/* a receipt OFD has not given yet has no store: only the date and the total from the QR */}
           {firstLoad && <View style={[s.skeleton, { width: '60%', height: 24, marginBottom: 4 }]} />}
-          {(!isReceipt || !!tx.storeName) && (
-            <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
+          {!!tx.storeName && (
+            <Tap disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
               <Text style={s.store} numberOfLines={2}>
-                {tx.storeName ?? cats.fullName(items[0]?.categoryId)}
+                {tx.storeName}
               </Text>
               {tx.storeBin && <Icon name="edit" size={18} color={c.faint} />}
-            </Pressable>
+            </Tap>
           )}
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           {/* OFD's answer would overwrite a date changed while the receipt is still on its way */}
-          <Pressable disabled={tx.status !== 'ok'} onPress={() => setPickingDate(true)} hitSlop={6} style={s.dateRow} accessibilityLabel={t('add.date')}>
+          <Tap disabled={tx.status !== 'ok'} onPress={() => setPickingDate(true)} hitSlop={6} style={s.dateRow} accessibilityLabel={t('add.date')}>
             <Text style={s.muted}>{formatDateTime(tx.occurredAt, loc)}</Text>
             {tx.status === 'ok' && <Icon name="edit" size={14} color={c.faint} />}
-          </Pressable>
+          </Tap>
           <NoteField id={id} initial={tx.note ?? ''} />
           {items.length > 0 && (
             <TagField

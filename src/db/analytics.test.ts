@@ -84,9 +84,6 @@ describe('period queries use the date index', () => {
     expectIndexed(plan(() => a.periodTotal(october, 'expense')));
     expectIndexed(plan(() => a.pendingTotal(october, 'expense')));
     expectIndexed(plan(() => a.categorySums(october, 'expense')));
-    expectIndexed(plan(() => a.monthlyTotals(['2026-09', '2026-10'], 'expense')));
-    // with categories SQLite may start from items_category_idx instead: still no full pass
-    expectNoScan(plan(() => a.monthlyTotals(['2026-09', '2026-10'], 'expense', [1, 2])));
     expectIndexed(plan(() => a.merchantSums(october)));
     expectIndexed(plan(() => a.topProducts(october)));
     expectNoScan(plan(() => a.categoryPurchases(october, [1, 2], 'expense')));

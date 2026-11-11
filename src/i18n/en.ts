@@ -36,7 +36,6 @@ export const en: Resources = {
     unsupported: 'OFD not supported yet',
     checking: 'Checking…',
     stale: 'OFD never gave the receipt',
-    andMore: '+{{count}}',
   },
   scan: {
     hint: 'Point the camera at the receipt QR code',
@@ -101,7 +100,6 @@ export const en: Resources = {
     renameTitle: 'Store name',
     renameHint: 'Applies to all receipts from this store',
     auto: 'auto',
-    noName: 'Untitled',
   },
   ofd: {
     notReceipt: "This doesn't look like a receipt QR code",
@@ -342,7 +340,6 @@ export const en: Resources = {
     fromUser: 'picked by you',
     pickType: 'Product type',
     typeNow: 'Now: {{type}}',
-    nowIn: 'now in',
     into: 'into',
     nextTime: 'And next time?',
     onlyHere: 'Only in this receipt',
@@ -373,7 +370,6 @@ export const en: Resources = {
     changeTypeYes: 'Yes, change',
     storeRules: 'Receipts whole into one category',
     storeRulesHint: 'Receipts from these places are not sorted item by item: they go whole into the picked category.',
-    storeRulesEmpty: 'No such places yet',
   },
   statsBlocks: {
     title: 'Stats blocks',
@@ -500,7 +496,6 @@ export const en: Resources = {
     purchases: 'Purchases',
     showAll: 'Show all ({{n}})',
     subcategories: 'Subcategories',
-    total: 'Total',
     usualMonth: 'vs a usual month',
     usualWeek: 'vs a usual week',
     usualYear: 'a month vs last year',
@@ -521,7 +516,6 @@ export const en: Resources = {
     rest: 'The rest',
     ofExpenses: '{{percent}} of spending',
     ofIncome: '{{percent}} of income',
-    average: 'average {{value}}',
     onAverage: 'on average {{value}}',
     avgShort: 'avg',
     usualShort: 'usual',

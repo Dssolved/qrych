@@ -172,8 +172,5 @@ export const bankNotifications = sqliteTable('bank_notifications', {
 
 export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
-export type NewTransaction = typeof transactions.$inferInsert;
 export type Item = typeof items.$inferSelect;
 export type Product = typeof products.$inferSelect;
-export type NewItem = typeof items.$inferInsert;
-export type BankNotification = typeof bankNotifications.$inferSelect;

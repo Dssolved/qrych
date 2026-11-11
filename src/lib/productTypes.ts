@@ -76,7 +76,6 @@ export const PRODUCT_TYPES = {
 
 export type ProductType = keyof typeof PRODUCT_TYPES;
 
-export const isProductType = (key: string | null | undefined): key is ProductType => !!key && key in PRODUCT_TYPES;
 
 /**
  * The type a text names, kept only when it belongs to the same section as the category the item is in:

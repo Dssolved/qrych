@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { Tap } from '@/components/Tap';
-import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { makeStyles } from '@/lib/theme';
 
 /** suggestion rows come and go: what is below them slides instead of jumping */
@@ -38,7 +38,8 @@ export function Suggestions({ chips, inset }: { chips: SuggestionChip[]; inset?:
  */
 export function KeyboardSuggestions({ chips }: { chips: SuggestionChip[] }) {
   const s = useStyles();
-  const height = useKeyboardHeight();
+  // from react-native-keyboard-controller, like the rest of the app: one source of the keyboard's height (D2)
+  const height = useKeyboardState((k) => (k.isVisible ? k.height : 0));
   if (height === 0 || chips.length === 0) return null;
   return (
     <View style={[s.bar, { bottom: height }]}>
