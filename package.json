@@ -1,6 +1,5 @@
 {
   "name": "qrych",
-  "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/onest": "^0.4.2",
