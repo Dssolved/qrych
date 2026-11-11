@@ -121,6 +121,7 @@ export const en: Resources = {
     saved: 'Receipt loaded',
     failed: "Couldn't read the receipt: {{error}}. Close this and enter the purchase manually.",
     loadFailed: "The receipt page didn't open. Check the connection and try again.",
+    noPage: "This receipt has no OFD page that can be opened here.",
     reload: 'Try again',
   },
   add: {

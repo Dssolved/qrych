@@ -14,7 +14,7 @@ import { Button } from '@/components/ui';
 import { lookupProducts } from '@/db/catalogLookup';
 import { getTransaction, saveReceiptPage } from '@/db/repo';
 import { errorText } from '@/lib/errors';
-import { pageUrl } from '@/lib/ofd';
+import { needsPage, pageUrl, parseQrUrl } from '@/lib/ofd';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 /** Sends the receipt block once the page has put it on screen (after the check). */
@@ -48,7 +48,17 @@ export default function ReceiptPageScreen() {
   const [state, setState] = useState<State>({ kind: 'page' });
   const [loading, setLoading] = useState(true);
   const tx = getTransaction(id);
-  const url = tx?.qrUrl ? pageUrl({ url: tx.qrUrl }) : null;
+  // the screen checks the link itself, not only the screen that leads here: the route also opens by a link of
+  // the app, for any operation with a QR (RP1). Only an OFD with a page, and a start address the WebView allows
+  const url = (() => {
+    if (!tx?.qrUrl) return null;
+    try {
+      const page = pageUrl({ url: tx.qrUrl });
+      return needsPage(parseQrUrl(tx.qrUrl)) && ALLOWED.test(page) ? page : null;
+    } catch {
+      return null;
+    }
+  })();
 
   const onMessage = (e: WebViewMessageEvent) => {
     let html: string | undefined;
@@ -76,7 +86,12 @@ export default function ReceiptPageScreen() {
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ title: t('receiptPage.title') }} />
-      {state.kind === 'page' || state.kind === 'saving' ? (
+      {!url ? (
+        <View style={s.problem}>
+          <Text style={s.problemText}>{t('receiptPage.noPage')}</Text>
+          <Button title={t('common.back')} onPress={() => router.back()} />
+        </View>
+      ) : state.kind === 'page' || state.kind === 'saving' ? (
         <View style={s.hint}>
           {state.kind === 'saving' ? <ActivityIndicator color={c.accent} /> : <Icon name="check" size={18} color={c.muted} />}
           <Text style={s.hintText}>{state.kind === 'saving' ? t('receiptPage.saved') : t('receiptPage.hint')}</Text>
