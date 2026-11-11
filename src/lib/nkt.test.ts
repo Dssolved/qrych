@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/i18n', () => ({ locale: () => 'ru-RU' }));
-
 import { isDue, NktUnavailable, parseSearch, retryAfterMs } from './nkt';
+
+vi.mock('@/i18n', () => ({ locale: () => 'ru-RU' }));
 
 // synthetic answers in the shape of the catalog's public search
 const answer = (items: unknown[]) => ({ attributes: {}, categories: [], items });

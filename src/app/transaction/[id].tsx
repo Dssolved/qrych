@@ -142,6 +142,9 @@ export default function TransactionScreen() {
   if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;
 
   const isReceipt = tx.source === 'qr';
+  // an operation of several items comes only from an import now (manual entry is one item, «Разделить» is gone):
+  // the entry screen would fold it into one, so it is shown, not edited
+  const editable = !isReceipt && items.length <= 1;
   const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
@@ -370,19 +373,19 @@ export default function TransactionScreen() {
               first={i === 0}
               isReceipt={isReceipt}
               onRemove={isReceipt ? () => removeItem(it.id) : undefined}
-              onPress={() =>
+              onPress={
                 isReceipt
-                  ? setPicking({ mode: 'item', itemId: it.id, sortOut: false })
-                  : openScreen({ pathname: '/add', params: { id } })
+                  ? () => setPicking({ mode: 'item', itemId: it.id, sortOut: false })
+                  : editable
+                    ? () => openScreen({ pathname: '/add', params: { id } })
+                    : undefined
               }
             />
           ))}
         </Animated.View>
         )}
-        {/* after the parts of a split purchase, under the category of a single one */}
-        {!isReceipt && (
-          <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />
-        )}
+        {editable && <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />}
+        {!isReceipt && !editable && <Text style={s.muted}>{t('tx.severalItems')}</Text>}
         {inGroup ? null : group ? (
           <Button title={t('group.partOf', { name: group.title ?? '' })} icon="group" onPress={() => openScreen(`/group/${group.id}`)} />
         ) : (
@@ -527,7 +530,7 @@ export default function TransactionScreen() {
   );
 }
 
-function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; first: boolean; isReceipt: boolean; onPress: () => void; onRemove?: () => void }) {
+function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; first: boolean; isReceipt: boolean; onPress?: () => void; onRemove?: () => void }) {
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();
@@ -536,7 +539,7 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
   const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store';
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
-    <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
+    <Tap onPress={onPress} disabled={!onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
       <EmojiTile emoji={cats.icon(item.categoryId)} colorKey={cats.colorKey(item.categoryId)} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.itemName} numberOfLines={2}>

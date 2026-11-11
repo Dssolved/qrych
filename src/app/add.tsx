@@ -22,7 +22,7 @@ import { HeroAmount } from '@/components/entry/HeroAmount';
 import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
-import { Button, EmojiTile, IconButton, Segmented } from '@/components/ui';
+import { Button, IconButton, Segmented } from '@/components/ui';
 import { getItems, getTransaction, type ManualInput, saveManual } from '@/db/repo';
 import type { Kind } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
@@ -49,8 +49,6 @@ import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 type Step = 'amount' | 'category' | 'details';
 /** what the switch on top picks: a kind, or several expenses that end up as one group */
 type Mode = Kind | 'group';
-/** a part of a split purchase: its own amount and category; the rest of the total stays in the main category */
-type Part = { expr: string; categoryId: number | null };
 const amountOf = (expr: string) => {
   const v = evaluate(expr);
   return v != null ? toTiyn(v) : 0;
@@ -63,7 +61,6 @@ function draftInitial(key: number | undefined, date: string | undefined) {
     kind: 'expense' as Kind,
     expr: input ? toExpression(input.amount / 100) : '',
     categoryId: input?.categoryId ?? null,
-    parts: [] as Part[],
     note: input?.note ?? '',
     store: input?.store ?? '',
     counterparty: '',
@@ -79,7 +76,6 @@ function loadInitial(id?: number) {
     kind: tx?.kind ?? ('expense' as Kind),
     expr: tx ? toExpression(tx.total / 100) : '',
     categoryId: list[0]?.categoryId ?? null,
-    parts: list.slice(1).map((it): Part => ({ expr: toExpression(it.sum / 100), categoryId: it.categoryId })),
     note: tx?.note ?? '',
     store: tx?.storeName ?? '',
     counterparty: tx?.counterparty ?? '',
@@ -112,9 +108,6 @@ export default function AddScreen() {
   const [kind, setKind] = useState<Kind>(init.kind);
   const [expr, setExpr] = useState(init.expr);
   const [categoryId, setCategoryId] = useState<number | null>(init.categoryId);
-  const [parts, setParts] = useState<Part[]>(init.parts);
-  // which amount and category the steps edit: the whole purchase (null) or one of its parts
-  const [target, setTarget] = useState<number | null>(null);
   const [note, setNote] = useState(init.note);
   const [store, setStore] = useState(init.store);
   const [counterparty, setCounterparty] = useState(init.counterparty);
@@ -141,24 +134,17 @@ export default function AddScreen() {
   const [notice, setNotice] = useState<{ text: string; at: number }>();
 
   const total = amountOf(expr);
-  const partSums = parts.map((p) => amountOf(p.expr));
-  const rest = total - partSums.reduce((a, b) => a + b, 0);
   const category = categoryId != null ? cats.byId.get(categoryId) : undefined;
-  const partsReady = parts.every((p, i) => p.categoryId != null && partSums[i] > 0);
-  const ready = total > 0 && !!category && category.kind === kind && rest > 0 && partsReady;
-  const editedExpr = target == null ? expr : (parts[target]?.expr ?? '');
-  const editedValue = evaluate(editedExpr);
+  const ready = total > 0 && !!category && category.kind === kind;
+  const editedValue = evaluate(expr);
   const income = kind === 'income';
 
   const changeKind = (k: Kind) => {
     setKind(k);
     if (category && category.kind !== k) {
       setCategoryId(null);
-      setParts([]);
-      setTarget(null);
       if (step === 'details') go('category');
     }
-    if (k === 'income') setParts([]);
     setOpenRoot(null);
   };
   const switchMode = (m: Mode) => {
@@ -173,25 +159,11 @@ export default function AddScreen() {
     setOpenRoot(null);
     setStep(next);
   };
-  const updatePart = (i: number, patch: Partial<Part>) =>
-    setParts((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const removePart = (i: number) => setParts((ps) => ps.filter((_, j) => j !== i));
-
-  // leaving a part half-done (no amount or category yet) drops it
-  const closePart = () => {
-    if (target != null && (parts[target]?.categoryId == null || partSums[target] <= 0)) removePart(target);
-    setTarget(null);
-    go('details');
-  };
 
   /** One step back; false when there is no step to go back to. */
   const stepBack = () => {
     if (step === 'category' && openRoot != null) {
       setOpenRoot(null);
-      return true;
-    }
-    if (target != null && step !== 'details') {
-      closePart();
       return true;
     }
     if (step === firstStep) return false;
@@ -218,35 +190,18 @@ export default function AddScreen() {
   }, []);
 
   const enterAmount = () => {
-    if (target == null) {
-      if (total <= 0) return setProblem(t('add.needAmount'));
-      return go(category && category.kind === kind ? 'details' : 'category');
-    }
-    if (partSums[target] <= 0) return setProblem(t('add.needAmount'));
-    if (rest <= 0) return setProblem(t('add.partTooBig'));
-    if (parts[target].categoryId != null) return closePart();
-    go('category');
+    if (total <= 0) return setProblem(t('add.needAmount'));
+    go(category && category.kind === kind ? 'details' : 'category');
   };
 
   const pick = (cid: number) => {
-    if (target != null) {
-      updatePart(target, { categoryId: cid });
-      setTarget(null);
-      return go('details');
-    }
     setCategoryId(cid);
     // no keyboard here: a comment is rare, the date and "group" must stay in sight
     go('details');
   };
 
-  const toAmount = () => {
-    setTarget(null);
-    go('amount');
-  };
-  const toCategory = () => {
-    setTarget(null);
-    go('category');
-  };
+  const toAmount = () => go('amount');
+  const toCategory = () => go('category');
 
   // a double tap on Save (or "+") must not store the entry twice
   const saving = useRef(false);
@@ -258,9 +213,7 @@ export default function AddScreen() {
         ? t('add.needAmount')
         : !category || category.kind !== kind
           ? t('add.needCategory')
-          : rest <= 0 || !partsReady
-            ? t('add.partTooBig')
-            : null;
+          : null;
     if (missing || !category) {
       setProblem(missing ?? t('add.needCategory'));
       return false;
@@ -270,7 +223,6 @@ export default function AddScreen() {
       kind,
       amount: total,
       categoryId: category.id,
-      parts: income ? [] : parts.map((p, i) => ({ categoryId: p.categoryId!, amount: partSums[i] })),
       note,
       store: income ? '' : store,
       counterparty: income ? counterparty : '',
@@ -290,7 +242,7 @@ export default function AddScreen() {
     return true;
   };
   // in group mode Save gathers what was entered on the group's screen; an empty entry after "+" is just skipped
-  const emptyEntry = total <= 0 && categoryId == null && parts.length === 0;
+  const emptyEntry = total <= 0 && categoryId == null;
   const save = () => {
     const gatherOnly = groupMode && drafts.length > 0 && emptyEntry;
     // a second tap must not open the group's screen twice: the first one would close and drop the operations
@@ -314,8 +266,6 @@ export default function AddScreen() {
     setDraftKey(undefined);
     setExpr('');
     setCategoryId(null);
-    setParts([]);
-    setTarget(null);
     setNote('');
     setStore('');
     setCounterparty('');
@@ -360,35 +310,9 @@ export default function AddScreen() {
   // opened straight on the details (editing), there was no amount step to keep the place of: centered
   const steady = amountTop != null;
   const heroY = useRef(0);
-  const pickedFor = target == null ? categoryId : (parts[target]?.categoryId ?? null);
   const showCategory = !!category && category.kind === kind;
 
-  // the main category and the parts of a split purchase, for both layouts of the top
-  const partRows =
-    parts.length === 0 || !showCategory
-      ? null
-      : [
-          <PartRow key="main" categoryId={category.id} amount={rest} onPress={toCategory} />,
-          ...parts.map((p, i) =>
-            p.categoryId == null ? (
-              // the part whose category is being picked right now
-              i === target &&
-              partSums[i] > 0 && <PartRow key={i} categoryId={null} label={t('add.needCategory')} amount={partSums[i]} />
-            ) : (
-              <PartRow
-                key={i}
-                categoryId={p.categoryId}
-                amount={partSums[i]}
-                onPress={() => {
-                  setTarget(i);
-                  go('amount');
-                }}
-                onRemove={() => removePart(i)}
-              />
-            ),
-          ),
-        ];
-  const categoryPill = showCategory && !partRows && (
+  const categoryPill = showCategory && (
     <Tap onPress={toCategory} scaleTo={0.96} style={s.pill}>
       <Text style={s.pillText} numberOfLines={1}>{`${category.icon} ${cats.fullName(category.id)}`}</Text>
     </Tap>
@@ -438,19 +362,16 @@ export default function AddScreen() {
             if (step === 'amount') heroY.current = y;
           }}>
           <Animated.View style={[s.heroInner, heroLift]}>
-            {step === 'amount' && target != null && (
-              <Text style={s.caption}>{t('add.partOf', { rest: formatMoney(rest + partSums[target]) })}</Text>
-            )}
             <HeroAmount
-              text={step === 'amount' ? formatExpression(editedExpr) : formatMoney(total, { currency: false })}
-              empty={step === 'amount' && !editedExpr}
+              text={step === 'amount' ? formatExpression(expr) : formatMoney(total, { currency: false })}
+              empty={step === 'amount' && !expr}
               onPress={step === 'amount' ? undefined : toAmount}
-              notice={step === 'amount' && target == null ? notice : undefined}
+              notice={step === 'amount' ? notice : undefined}
               onRowLayout={(y) => {
                 if (step === 'amount') setAmountTop(heroY.current + y);
               }}
             />
-            {step === 'amount' && hasOperator(editedExpr) && (
+            {step === 'amount' && hasOperator(expr) && (
               <Animated.Text entering={FadeIn.duration(150)} style={s.preview}>
                 = {editedValue != null ? formatMoney(toTiyn(editedValue)) : '…'}
               </Animated.Text>
@@ -458,7 +379,6 @@ export default function AddScreen() {
             {step !== 'amount' && (
               <Animated.View entering={FadeIn.duration(180)} style={s.heroBelow}>
                 {categoryPill && <View style={s.pillRow}>{categoryPill}</View>}
-                {partRows && <View style={s.parts}>{partRows}</View>}
               </Animated.View>
             )}
           </Animated.View>
@@ -468,17 +388,16 @@ export default function AddScreen() {
       <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
         {step === 'amount' && (
           <Keypad
-            value={editedExpr}
+            value={expr}
             onChange={(v) => {
               setProblem(undefined);
-              if (target == null) setExpr(v);
-              else updatePart(target, { expr: v });
+              setExpr(v);
             }}
             onEnter={enterAmount}
           />
         )}
         {step === 'category' && (
-          <CategoryPanel kind={kind} categoryId={pickedFor} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} />
+          <CategoryPanel kind={kind} categoryId={categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} />
         )}
         {step === 'details' && (
           <DetailsPanel
@@ -538,40 +457,6 @@ export default function AddScreen() {
   );
 }
 
-/** One part of a split purchase (or the rest in the main category): tap edits it, × removes it. */
-function PartRow({
-  categoryId,
-  label,
-  amount,
-  onPress,
-  onRemove,
-}: {
-  categoryId: number | null;
-  label?: string;
-  amount: number;
-  onPress?: () => void;
-  onRemove?: () => void;
-}) {
-  const s = useStyles();
-  const c = usePalette();
-  const cats = useCategories();
-  const { t } = useTranslation();
-  return (
-    <Tap highlight onPress={onPress} disabled={!onPress} style={s.partRow}>
-      {categoryId != null && <EmojiTile emoji={cats.icon(categoryId)} colorKey={cats.colorKey(categoryId)} size={28} />}
-      <Text style={[s.partName, categoryId == null && { color: c.muted }]} numberOfLines={1}>
-        {label ?? cats.fullName(categoryId)}
-      </Text>
-      <Text style={s.partSum}>{formatMoney(amount)}</Text>
-      {onRemove ? (
-        <IconButton icon="close" size={18} color={c.faint} onPress={onRemove} label={t('common.delete')} />
-      ) : (
-        <View style={s.partGap} />
-      )}
-    </Tap>
-  );
-}
-
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
@@ -587,10 +472,8 @@ const useStyles = makeStyles((c, t) =>
     heroInner: { alignItems: 'center', alignSelf: 'stretch', transformOrigin: 'center bottom' },
     heroBelow: { alignItems: 'center', gap: 10, alignSelf: 'stretch' },
     preview: { ...t.lead, color: c.muted, fontVariant: ['tabular-nums'], marginTop: 2 },
-    caption: { ...t.subhead, color: c.muted, marginBottom: 6 },
     pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: c.surface, flexShrink: 1 },
     pillText: { ...t.callout, fontWeight: '500', color: c.text },
-    parts: { alignSelf: 'stretch', backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' },
     partRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingRight: 4, minHeight: 44 },
     partName: { ...t.callout, color: c.text, flex: 1 },
     partSum: { ...t.callout, color: c.text, fontVariant: ['tabular-nums'] },

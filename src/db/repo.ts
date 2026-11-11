@@ -484,12 +484,8 @@ export function recleanReceiptItemNames() {
 
 export type ManualInput = {
   kind: Kind;
-  /** the whole purchase */
   amount: number;
-  /** category of what's left after the parts */
   categoryId: number;
-  /** a purchase group by category: each part is its own item, the rest stays in categoryId */
-  parts: { categoryId: number; amount: number }[];
   note: string | null;
   store: string | null;
   /** who an income came from */
@@ -498,7 +494,7 @@ export type ManualInput = {
   occurredAt: string;
 };
 
-/** Saves a manual entry: one item, or the main item plus parts when the purchase is split. */
+/** Saves a manual entry: one item in its category (a purchase across categories is a group of operations). */
 export function saveManual(input: ManualInput, id?: number): number {
   return db.transaction((t) => {
     const txId = writeManual(t, input, id);
@@ -509,13 +505,8 @@ export function saveManual(input: ManualInput, id?: number): number {
 
 function writeManual(t: Tx, input: ManualInput, id?: number): number {
   const note = input.note?.trim() || null;
-  const rest = input.amount - input.parts.reduce((a, p) => a + p.amount, 0);
-  if (rest <= 0 || input.parts.some((p) => p.amount <= 0)) throw new Error('parts exceed the total');
-  // manual items have no product name of their own: screens show their category instead
-  const lines = [
-    { name: note ?? '', sum: rest, categoryId: input.categoryId },
-    ...input.parts.map((p) => ({ name: '', sum: p.amount, categoryId: p.categoryId })),
-  ];
+  // a manual item has no product name of its own: screens show its category instead
+  const lines = [{ name: note ?? '', sum: input.amount, categoryId: input.categoryId }];
 
   // an imported entry stays one when edited: "delete imported" and a repeated import still know it
   const before = id ? t.select({ source: transactions.source, lastError: transactions.lastError }).from(transactions).where(eq(transactions.id, id)).get() : undefined;

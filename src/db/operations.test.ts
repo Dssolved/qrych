@@ -67,11 +67,18 @@ for (const f of readdirSync('drizzle').filter((name) => name.endsWith('.sql')).s
 const rootId = (offset: number) => (sqlite.prepare(`SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 1 OFFSET ${offset}`).get() as { id: number }).id;
 const catA = rootId(0);
 const catB = rootId(1);
-const line = (amount: number, day = '10', store: string | null = null, tags: string[] = []) => ({ kind: 'expense' as const, amount, categoryId: catA, parts: [], note: null, store, counterparty: null, tags, occurredAt: `2026-05-${day}T12:00:00` });
+const line = (amount: number, day = '10', store: string | null = null, tags: string[] = []) => ({ kind: 'expense' as const, amount, categoryId: catA, note: null, store, counterparty: null, tags, occurredAt: `2026-05-${day}T12:00:00` });
 const group = { occurredAt: '2026-05-10T12:00:00', note: null, addTags: [], removeTags: [], places: [], newLines: [] };
 const P = { kind: 'month' as const, start: '2026-05-01', end: '2026-06-01' };
 const count = () => (sqlite.prepare('SELECT count(*) n FROM transactions').get() as { n: number }).n;
 const tagsOf = (id: number) => r.operationsTags([id]);
+/** An operation of several items, as an import may bring one (a manual entry is one item): `amount` moves to a second item. */
+const withSecondItem = (id: number, categoryId: number, amount: number) => {
+  const first = r.getItems(id)[0];
+  sqlite.prepare('UPDATE items SET sum = sum - ?, price = price - ? WHERE id = ?').run(amount, amount, first.id);
+  sqlite.prepare('INSERT INTO items (transaction_id, position, name, price, sum, category_id, tags) VALUES (?, 1, ?, ?, ?, ?, ?)').run(id, '', amount, amount, categoryId, first.tags ? JSON.stringify(first.tags) : null);
+  return id;
+};
 
 beforeEach(() => {
   sqlite.exec('DELETE FROM items; DELETE FROM transactions; DELETE FROM merchants;');
@@ -151,7 +158,7 @@ describe('deleting items and categories', () => {
   it('keeps totals right and history readable', () => {
     const own = (name: string) => r.createCategory({ kind: 'expense', parentId: null, name, icon: '', color: null, fixed: false });
     const [first, second] = [own('Первая'), own('Вторая')];
-    const id = r.saveManual({ ...line(5000), categoryId: first, parts: [{ categoryId: second, amount: 2000 }] });
+    const id = withSecondItem(r.saveManual({ ...line(5000), categoryId: first }), second, 2000);
     const undo = r.deleteItem(r.getItems(id)[1].id);
     expect(r.getTransaction(id)!.total).toBe(3000);
     undo();
@@ -180,8 +187,8 @@ describe('tags live on items', () => {
     expect(tagsOf(q)).toEqual(['вечеринка']);
   });
 
-  it('a manual entry: its parts carry the tags, undo brings them back, one operation counts once', () => {
-    const id = r.saveManual({ ...line(1000, '10', 'Кафе', ['кофе']), parts: [{ categoryId: catB, amount: 400 }] });
+  it('an operation of several items: they carry the tags, undo brings them back, one operation counts once', () => {
+    const id = withSecondItem(r.saveManual(line(1000, '10', 'Кафе', ['кофе'])), catB, 400);
     expect(a.taggedItems('кофе', 'expense').reduce((sum, x) => sum + x.sum, 0)).toBe(1000);
     expect(r.tagUses().map((u) => u.categoryId).sort()).toEqual([catA, catB].sort());
     expect(r.tagCounts()).toEqual([{ value: 'кофе', count: 1 }]);
