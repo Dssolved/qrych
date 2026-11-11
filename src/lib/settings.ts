@@ -13,8 +13,6 @@ type Settings = {
   lang: LangPref;
   /** daily backup into a folder on the phone (Storage Access Framework); see db/backupFiles.ts */
   autoBackup: boolean;
-  /** ask the national catalog what receipt items are (db/catalogLookup.ts): only product codes leave the phone */
-  catalogLookup: boolean;
   /** the picked folder's URI, kept with a persistable permission */
   backupDir: string | null;
   /** local time of the last automatic or "save now" backup, "YYYY-MM-DDTHH:mm:ss" */
@@ -50,7 +48,6 @@ const DEFAULTS: Settings = {
   tagColors: {},
   statsBlocks: DEFAULT_STATS_BLOCKS,
   autoBackup: false,
-  catalogLookup: true,
   backupDir: null,
   lastBackupAt: null,
   backupDirLost: false,

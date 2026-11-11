@@ -8,7 +8,6 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { catalogType } from '@/lib/catalogType';
 import { toLocalIso } from '@/lib/dates';
 import { fetchCatalogCard, isDue, NktUnavailable } from '@/lib/nkt';
-import { getSettings } from '@/lib/settings';
 
 import { db } from './client';
 import { reguessProducts } from './repo';
@@ -20,7 +19,7 @@ let running = false;
 
 /** Asks the catalog about up to PER_RUN products; quiet on any failure. Returns how many were answered. */
 export async function lookupProducts(): Promise<number> {
-  if (running || !getSettings().catalogLookup) return 0;
+  if (running) return 0;
   running = true;
   try {
     const now = new Date();
