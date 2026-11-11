@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/i18n', () => ({ locale: () => 'ru-RU' }));
 
 import { isDue, NktUnavailable, parseSearch, retryAfterMs } from './nkt';
 

@@ -4,6 +4,7 @@
 // dictionary keeps working (DECISIONS «Автокатегории: Нацкаталог и типы товара»).
 
 import type { CatalogCard } from './catalogType';
+import { fromLocalIso } from './dates';
 
 const SEARCH_URL = 'https://nationalcatalog.kz/gw/search/api/v1/search';
 const NO_CATEGORY = 'без октру';
@@ -78,7 +79,8 @@ export const retryAfterMs = (attempts: number) => Math.min(2 ** Math.max(1, atte
 /** Whether a product is to be asked now. */
 export function isDue(p: { status: string; attempts: number; checkedAt: string } | undefined, now: Date): boolean {
   if (!p) return true;
-  const since = now.getTime() - new Date(p.checkedAt).getTime();
+  // local time without a zone, read the way the rest of the app reads it (R10)
+  const since = now.getTime() - fromLocalIso(p.checkedAt).getTime();
   if (p.status === 'error') return since >= retryAfterMs(p.attempts);
   if (p.status === 'missing') return since >= MISSING_RETRY_DAYS * 24 * 60 * MINUTE;
   return false;

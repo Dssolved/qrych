@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { AppState, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -58,7 +58,22 @@ export default function TransactionsScreen() {
     devMark('month');
     setNav((n) => (n.month === month ? n : { month, dir: direction(n.month, month) }));
   };
-  
+
+  // the app may stay open in memory past midnight of the 1st: when it comes back and the calendar month
+  // has changed, the list follows if it showed the current month; a month the person scrolled to stays (L3)
+  const today = useRef(monthKey(new Date()));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const now = monthKey(new Date());
+      if (now === today.current) return;
+      const was = today.current;
+      today.current = now;
+      setNav((n) => (n.month === was ? { month: now, dir: 1 } : n));
+    });
+    return () => sub.remove();
+  }, []);
+
 
   const toggleHidden = () => {
     Haptics.selectionAsync();
@@ -85,7 +100,8 @@ export default function TransactionsScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await checkPending({ minIntervalMs: 0, all: true }).catch(() => {});
+    // recent receipts only; older ones (up to two weeks) — «Перепроверить сейчас» in settings
+    await checkPending({ minIntervalMs: 0 }).catch(() => {});
     setRefreshing(false);
   };
 

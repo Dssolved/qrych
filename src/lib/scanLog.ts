@@ -14,7 +14,7 @@ export type ScanLogEntry = {
   ofdMs?: number;
   /** screen opened → closed, for visits that ended without a receipt */
   totalMs?: number;
-  result: 'saved' | 'pending' | 'duplicate' | 'closed';
+  result: 'saved' | 'pending' | 'duplicate' | 'closed' | 'failed';
   /** stored OFD error of a pending receipt */
   error?: string;
   /** codes read that were not receipts */

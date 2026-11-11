@@ -15,7 +15,7 @@ import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYe
 import { lookupProducts } from '@/db/catalogLookup';
 import { writeSnapshot } from '@/db/backupFiles';
 import { clearMonthCache } from '@/db/monthCache';
-import { checkPending } from '@/db/receiptChecks';
+import { checkPending, countRecheckable } from '@/db/receiptChecks';
 import { resetApp } from '@/db/resetApp';
 import { clearAllData, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -42,6 +42,8 @@ function SettingsScreen() {
   const settings = useSettings();
   const scanLog = useScanLog();
   const backupAlert = useBackupAlert();
+  // receipts of the last two weeks still waiting for OFD: the button says how many it will ask about
+  const recheckable = useDbQuery(countRecheckable, ['transactions']);
   const backupProblem = useBackupAlertText(backupAlert);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -153,7 +155,12 @@ function SettingsScreen() {
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.receipts')}</Text>
         <Text style={s.muted}>{t('settings.receiptsHint')}</Text>
-        <Button title={t('settings.recheck')} icon="refresh" disabled={busy} onPress={() => run(() => checkPending({ minIntervalMs: 0, all: true }))} />
+        <Button
+          title={recheckable ? t('settings.recheckCount', { n: recheckable }) : t('settings.recheck')}
+          icon="refresh"
+          disabled={busy}
+          onPress={() => run(() => checkPending({ minIntervalMs: 0, all: true }))}
+        />
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
