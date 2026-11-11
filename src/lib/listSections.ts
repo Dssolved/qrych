@@ -1,6 +1,7 @@
 // Groups the month's transactions into day sections for the main list, with day and month totals.
 import type { Transaction } from '@/db/schema';
 import type { CategoryIndex } from '@/hooks/useCategories';
+import { countsInTotals } from '@/lib/counted';
 import { unionTags } from '@/lib/notes';
 
 export type ItemSum = { transactionId: number; categoryId: number | null; sum: number; tags?: string[] | null };
@@ -19,8 +20,6 @@ export type DaySection = {
 
 type Cats = Pick<CategoryIndex, 'fullName' | 'icon' | 'colorKey'>;
 
-/** Whether a transaction counts in the totals: a receipt OFD has not given yet already has its total from the QR. */
-const countsInTotals = (tx: Pick<Transaction, 'status'>) => tx.status === 'ok' || tx.status === 'pending';
 
 export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, receiptLabel: string) {
   const perTx = new Map<number, Map<number | null, number>>();

@@ -21,6 +21,7 @@ import { MONTH_TABLES, monthView } from '@/db/monthCache';
 import { useTablesVersion } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
+import { countsInTotals } from '@/lib/counted';
 import { monthKey, shiftMonth } from '@/lib/dates';
 import type { DaySection, Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
@@ -299,7 +300,7 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
       amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
-      amountColor={tx.status === 'error' && !tx.lastError?.startsWith('unsupportedHost') ? c.muted : tx.kind === 'income' ? c.income : c.expense}
+      amountColor={!countsInTotals(tx) ? c.muted : tx.kind === 'income' ? c.income : c.expense}
     />
   );
   // only a row whose status changed on screen gets the animated wrapper

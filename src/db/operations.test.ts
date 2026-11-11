@@ -461,3 +461,24 @@ describe('an item of a receipt', () => {
     expect(now.price).toBe(Math.round(now.sum / now.quantity));
   });
 });
+
+describe('what counts in the totals (R6)', () => {
+  const receipt = (total: number, status: string, lastError: string | null, fiscal: string) =>
+    sqlite
+      .prepare("INSERT INTO transactions (kind, source, status, occurred_at, total, last_error, kkm_id, fiscal_id) VALUES ('expense', 'qr', ?, '2026-05-12T12:00:00', ?, ?, 'K', ?)")
+      .run(status, total, lastError, fiscal);
+
+  it('a receipt of an unknown OFD and an unreadable one count, as one «waiting» slice; others do not', () => {
+    const manual = sqlite.prepare("INSERT INTO transactions (kind, source, occurred_at, total) VALUES ('expense', 'manual', '2026-05-12T12:00:00', 1000) RETURNING id").get() as { id: number };
+    sqlite.prepare("INSERT INTO items (transaction_id, name, price, sum) VALUES (?, 'x', 1000, 1000)").run(manual.id);
+    receipt(5300, 'error', 'unsupportedHost|check.example-ofd.kz', '1');
+    receipt(700, 'error', 'badFormat|TypeError', '2');
+    receipt(200, 'pending', null, '3');
+    receipt(9999, 'error', 'notReceipt', '4');
+    expect(a.periodTotal(P, 'expense')).toBe(1000 + 5300 + 700 + 200);
+    expect(a.pendingTotal(P, 'expense')).toBe(5300 + 700 + 200);
+    // the slices add up to the total: categories (items) + the waiting slice
+    const categories = a.categorySums(P, 'expense').reduce((s, c) => s + c.sum, 0);
+    expect(categories + a.pendingTotal(P, 'expense')).toBe(a.periodTotal(P, 'expense'));
+  });
+});
