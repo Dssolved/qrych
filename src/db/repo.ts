@@ -236,11 +236,13 @@ const productKey = (item: { ntin: string | null; nameRaw: string | null }) => (i
  * default category. The type comes from the national catalog's card (products table) or, without one,
  * from the dictionary over the raw and the cleaned name (DECISIONS «Автокатегории: Нацкаталог и типы товара»).
  */
-function makeGuesser(storeBin: string | null) {
+function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
   // archived categories are never guessed: neither by a learned rule nor by a type
   const active = activeCategoryIds();
   const rules = new Map(
-    db.select().from(categoryRules).all().filter((r) => active.has(r.categoryId)).map((r) => [r.key, r.categoryId]),
+    [...db.select().from(categoryRules).all().map((r) => [r.key, r.categoryId] as const), ...Object.entries(extraRules)].filter(([, id]) =>
+      active.has(id),
+    ),
   );
   const byKey = new Map(
     db
@@ -492,11 +494,24 @@ export function recleanReceiptItemNames() {
 }
 
 /**
- * Receipt items guessed again: their type always, their category only when it was guessed (by a type,
- * the dictionary or a store rule) — anything picked by hand or learned stays. An item in a deleted
- * category keeps it: that is what its history shows.
+ * Where an item's category came from, when it may be guessed again: the dictionary, the catalog, a store
+ * rule or a rule (a product's or a type's). One list for guessing again, for remembering a product and for
+ * counting what a type rule would move — three lists that drifted apart let «запомнить для товара» skip
+ * catalog guesses (R4) and a type rule move items only once (R5). Never overwritten: `user` (picked for
+ * this item), `receipt` («всё в одну категорию»), `import`. Guessing a `rule` item again is safe: a
+ * product's own rule comes first in makeGuesser, so a remembered product stays put.
  */
-function reguessItems(where: SQL) {
+const OVERRIDABLE: CategorySource[] = ['dict', 'catalog', 'store', 'rule'];
+const overridable = (source: CategorySource | null) => source == null || OVERRIDABLE.includes(source);
+
+type ItemChange = { id: number; set: Partial<Guess>; moves: boolean };
+
+/**
+ * What guessing again would change, without changing it: the type always, the category only when it may
+ * be guessed again. An item in a deleted category keeps it: that is what its history shows. `extraRules`
+ * pretend a rule exists, so «перенесём N» is counted by the same code that then moves the items.
+ */
+function planReguess(where: SQL, extraRules: Record<string, number> = {}): ItemChange[] {
   const rows = db
     .select({
       id: items.id,
@@ -514,23 +529,28 @@ function reguessItems(where: SQL) {
     .all();
   const guessers = new Map<string | null, ReturnType<typeof makeGuesser>>();
   const deleted = new Set(db.select({ id: categories.id }).from(categories).where(eq(categories.deleted, true)).all().map((c) => c.id));
-  db.transaction((t) => {
-    for (const row of rows) {
-      let guess = guessers.get(row.storeBin);
-      if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin)));
-      const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });
-      const guessed = row.categorySource == null || GUESSED.includes(row.categorySource);
-      const keep = !guessed || (row.categoryId != null && deleted.has(row.categoryId));
-      if (keep) {
-        if (g.type !== row.type) t.update(items).set({ type: g.type }).where(eq(items.id, row.id)).run();
-      } else if (g.categoryId !== row.categoryId || g.categorySource !== row.categorySource || g.type !== row.type) {
-        t.update(items).set(g).where(eq(items.id, row.id)).run();
-      }
+  const changes: ItemChange[] = [];
+  for (const row of rows) {
+    let guess = guessers.get(row.storeBin);
+    if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin, extraRules)));
+    const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });
+    const keep = !overridable(row.categorySource) || (row.categoryId != null && deleted.has(row.categoryId));
+    if (keep) {
+      if (g.type !== row.type) changes.push({ id: row.id, set: { type: g.type }, moves: false });
+    } else if (g.categoryId !== row.categoryId || g.categorySource !== row.categorySource || g.type !== row.type) {
+      changes.push({ id: row.id, set: g, moves: g.categoryId !== row.categoryId });
     }
-  });
+  }
+  return changes;
 }
 
-const GUESSED: CategorySource[] = ['dict', 'catalog', 'store'];
+/** Receipt items guessed again (planReguess) and saved. */
+function reguessItems(where: SQL) {
+  const changes = planReguess(where);
+  db.transaction((t) => {
+    for (const c of changes) t.update(items).set(c.set).where(eq(items.id, c.id)).run();
+  });
+}
 
 /** Catalog cards get their type again from what was saved of them; a type picked by hand (`user`) stays. */
 function retypeProducts() {
@@ -829,22 +849,13 @@ export function itemTypeSource(item: Pick<Item, 'ntin' | 'nameRaw' | 'type'>): '
   return card?.status === 'found' && card.type === item.type ? 'catalog' : 'dictionary';
 }
 
-/** How many other purchases of a type a rule would move: guessed ones in another category. */
+/**
+ * How many other purchases of a type a rule would move: counted by planning the move itself with the rule
+ * pretended, so the number in «А в следующий раз?» is what setTypeCategory then does (a remembered
+ * product, a store rule or a picked item stay, and are not counted).
+ */
 export function countTypeMoves(type: ProductType, categoryId: number, exceptItemId: number): number {
-  return (
-    db
-      .select({ n: count() })
-      .from(items)
-      .where(
-        and(
-          eq(items.type, type),
-          ne(items.id, exceptItemId),
-          inArray(items.categorySource, GUESSED),
-          or(isNull(items.categoryId), ne(items.categoryId, categoryId)),
-        ),
-      )
-      .get()?.n ?? 0
-  );
+  return planReguess(eq(items.type, type), { [`type:${type}`]: categoryId }).filter((c) => c.moves && c.id !== exceptItemId).length;
 }
 
 /** How many other receipts of a store there are. */
@@ -915,9 +926,9 @@ function learn(t: Tx, item: Item, categoryId: number) {
   const keys = ruleKeys(item);
   if (!keys.length) return; // manual entries have no product identity
   for (const key of keys) upsertRule(t, key, categoryId);
-  // the same product in other receipts, unless someone already picked its category by hand
+  // the same product in other receipts, unless its category was picked by hand, for the receipt or imported
   const sameProduct = item.ntin ? eq(items.ntin, item.ntin) : eq(items.nameRaw, item.nameRaw!);
-  const notPicked = or(isNull(items.categorySource), inArray(items.categorySource, ['rule', 'store', 'dict']));
+  const notPicked = or(isNull(items.categorySource), inArray(items.categorySource, OVERRIDABLE));
   t.update(items)
     .set({ categoryId, categorySource: 'rule' })
     .where(and(sameProduct, notPicked, ne(items.id, item.id)))
