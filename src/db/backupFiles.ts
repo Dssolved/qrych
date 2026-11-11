@@ -14,6 +14,7 @@ import migrations from '../../drizzle/migrations';
 import { type Backup, type BackupError, type BackupSummary, dumpDatabase, parseBackup, restoreBackup, type Sql } from './backup';
 import { sqlite } from './client';
 import { clearMonthCache } from './monthCache';
+import { refreshAfterRestore } from './repo';
 
 /** The app database as the plain-SQL executor backup.ts and mmWrite.ts work with. */
 export const sql: Sql = {
@@ -150,6 +151,7 @@ export function restore(backup: Backup) {
   writeSnapshot();
   restoreBackup(sql, backup, migrationSql);
   applyBackupSettings(backup);
+  refreshAfterRestore();
   clearMonthCache();
 }
 
@@ -160,6 +162,7 @@ export function restoreSnapshot() {
   if (!('backup' in parsed)) throw new Error(parsed.error);
   restoreBackup(sql, parsed.backup, migrationSql);
   applyBackupSettings(parsed.backup);
+  refreshAfterRestore();
   clearMonthCache();
   file.delete();
 }

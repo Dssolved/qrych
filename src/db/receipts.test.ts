@@ -16,7 +16,9 @@ vi.mock('expo-constants', () => ({ default: {} }));
 vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
 vi.mock('expo-sharing', () => ({}));
 vi.mock('expo-sqlite', () => ({ addDatabaseChangeListener: () => {} }));
-vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: () => null, setItemSync: () => {} } }));
+// remembers like the phone's storage: the «once per version» marks matter here
+const store = vi.hoisted(() => new Map<string, string>());
+vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: (k: string) => store.get(k) ?? null, setItemSync: (k: string, v: string) => void store.set(k, v) } }));
 vi.mock('@/i18n', () => ({ default: { t: (k: string) => k }, i18n: { t: (k: string) => k }, useLocale: () => 'ru' }));
 vi.mock('@/lib/kaspiNotifications', () => ({ drainCollected: () => [] }));
 vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => null }));
@@ -77,5 +79,17 @@ describe('asking OFD (R7)', () => {
     await r.resolveReceipt(id);
     r.reparseUnreadReceipts();
     expect(row(id).status).toBe('error');
+  });
+});
+
+describe('after a restore (R9)', () => {
+  it('names from an older backup are cleaned again, though this version already cleaned once', () => {
+    r.recleanReceiptItemNames(); // the version mark is current now
+    // a row as an older version saved it: the raw line as the name
+    sqlite.prepare("INSERT INTO items (transaction_id, name, name_raw, price, sum) VALUES (?, 'Жев.рез. Orbit (шт)', 'Жев.рез. Orbit (шт)', 100, 100)").run(id);
+    r.recleanReceiptItemNames();
+    expect((sqlite.prepare('SELECT name FROM items').get() as { name: string }).name).toBe('Жев.рез. Orbit (шт)');
+    r.refreshAfterRestore();
+    expect((sqlite.prepare('SELECT name FROM items').get() as { name: string }).name).not.toBe('Жев.рез. Orbit (шт)');
   });
 });

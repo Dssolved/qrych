@@ -18,7 +18,7 @@ import {
 import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
 import { withTopCategory } from './analytics';
-import { makeGuesser } from './autocat';
+import { makeGuesser, reguessReceiptItems } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
@@ -450,6 +450,21 @@ export function recheckMismatches() {
       // a receipt the parser no longer reads keeps its flag
     }
   }
+}
+
+/**
+ * After a restore or «вернуть как было»: the data may come from an older version, so the fixes the app
+ * runs once per version are run again on it — names cleaned, items guessed, unreadable receipts read.
+ * The version marks stay current through a restore, so without this an old backup kept its old names
+ * and guesses until the next dictionary update (R9).
+ */
+export function refreshAfterRestore() {
+  Storage.setItemSync('itemNameVersion', '');
+  Storage.setItemSync('dictionaryVersion', '');
+  recleanReceiptItemNames();
+  reguessReceiptItems();
+  recheckMismatches();
+  reparseUnreadReceipts();
 }
 
 /** Names of saved receipt items again from their raw lines, when the cleaning rules changed. */
