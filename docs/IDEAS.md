@@ -87,13 +87,12 @@ Kaspi (карта, депозиты), наличные — сколько ден
 - `expo-notifications` — напоминания о регулярных платежах (аренда 1-го) — к задаче о запланированных операциях.
 
 **Не от Expo:**
-- `react-native-keyboard-controller` — клавиатура плавно двигает поля в ручном вводе, поиске, группе (сейчас свой `useKeyboardPadding`).
 - `@shopify/flash-list` — главный список на годах истории (бэклог «Надёжность»).
 - `react-native-gesture-handler` — плавнее перетаскивание категорий и блоков статистики (`SortableList`), свайп по месяцам, смахивание строки операции («Удалить» / «В группу»). SDK 58 рекомендует 3.x.
 - Виджет на главный экран Android («потрачено за месяц») — `react-native-android-widget`; отдельная задача.
 - `fuse.js` (не нативная) — нечёткий поиск: «Поиск и фильтры», нечёткое совпадение товаров.
 
-**Мажорные обновления — пока не берём** (проверка 2026-11-08): `eslint` 10 (конфиг Expo может ещё не поддерживать), `typescript` 7 (компилятор переписан на Go), `i18next` 27, `react-i18next` 18, `@types/node` 26. `react`, `react-native-svg`, `react-native-worklets`, `@react-native-community/datetimepicker` — версии задаёт Expo, поднимаются вместе с SDK.
+**Мажорные обновления** (проверка 2026-11-11): `i18next` 27 и `react-i18next` 18 — взяты (PR #42). `typescript` 7 и `eslint` 10 — ждут набора Expo: с TS 7 падает `typescript-eslint` и `expo-doctor` (DECISIONS «TypeScript 7 и ESLint 10 — после SDK»); проверить при обновлении SDK. `@types/node` — по версии Node в CI (24). `react`, `react-native-svg`, `react-native-worklets`, `@react-native-community/datetimepicker` — версии задаёт Expo, поднимаются вместе с SDK.
 
 ## Отклонено (и почему)
 
