@@ -7,6 +7,7 @@ import type { SQLiteBindParams } from 'expo-sqlite';
 
 import { toLocalIso } from '@/lib/dates';
 import { autoBackupDue, backupFileName as fileName, KEEP, ownBackups } from '@/lib/backupSchedule';
+import { pickBackupSettings, readBackupSettings } from '@/lib/backupSettings';
 import { getSettings, updateSettings } from '@/lib/settings';
 
 import migrations from '../../drizzle/migrations';
@@ -26,7 +27,15 @@ const migrationSql: Record<number, string> = Object.fromEntries(
   Object.entries(migrations.migrations as Record<string, string>).map(([k, v]) => [Number(k.slice(1)), v]),
 );
 
-const backupJson = () => JSON.stringify(dumpDatabase(sql, toLocalIso(new Date())));
+/** The database and the hand-made settings (tags, places, tag colors, stats blocks) in one file. */
+const backupJson = () => JSON.stringify({ ...dumpDatabase(sql, toLocalIso(new Date())), settings: pickBackupSettings(getSettings()) });
+
+/** Puts back the settings a backup carries; a backup without them leaves the phone's as they are. */
+function applyBackupSettings(backup: Backup) {
+  const settings = readBackupSettings((backup as { settings?: unknown }).settings);
+  // the default tags count as offered: a restored list without one of them must stay that way
+  if (settings) updateSettings({ ...settings, defaultTagsAdded: true });
+}
 
 /** Writes a backup and opens the share sheet. */
 export async function exportBackup() {
@@ -140,6 +149,7 @@ export function writeSnapshot() {
 export function restore(backup: Backup) {
   writeSnapshot();
   restoreBackup(sql, backup, migrationSql);
+  applyBackupSettings(backup);
   clearMonthCache();
 }
 
@@ -149,6 +159,7 @@ export function restoreSnapshot() {
   const parsed = parseBackup(file.textSync());
   if (!('backup' in parsed)) throw new Error(parsed.error);
   restoreBackup(sql, parsed.backup, migrationSql);
+  applyBackupSettings(parsed.backup);
   clearMonthCache();
   file.delete();
 }
