@@ -38,7 +38,61 @@ export async function exportBackup() {
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Бэкап Кьюарыча' });
 }
 
-export type Picked = { backup: Backup; summary: BackupSummary } | { error: BackupError } | null;
+// ---------- ways out when something broke (error screen, failed migration) ----------
+
+/** A file in the cache with today's date in the name, replacing an earlier one. */
+function cacheFile(name: string) {
+  const file = new File(Paths.cache, name);
+  if (file.exists) file.delete();
+  file.create();
+  return file;
+}
+
+/**
+ * The database file itself, as SQLite sees it: `serializeSync` reads through the connection, so
+ * what is still in the WAL is included (the main file alone may miss the latest writes). The way
+ * out when a JSON backup can't be built — it needs no schema, no drizzle, no migrations.
+ */
+export async function shareDatabaseFile() {
+  const file = cacheFile(`qrych-database-${toLocalIso(new Date()).slice(0, 10)}.db`);
+  await file.write(sqlite.serializeSync());
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/octet-stream', dialogTitle: 'QRych' });
+}
+
+/** The newest auto backup in the picked folder, or null when there is none or the folder can't be read. */
+function lastFolderBackup(): File | null {
+  const { backupDir } = getSettings();
+  if (!backupDir) return null;
+  try {
+    const files = new Directory(backupDir).list().filter((f): f is File => f instanceof File);
+    const newest = ownBackups(files.map((f) => f.name)).at(-1);
+    return files.find((f) => f.name === newest) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export const hasFolderBackup = () => lastFolderBackup() !== null;
+
+/** Shares the newest auto backup: a file that is known to restore. Copied to the cache first — the share sheet wants a file of the app. */
+export async function shareFolderBackup() {
+  const source = lastFolderBackup();
+  if (!source) throw new Error('no backup in the folder');
+  const file = cacheFile(source.name);
+  await file.write(await source.text());
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'QRych' });
+}
+
+/** A JSON backup if it can still be built, the database file otherwise. */
+export async function shareRescueBackup() {
+  try {
+    await exportBackup();
+  } catch {
+    await shareDatabaseFile();
+  }
+}
+
+export type Picked ={ backup: Backup; summary: BackupSummary } | { error: BackupError } | null;
 
 /** Lets the user pick a backup file and checks it; null when the picker was closed. */
 export async function pickBackup(): Promise<Picked> {

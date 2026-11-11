@@ -10,6 +10,7 @@ import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
+import { RESCUE_LOOKS, type RescueLook } from '@/components/RescueScreen';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { lookupProducts } from '@/db/catalogLookup';
@@ -48,6 +49,8 @@ function SettingsScreen() {
   // deleting everything asks twice; 0 = not asking
   const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
+  // QRych Dev: throws while drawing, to see the error screen
+  const [crash, setCrash] = useState(false);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -124,6 +127,15 @@ function SettingsScreen() {
                 { value: 'failing', label: '3 days' },
               ]}
             />
+            <Text style={s.h}>Rescue screens · dev</Text>
+            <Segmented<RescueLook>
+              value={settings.devRescueLook}
+              onChange={(devRescueLook) => updateSettings({ devRescueLook })}
+              options={RESCUE_LOOKS.map((l) => ({ value: l, label: l }))}
+            />
+            <Button title="Crash while drawing" variant="danger" onPress={() => setCrash(true)} />
+            <Button title="Pretend migration failed" variant="danger" onPress={() => updateSettings({ devFailMigration: true })} />
+            {crash && <Crash />}
           </View>
         )}
       </Card>
@@ -230,6 +242,11 @@ function SettingsScreen() {
     <ConfirmSheet visible={!!error} title={t('settings.error')} lines={error ? [error] : []} onClose={() => setError(undefined)} />
     </View>
   );
+}
+
+/** QRych Dev: an error while drawing, caught by the root ErrorBoundary. */
+function Crash(): null {
+  throw new Error('pretend (dev): crashed while drawing the settings');
 }
 
 function ListsRow({

@@ -30,6 +30,10 @@ type Settings = {
   backupFailedAt: string | null;
   /** QRych Dev: show the backup alert without breaking the folder */
   devBackupAlert: 'real' | 'folderLost' | 'failing';
+  /** QRych Dev: the look of the error and failed-migration screens, being chosen */
+  devRescueLook: 'calm' | 'screen' | 'plain';
+  /** QRych Dev: show the failed-migration screen without breaking the database (until «Close (dev)») */
+  devFailMigration: boolean;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
   /** added by hand in settings: suggested even before any operation has them */
@@ -61,6 +65,8 @@ const DEFAULTS: Settings = {
   backupDirLost: false,
   backupFailedAt: null,
   devBackupAlert: 'real',
+  devRescueLook: 'calm',
+  devFailMigration: false,
 };
 const listeners = new Set<() => void>();
 
