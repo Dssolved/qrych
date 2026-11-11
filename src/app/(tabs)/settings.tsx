@@ -24,17 +24,6 @@ import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
-import { formatDate, fromLocalIso } from '@/lib/dates';
-import { useLocale } from '@/i18n';
-
-// «Версия 0.1.0 · a1b2c3d · 10.11.2026» — which build is on the phone (app.config.ts puts commit and date in extra).
-// QRych Dev loads JS from Metro, so its commit says nothing: «dev» instead.
-function buildLabel(version: string, loc: string): string {
-  if (__DEV__) return `${version} · dev`;
-  const extra = Constants.expoConfig?.extra as { commit?: string; builtAt?: string } | undefined;
-  const date = extra?.builtAt ? formatDate(fromLocalIso(extra.builtAt), { day: '2-digit', month: '2-digit', year: 'numeric' }, loc) : undefined;
-  return [version, extra?.commit, date].filter(Boolean).join(' · ');
-}
 
 export default function SettingsTab() {
   return (
@@ -47,7 +36,6 @@ export default function SettingsTab() {
 function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const locale = useLocale();
   const s = useStyles();
   const c = usePalette();
   const settings = useSettings();
@@ -201,7 +189,7 @@ function SettingsScreen() {
       </Card>
 
       <Text style={[s.muted, { textAlign: 'center' }]}>
-        QRych · {buildLabel(t('settings.version', { version: Constants.expoConfig?.version }), locale)}
+        QRych · {t('settings.version', { version: Constants.expoConfig?.version })}
       </Text>
     </ScrollView>
     <ConfirmSheet
