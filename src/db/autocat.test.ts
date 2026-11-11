@@ -1,0 +1,160 @@
+/// <reference types="node" />
+// Category rules of receipt items on a real SQLite (TS1): which guess wins, what remembering reaches,
+// and that a type rule can be changed again (R4, R5 of the 2026-11-10 audit).
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
+});
+
+const { sqlite, fake, db } = await vi.hoisted(async () => (await import('./testSqlite')).makeTestDb());
+vi.mock('./client', () => ({ db, sqlite: fake }));
+vi.mock('expo', () => ({}));
+vi.mock('expo-modules-core', () => ({}));
+vi.mock('expo-constants', () => ({ default: {} }));
+vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
+vi.mock('expo-sharing', () => ({}));
+vi.mock('expo-sqlite', () => ({ addDatabaseChangeListener: () => {} }));
+vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: () => null, setItemSync: () => {} } }));
+vi.mock('@/i18n', () => ({ default: { t: (k: string) => k }, i18n: { t: (k: string) => k }, useLocale: () => 'ru' }));
+vi.mock('@/lib/kaspiNotifications', () => ({ drainCollected: () => [] }));
+vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => null }));
+
+const r = await import('./repo');
+
+const catId = (key: string) => (sqlite.prepare('SELECT id FROM categories WHERE key = ?').get(key) as { id: number }).id;
+const SWEETS = catId('food.sweets');
+const A = catId('cafe');
+const B = catId('household');
+const C = catId('health');
+
+const GUM = '4870000000011';
+const STORE = '111111111111';
+const OTHER_STORE = '222222222222';
+
+let fiscal = 0;
+/** A receipt with one gum item (a catalog card says it is gum); its category is guessed as on a real scan. */
+function receipt(bin: string = OTHER_STORE): number {
+  fiscal++;
+  const tx = sqlite
+    .prepare(
+      "INSERT INTO transactions (kind, source, status, occurred_at, total, store_bin, kkm_id, fiscal_id) VALUES ('expense', 'qr', 'ok', '2026-11-01T12:00:00', 300, ?, 'K', ?) RETURNING id",
+    )
+    .get(bin, String(fiscal)) as { id: number };
+  const item = sqlite
+    .prepare("INSERT INTO items (transaction_id, name, name_raw, ntin, price, sum) VALUES (?, 'Orbit', 'Жев.рез. Orbit', ?, 300, 300) RETURNING id")
+    .get(tx.id, GUM) as { id: number };
+  r.reguessProducts([GUM]);
+  return item.id;
+}
+const item = (id: number) => sqlite.prepare('SELECT category_id c, category_source s, type FROM items WHERE id = ?').get(id) as { c: number | null; s: string | null; type: string | null };
+const setSource = (id: number, source: string, categoryId: number) =>
+  sqlite.prepare('UPDATE items SET category_source = ?, category_id = ? WHERE id = ?').run(source, categoryId, id);
+
+beforeEach(() => {
+  sqlite.exec('DELETE FROM items; DELETE FROM transactions; DELETE FROM category_rules; DELETE FROM products; UPDATE categories SET archived = 0;');
+  sqlite.prepare("INSERT INTO products (ntin, type, status, checked_at) VALUES (?, 'gum', 'found', '2026-11-01T12:00:00')").run(GUM);
+});
+
+describe('which guess wins', () => {
+  it('a gum card puts the item into sweets, by the catalog', () => {
+    expect(item(receipt())).toEqual({ c: SWEETS, s: 'catalog', type: 'gum' });
+  });
+
+  it('product rule > store rule > type rule > the type itself', () => {
+    const inStore = receipt(STORE);
+    r.setTypeCategory('gum', A);
+    expect(item(inStore)).toMatchObject({ c: A, s: 'rule' });
+    r.setStoreCategory(STORE, B);
+    expect(item(inStore)).toMatchObject({ c: B, s: 'store' });
+    // remembered for the product from another receipt: stronger than the store
+    r.setItemCategory(receipt(), C);
+    expect(item(inStore)).toMatchObject({ c: C, s: 'rule' });
+  });
+
+  it('a store rule taken back returns its receipts to the guessing', () => {
+    const inStore = receipt(STORE);
+    r.setStoreCategory(STORE, B);
+    r.clearStoreCategory(STORE);
+    expect(item(inStore)).toMatchObject({ c: SWEETS, s: 'catalog' });
+  });
+});
+
+describe('remembering for the product (learn)', () => {
+  it('reaches the same product guessed by the catalog (R4)', () => {
+    const other = receipt();
+    r.setItemCategory(receipt(), A);
+    expect(item(other)).toMatchObject({ c: A, s: 'rule' });
+  });
+
+  it('reaches every guessed source and leaves what was picked by hand, for the receipt or imported', () => {
+    const guessed = ['dict', 'catalog', 'store', 'rule'].map((s) => {
+      const id = receipt();
+      setSource(id, s, SWEETS);
+      return id;
+    });
+    const kept = ['user', 'receipt', 'import'].map((s) => {
+      const id = receipt();
+      setSource(id, s, B);
+      return id;
+    });
+    r.setItemCategory(receipt(), A);
+    for (const id of guessed) expect(item(id)).toMatchObject({ c: A, s: 'rule' });
+    for (const id of kept) expect(item(id).c).toBe(B);
+  });
+});
+
+describe('a rule for the type', () => {
+  it('can be changed again: items it moved move once more (R5)', () => {
+    const items = [receipt(), receipt()];
+    r.setTypeCategory('gum', A);
+    r.setTypeCategory('gum', B);
+    for (const id of items) expect(item(id)).toMatchObject({ c: B, s: 'rule' });
+  });
+
+  it('a product remembered by hand stays where it is', () => {
+    const remembered = receipt();
+    r.setItemCategory(remembered, C);
+    const other = receipt();
+    r.setTypeCategory('gum', A);
+    expect(item(remembered).c).toBe(C);
+    expect(item(other).c).toBe(C);
+  });
+
+  it('a type changed by hand takes items the old type rule moved', () => {
+    const id = receipt();
+    r.setTypeCategory('gum', A);
+    r.setItemType(id, 'juice');
+    expect(item(id)).toMatchObject({ type: 'juice', c: catId('food.drinks'), s: 'catalog' });
+  });
+
+  it('an archived category is not guessed any more', () => {
+    const id = receipt();
+    r.setTypeCategory('gum', A);
+    sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(A);
+    r.reguessProducts([GUM]);
+    expect(item(id)).toMatchObject({ c: SWEETS, s: 'catalog' });
+  });
+
+  it('a deleted category keeps its items: that is their history', () => {
+    const id = receipt();
+    r.setTypeCategory('gum', A);
+    sqlite.prepare('UPDATE categories SET deleted = 1 WHERE id = ?').run(A);
+    r.reguessProducts([GUM]);
+    expect(item(id).c).toBe(A);
+  });
+
+  it('«перенесём N» counts exactly what the rule then moves', () => {
+    const picked = receipt();
+    const remembered = receipt();
+    r.setItemCategory(remembered, C, true); // a product rule: the type rule will not move it
+    sqlite.prepare("UPDATE category_rules SET category_id = ? WHERE key LIKE 'ntin:%'").run(C);
+    const moving = [receipt(STORE), receipt()];
+    r.setTypeCategory('gum', B);
+    const promised = r.countTypeMoves('gum', A, picked);
+    const before = moving.map((id) => item(id).c);
+    r.setTypeCategory('gum', A);
+    const moved = moving.filter((id, i) => item(id).c !== before[i]).length;
+    expect(promised).toBe(moved);
+  });
+});
