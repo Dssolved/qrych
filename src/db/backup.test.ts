@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
-import { type Backup, CURRENT_SCHEMA, dumpDatabase, parseBackup, restoreBackup, type Sql } from './backup';
+import { type Backup, CURRENT_SCHEMA, DATA_MIGRATIONS, dumpDatabase, parseBackup, restoreBackup, type Sql } from './backup';
 
 const files = readdirSync('drizzle').filter((f) => f.endsWith('.sql')).sort();
 const migrationSql: Record<number, string> = Object.fromEntries(files.map((f) => [Number(f.slice(0, 4)), readFileSync(`drizzle/${f}`, 'utf8')]));
@@ -142,5 +142,23 @@ describe('backup restore', () => {
     backup.items = [...backup.items, { ...backup.items[0], id: 999, transactionId: 12345 }];
     expect(() => restoreBackup(sqlOf(db), backup, migrationSql)).toThrow();
     expect(tables(db)).toEqual(before);
+  });
+});
+
+// TS3 / R18 of the 2026-11-10 audit: a new migration that changes data has to be replayed over older backups,
+// or they restore unconverted, silently. Every migration with UPDATE / INSERT / DELETE is either in
+// DATA_MIGRATIONS or here with the reason it is not.
+const NOT_REPLAYED: Record<number, string> = {
+  1: 'seeds the built-in categories: a backup brings its own categories',
+  13: 'moves tags from operations to items; a backup of schema 12 restores without tags (none are known to exist)',
+};
+
+describe('data migrations', () => {
+  it('every migration that changes data is replayed over old backups or says why not', () => {
+    const changing = Object.entries(migrationSql)
+      .filter(([, text]) => /^\s*(UPDATE|INSERT|DELETE)\b/im.test(text.replace(/--> statement-breakpoint/g, '\n')))
+      .map(([n]) => Number(n));
+    const missing = changing.filter((n) => !DATA_MIGRATIONS.includes(n) && !(n in NOT_REPLAYED));
+    expect(missing, 'add to DATA_MIGRATIONS in backup.ts, or to NOT_REPLAYED here with the reason').toEqual([]);
   });
 });

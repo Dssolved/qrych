@@ -13,8 +13,23 @@ const proxy = drizzle(async (sql, params) => {
   return { rows: [] };
 });
 vi.mock('./client', () => ({ db: proxy }));
+// the repo too, for the group screen's month query
+vi.mock('expo', () => ({}));
+vi.mock('expo-modules-core', () => ({}));
+vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
+vi.mock('expo-sharing', () => ({}));
+vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: () => null, setItemSync: () => {} } }));
+vi.mock('@/lib/kaspiNotifications', () => ({ drainCollected: () => [] }));
+vi.mock('expo-constants', () => ({ default: {} }));
+vi.mock('expo-sqlite', () => ({ addDatabaseChangeListener: () => {} }));
+vi.mock('@/i18n', () => ({ default: { t: (k: string) => k }, i18n: { t: (k: string) => k }, useLocale: () => 'ru' }));
+vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => null }));
+vi.hoisted(() => {
+  (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
+});
 
 const a = await import('./analytics');
+const repo = await import('./repo');
 
 type PlanRow = { detail: string };
 function plan(run: () => unknown): string[] {
@@ -92,5 +107,9 @@ describe('period queries use the date index', () => {
       expect(details.join(' | ')).toContain('transactions_occurred_at_idx');
       expect(details.join(' | ')).not.toContain('TEMP B-TREE');
     }
+  });
+
+  it('group screen: operations of a month to add (R14)', () => {
+    expectIndexed(plan(() => repo.groupCandidates('2026-10', [])));
   });
 });

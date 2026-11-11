@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, max, ne, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, lt, max, ne, sql } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
@@ -17,7 +17,7 @@ import {
 } from '@/lib/ofd';
 import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
-import { withTopCategory } from './analytics';
+import { monthRange, withTopCategory } from './analytics';
 import { makeGuesser, reguessReceiptItems } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
@@ -943,11 +943,14 @@ export const groupCandidates = (month: string, except: number[]) =>
       .from(transactions)
       .where(
         and(
-          like(transactions.occurredAt, `${month}%`),
+          // a range, not LIKE 'YYYY-MM%': SQLite's LIKE cannot use the date index (R14)
+          gte(transactions.occurredAt, monthRange(month).start),
+          lt(transactions.occurredAt, monthRange(month).end),
           eq(transactions.kind, 'expense'),
           eq(transactions.status, 'ok'),
           ne(transactions.source, 'group'),
-          isNull(transactions.parentId),
+          // the "+" keeps SQLite on the date index: almost every operation has no parent, the parent index narrows nothing
+          sql`+${transactions.parentId} IS NULL`,
         ),
       )
       .orderBy(desc(transactions.occurredAt))
