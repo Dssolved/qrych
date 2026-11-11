@@ -705,11 +705,33 @@ export function applyGroupTags(snapshot: GroupTagsSnapshot, operationIds: number
         if (!snapshot.has(id)) snapshot.set(id, { operationId, tags });
       }
     }
+    // the tags as they were go to storage before the draft goes into the database: if the app is killed
+    // with the group unsaved, the next start puts them back (G1)
+    if (operationIds.length && snapshot.size) Storage.setItemSync(GROUP_TAGS_DRAFT, JSON.stringify([...snapshot]));
     for (const [id, { operationId, tags }] of snapshot) {
       const next = operationIds.includes(operationId) ? unionTags([(tags ?? []).filter((x) => !remove.includes(x)), add]) : (tags ?? []);
       t.update(items).set({ tags: next.length ? next : null }).where(eq(items.id, id)).run();
     }
   });
+  // everything went back: nothing left to restore
+  if (!operationIds.length) forgetGroupTagsDraft();
+}
+
+const GROUP_TAGS_DRAFT = 'groupTagsDraft';
+
+/** The group was saved: its tags are the operations' own now, nothing to put back. */
+export const forgetGroupTagsDraft = () => Storage.setItemSync(GROUP_TAGS_DRAFT, '');
+
+/** At start: a group's draft tags left on its operations by an app killed before saving go back off. */
+export function restoreGroupTagsDraft() {
+  const stored = Storage.getItemSync(GROUP_TAGS_DRAFT);
+  if (!stored) return;
+  try {
+    const entries = JSON.parse(stored) as [number, { operationId: number; tags: string[] | null }][];
+    applyGroupTags(new Map(entries), [], [], []);
+  } catch {
+    forgetGroupTagsDraft();
+  }
 }
 
 /** Puts tags on every item of an operation and takes others off. */

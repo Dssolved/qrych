@@ -93,3 +93,23 @@ describe('after a restore (R9)', () => {
     expect((sqlite.prepare('SELECT name FROM items').get() as { name: string }).name).not.toBe('Жев.рез. Orbit (шт)');
   });
 });
+
+describe('a group left unsaved by a killed app (G1)', () => {
+  it("puts the operations' tags back at the next start", () => {
+    const cat = (sqlite.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL LIMIT 1").get() as { id: number }).id;
+    const line = (tags: string[]) => ({ kind: 'expense' as const, amount: 100, categoryId: cat, parts: [], note: null, store: null, counterparty: null, tags, occurredAt: '2026-05-10T12:00:00' });
+    const first = r.saveManual(line(['старый']));
+    const second = r.saveManual(line([]));
+    r.applyGroupTags(new Map(), [first, second], ['поездка'], []);
+    expect(r.operationsTags([first, second]).sort()).toEqual(['поездка', 'старый']);
+    // the app is killed here: no rollback ran; the next start
+    r.restoreGroupTagsDraft();
+    expect(r.operationsTags([first])).toEqual(['старый']);
+    expect(r.operationsTags([second])).toEqual([]);
+    // and only once
+    r.applyGroupTags(new Map(), [second], ['снова'], []);
+    r.forgetGroupTagsDraft();
+    r.restoreGroupTagsDraft();
+    expect(r.operationsTags([second])).toEqual(['снова']);
+  });
+});

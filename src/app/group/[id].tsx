@@ -16,7 +16,7 @@ import { KeyboardHideButton } from '@/components/KeyboardHideButton';
 import { OperationRow } from '@/components/OperationRow';
 import { GroupPicker } from '@/components/GroupPicker';
 import { Button, Card, IconButton } from '@/components/ui';
-import { applyGroupTags, deleteGroup, getTransaction, operationsTags, saveManual, saveGroup, groupChildren, groupLines, type GroupTagsSnapshot } from '@/db/repo';
+import { applyGroupTags, deleteGroup, forgetGroupTagsDraft, getTransaction, operationsTags, saveManual, saveGroup, groupChildren, groupLines, type GroupTagsSnapshot } from '@/db/repo';
 import type { TxSource } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
@@ -171,6 +171,8 @@ export default function GroupScreen() {
       existingIds: lines.map((l) => l.id),
       newLines: drafts.map((d) => d.input),
     });
+    // saved: the tags are the operations' own now, nothing for the next start to put back
+    forgetGroupTagsDraft();
     leave();
   };
 
