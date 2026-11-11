@@ -79,6 +79,14 @@ const PROVIDERS: Record<string, Provider> = {
       `?registrationNumber=${encodeURIComponent(q.kkmId)}&ticketNumber=${encodeURIComponent(q.fiscalId)}` +
       `&ticketDate=${q.occurredAt.slice(0, 10)}`,
   },
+  // WOFD, ТОО «Smartcontract»: the same endpoint as kOFD's, answer parsed in ofdWofd.ts
+  'consumer.wofd.kz': {
+    kind: 'api',
+    apiUrl: (q) =>
+      'https://cabinet.wofd.kz/api/tickets' +
+      `?registrationNumber=${encodeURIComponent(q.kkmId)}&ticketNumber=${encodeURIComponent(q.fiscalId)}` +
+      `&ticketDate=${q.occurredAt.slice(0, 10)}`,
+  },
   // АО «Транстелеком»
   'ofd1.kz': { kind: 'page' },
 };

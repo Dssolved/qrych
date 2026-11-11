@@ -24,6 +24,12 @@ describe('guessCategoryKey', () => {
     expect(guessCategoryKey('Вода минеральная')).toBe('food.drinks');
   });
 
+  it('knows fast food named in English (WOFD, 2026-11-10)', () => {
+    expect(guessCategoryKey('Chicken Sandwich Deluxe Spicy')).toBe('cafe.ready');
+    expect(guessCategoryKey('Double Cheese Burger')).toBe('cafe.ready');
+    expect(guessCategoryKey('Coca Cola Zero 250 ML')).toBe('food.drinks');
+  });
+
   it('recognizes the carrier bag but not tea bags', () => {
     expect(guessCategoryKey('ПАКЕТ-МАЙКА 30Х60')).toBe('household.bags');
     expect(guessCategoryKey('Чай Greenfield 25 пакетиков')).toBe('food.tea');

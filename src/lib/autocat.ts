@@ -75,7 +75,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   protein: ['без сахар', 'протеинов', 'protein', 'bombbar', 'fitkit', 'fit kit', 'snaq'],
   semis: ['пельмен', 'вареник', 'манты', 'хинкал', 'наггетс', 'полуфабрикат', 'блинчик', 'чебурек', 'замороженн', 'зам.'],
   ready_meal: [
-    'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'шаурм', 'донер', 'сэндвич', 'сендвич', 'бургер', 'воппер', 'whopper', 'хот-дог', 'хот дог',
+    'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'шаурм', 'донер', 'сэндвич', 'сендвич', 'бургер', 'воппер', 'whopper', 'sandwich', 'burger', 'хот-дог', 'хот дог',
     'ролл', 'суши', 'пицц', 'самса', 'лагман', 'бешбармак', 'готовые блюд', 'вторые блюд', 'первые блюд',
   ],
   // the store's carrier bag; whole word only, so "чай 25 пакетиков" or "сок в пакете" stay where they belong
@@ -122,7 +122,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 10;
+export const DICTIONARY_VERSION = 11;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>
