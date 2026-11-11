@@ -10,7 +10,6 @@ import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
-import { RESCUE_LOOKS, type RescueLook } from '@/components/RescueScreen';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { lookupProducts } from '@/db/catalogLookup';
@@ -128,11 +127,6 @@ function SettingsScreen() {
               ]}
             />
             <Text style={s.h}>Rescue screens · dev</Text>
-            <Segmented<RescueLook>
-              value={settings.devRescueLook}
-              onChange={(devRescueLook) => updateSettings({ devRescueLook })}
-              options={RESCUE_LOOKS.map((l) => ({ value: l, label: l }))}
-            />
             <Button title="Crash while drawing" variant="danger" onPress={() => setCrash(true)} />
             <Button title="Pretend migration failed" variant="danger" onPress={() => updateSettings({ devFailMigration: true })} />
             {crash && <Crash />}
