@@ -49,6 +49,8 @@ export const en: Resources = {
     unsupportedOfd: "{{host}} isn't supported yet",
     permission: 'Camera access is needed to scan receipt QR codes',
     allow: 'Allow',
+    permissionDenied: 'Camera access is turned off in the phone settings. Turn it on there under Permissions, then come back here.',
+    openSettings: 'Open settings',
   },
   tx: {
     tagAll: 'Tags for the whole receipt',

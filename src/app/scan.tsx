@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
@@ -57,7 +57,14 @@ export default function ScanScreen() {
   const { t } = useTranslation();
   const c = usePalette();
   const type = useTypography();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
+  // back from the phone's settings: the camera opens by itself if access was turned on there
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') getPermission();
+    });
+    return () => sub.remove();
+  }, [getPermission]);
   const [phase, setPhase] = useState<Phase>('opening');
   const [torch, setTorch] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -289,8 +296,16 @@ export default function ScanScreen() {
         </>
       ) : (
         <View style={s.permission}>
-          <Text style={[s.text, { fontFamily: type.family }]}>{t('scan.permission')}</Text>
-          {permission && <Button title={t('scan.allow')} variant="primary" onPress={requestPermission} style={{ marginTop: 16 }} />}
+          {/* refused for good (twice on Android, once on iOS): the system no longer asks, only its settings can turn it on */}
+          <Text style={[s.text, { fontFamily: type.family }]}>{t(permission?.canAskAgain === false ? 'scan.permissionDenied' : 'scan.permission')}</Text>
+          {permission && (
+            <Button
+              title={t(permission.canAskAgain ? 'scan.allow' : 'scan.openSettings')}
+              variant="primary"
+              onPress={permission.canAskAgain ? requestPermission : () => Linking.openSettings()}
+              style={{ marginTop: 16 }}
+            />
+          )}
         </View>
       )}
 
