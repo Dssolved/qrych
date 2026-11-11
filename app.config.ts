@@ -33,6 +33,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     ...config.android,
     package: IS_DEV ? 'kz.qrych.app.dev' : 'kz.qrych.app',
+    // drawing over other apps comes from the Expo template; only the dev menu might want it
+    blockedPermissions: [...(config.android?.blockedPermissions ?? []), ...(IS_DEV ? [] : ['android.permission.SYSTEM_ALERT_WINDOW'])],
     adaptiveIcon: IS_DEV
       ? {
           ...config.android?.adaptiveIcon,
