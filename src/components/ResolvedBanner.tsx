@@ -81,7 +81,7 @@ const useStyles = makeStyles((c, t) =>
       borderRadius: 18,
       backgroundColor: c.surfaceAlt,
       // the same shadow on iPhone as «Отменить» has: without it the banner melts into the cards there
-      shadowColor: '#000',
+      shadowColor: c.shadow,
       shadowOpacity: 0.35,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },

@@ -109,34 +109,6 @@ export function periodTotal(p: Period, kind: Kind): number {
   return row?.total ?? 0;
 }
 
-/** Totals per month ("YYYY-MM") for the given months, optionally only for some categories (null = uncategorized). */
-export function monthlyTotals(months: string[], kind: Kind, categoryIds?: number[] | null) {
-  if (!months.length) return [];
-  const month = sql<string>`substr(${transactions.occurredAt}, 1, 7)`;
-  const range = and(
-    gte(transactions.occurredAt, `${months[0]}-01`),
-    lt(transactions.occurredAt, `${months.at(-1)}-32`),
-    eq(transactions.kind, kind),
-  );
-  const rows =
-    categoryIds === undefined
-      ? db
-          .select({ month, sum: sql<number>`sum(${transactions.total})` })
-          .from(transactions)
-          .where(and(range, counted))
-          .groupBy(month)
-          .all()
-      : db
-          .select({ month, sum: sql<number>`sum(${items.sum})` })
-          .from(items)
-          .innerJoin(transactions, eq(items.transactionId, transactions.id))
-          .where(and(range, eq(transactions.status, 'ok'), inCategories(categoryIds)))
-          .groupBy(month)
-          .all();
-  const byMonth = new Map(rows.map((r) => [r.month, r.sum]));
-  return months.map((m) => ({ month: m, sum: byMonth.get(m) ?? 0 }));
-}
-
 /** Where the money went, by store (receipts only; manual entries have no store). */
 export function merchantSums(p: Period, limit = 5) {
   const key = sql`coalesce(${transactions.storeBin}, ${transactions.storeName})`;

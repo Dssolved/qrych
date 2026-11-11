@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
@@ -67,7 +67,6 @@ export default function TransactionScreen() {
   usePerfMount('transaction screen', 'tx');
   const { t } = useTranslation();
   const loc = useLocale();
-  const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
   const navigation = useNavigation();
@@ -142,6 +141,9 @@ export default function TransactionScreen() {
   if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;
 
   const isReceipt = tx.source === 'qr';
+  // an operation of several items comes only from an import now (manual entry is one item, «Разделить» is gone):
+  // the entry screen would fold it into one, so it is shown, not edited
+  const editable = !isReceipt && items.length <= 1;
   const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
@@ -209,20 +211,20 @@ export default function TransactionScreen() {
         <Card style={{ gap: 2 }}>
           {/* a receipt OFD has not given yet has no store: only the date and the total from the QR */}
           {firstLoad && <View style={[s.skeleton, { width: '60%', height: 24, marginBottom: 4 }]} />}
-          {(!isReceipt || !!tx.storeName) && (
-            <Pressable disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
+          {!!tx.storeName && (
+            <Tap disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
               <Text style={s.store} numberOfLines={2}>
-                {tx.storeName ?? cats.fullName(items[0]?.categoryId)}
+                {tx.storeName}
               </Text>
               {tx.storeBin && <Icon name="edit" size={18} color={c.faint} />}
-            </Pressable>
+            </Tap>
           )}
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           {/* OFD's answer would overwrite a date changed while the receipt is still on its way */}
-          <Pressable disabled={tx.status !== 'ok'} onPress={() => setPickingDate(true)} hitSlop={6} style={s.dateRow} accessibilityLabel={t('add.date')}>
+          <Tap disabled={tx.status !== 'ok'} onPress={() => setPickingDate(true)} hitSlop={6} style={s.dateRow} accessibilityLabel={t('add.date')}>
             <Text style={s.muted}>{formatDateTime(tx.occurredAt, loc)}</Text>
             {tx.status === 'ok' && <Icon name="edit" size={14} color={c.faint} />}
-          </Pressable>
+          </Tap>
           <NoteField id={id} initial={tx.note ?? ''} />
           {items.length > 0 && (
             <TagField
@@ -370,19 +372,19 @@ export default function TransactionScreen() {
               first={i === 0}
               isReceipt={isReceipt}
               onRemove={isReceipt ? () => removeItem(it.id) : undefined}
-              onPress={() =>
+              onPress={
                 isReceipt
-                  ? setPicking({ mode: 'item', itemId: it.id, sortOut: false })
-                  : openScreen({ pathname: '/add', params: { id } })
+                  ? () => setPicking({ mode: 'item', itemId: it.id, sortOut: false })
+                  : editable
+                    ? () => openScreen({ pathname: '/add', params: { id } })
+                    : undefined
               }
             />
           ))}
         </Animated.View>
         )}
-        {/* after the parts of a split purchase, under the category of a single one */}
-        {!isReceipt && (
-          <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />
-        )}
+        {editable && <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />}
+        {!isReceipt && !editable && <Text style={s.muted}>{t('tx.severalItems')}</Text>}
         {inGroup ? null : group ? (
           <Button title={t('group.partOf', { name: group.title ?? '' })} icon="group" onPress={() => openScreen(`/group/${group.id}`)} />
         ) : (
@@ -527,7 +529,7 @@ export default function TransactionScreen() {
   );
 }
 
-function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; first: boolean; isReceipt: boolean; onPress: () => void; onRemove?: () => void }) {
+function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; first: boolean; isReceipt: boolean; onPress?: () => void; onRemove?: () => void }) {
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();
@@ -536,7 +538,7 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
   const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store';
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
-    <Tap onPress={onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
+    <Tap onPress={onPress} disabled={!onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
       <EmojiTile emoji={cats.icon(item.categoryId)} colorKey={cats.colorKey(item.categoryId)} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.itemName} numberOfLines={2}>

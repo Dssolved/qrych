@@ -60,8 +60,8 @@
 ## 2. Сборка, конфигурация, библиотеки
 
 - ✅ сделано, PR #33 · **B1 · P2 · S — открытый HTTP разрешён и в настоящем QRych.** `plugins/withOfdCertificates.js`: `cleartextTrafficPermitted="true"` нужен только dev-клиенту для Metro. Чинить: включать по `APP_VARIANT`.
-- **B2 · P3 · S — шрифты и палитры для сравнения едут в release.** `src/lib/typography.ts:1-12` импортирует Inter и Manrope (8 файлов), `palette.generated.ts` держит `indigo` и `slate`. Шрифт и палитра выбраны — переключатели и оба пакета шрифтов можно убрать.
-- **B3 · P3 · S — веб не цель.** `react-dom`, `react-native-web`, блок `web` в `app.json`, `assets/favicon.png`.
+- ✅ сделано, ветка `cleanup` · **B2 · P3 · S — шрифты и палитры для сравнения едут в release.** `src/lib/typography.ts:1-12` импортирует Inter и Manrope (8 файлов), `palette.generated.ts` держит `indigo` и `slate`. Шрифт и палитра выбраны — переключатели и оба пакета шрифтов можно убрать.
+- ✅ сделано, ветка `cleanup` · **B3 · P3 · S — веб не цель.** `react-dom`, `react-native-web`, блок `web` в `app.json`, `assets/favicon.png`.
 - **B13 · P3 · M — `@react-native-community/datetimepicker` нужен одному месту.** Только `PeriodBar` на Android; замена на `CalendarSheet` уже в плане iOS-1. После неё пакет уходит.
 - **B14 · P3 · S — лишние разрешения.** `SYSTEM_ALERT_WINDOW`, `READ/WRITE_EXTERNAL_STORAGE` в манифесте (проверено в сборке Dev; для release сверить) — закрыть через `android.blockedPermissions`.
 - **B15 · P3 · 💬 — `allowBackup="true"`.** Android может сам копировать базу в Google-аккаунт. Это и запасной бэкап, и вопрос приватности — решить осознанно.
@@ -75,10 +75,10 @@
 
 ## 3. Мёртвый код и остатки
 
-- **AD1 · P3 · S — остатки «Разделить»** (уже в бэклоге): `src/app/add.tsx` (`parts`, `target`, `PartRow`, около 120 строк), `parts` в `saveManual`, ключи `add.partOf`, `add.partTooBig`.
-- **D1 · P3 · S — неиспользуемое.** Экспорты: `NewTransaction`, `NewItem`, `BankNotification` (`schema.ts`), `isProductType` (`productTypes.ts`); `monthlyTotals` (`analytics.ts:103`) зовут только тесты. Ключи переводов: `list.andMore`, `tx.noName`, `learn.nowIn`, `learn.storeRulesEmpty`, `stats.total`, `stats.average`.
-- **T11 · P3 · S** — `src/app/transaction/[id].tsx:212-216`: условие и запасное название, до которых код не доходит.
-- **D2 · P3 · S — два способа узнать высоту клавиатуры.** `src/hooks/useKeyboardHeight.ts` (свой) и `react-native-keyboard-controller`; свой остался в `Suggestions` и `KeyboardHideButton`.
+- ✅ сделано, ветка `cleanup` · **AD1 · P3 · S — остатки «Разделить»** (уже в бэклоге): `src/app/add.tsx` (`parts`, `target`, `PartRow`, около 120 строк), `parts` в `saveManual`, ключи `add.partOf`, `add.partTooBig`.
+- ✅ сделано, ветка `cleanup` · **D1 · P3 · S — неиспользуемое.** Экспорты: `NewTransaction`, `NewItem`, `BankNotification` (`schema.ts`), `isProductType` (`productTypes.ts`); `monthlyTotals` (`analytics.ts:103`) зовут только тесты. Ключи переводов: `list.andMore`, `tx.noName`, `learn.nowIn`, `learn.storeRulesEmpty`, `stats.total`, `stats.average`.
+- ✅ сделано, ветка `cleanup` · **T11 · P3 · S** — `src/app/transaction/[id].tsx:212-216`: условие и запасное название, до которых код не доходит.
+- ✅ сделано, ветка `cleanup` · **D2 · P3 · S — два способа узнать высоту клавиатуры.** `src/hooks/useKeyboardHeight.ts` (свой) и `react-native-keyboard-controller`; свой остался в `Suggestions` и `KeyboardHideButton`.
 - **D3 · P3 · 💬 — журнал сканов** всё ещё пишется и виден в настройках настоящего QRych; решение «убрать или спрятать» ждёт с волны 1.
 - **D4 · P3 · S** — `src/db/demo.ts` и dev-кнопки попадают в release-бандл (закрыты `__DEV__`, но код едет).
 
@@ -86,11 +86,11 @@
 
 Соблюдаются хорошо: `router.push` нет нигде, `Alert` нет, `any` — 2 места, `TODO` нет, переводы ru и en совпадают по всем 668 ключам.
 
-- **C1 · P3 · S — `Pressable` вместо `Tap`:** `scan.tsx` (3), `transaction/[id].tsx` (2), `group/[id].tsx` (1), `charts.tsx` (1).
-- **C2 · P3 · S — цвета не из палитры:** `scan.tsx` (12, поверх камеры — возможно, намеренно; тогда вынести в константы), тень в `UndoBanner` и `ResolvedBanner`.
-- **C3 · P3 · S — размер текста не из шкалы:** `scan.tsx:419`, `_layout.tsx:110`, размеры эмодзи в `categories/[id].tsx:474`, `category/[id].tsx:287`, `entry/CategoryPanel.tsx:159`.
-- **C4 · P3 · S — тексты мимо i18n:** `backupFiles.ts:38` («Бэкап Кьюарыча»), `repo.ts:340` («Нет ссылки из QR»), запасное название «Магазин» в трёх разборах ОФД, `money.ts:5`, подписи кнопок сканера для чтения с экрана (`scan.tsx:298`, `302`).
-- **C5 · P3 · S — устаревшие комментарии** про «обязательные» подкатегории: `schema.ts` (поле `fixed`), `useCategories.tsx:29`.
+- ✅ сделано, ветка `cleanup` · **C1 · P3 · S — `Pressable` вместо `Tap`:** `scan.tsx` (3), `transaction/[id].tsx` (2), `group/[id].tsx` (1), `charts.tsx` (1).
+- ✅ сделано, ветка `cleanup` · **C2 · P3 · S — цвета не из палитры:** `scan.tsx` (12, поверх камеры — возможно, намеренно; тогда вынести в константы), тень в `UndoBanner` и `ResolvedBanner`.
+- ✅ сделано, ветка `cleanup` · **C3 · P3 · S — размер текста не из шкалы:** `scan.tsx:419`, `_layout.tsx:110`, размеры эмодзи в `categories/[id].tsx:474`, `category/[id].tsx:287`, `entry/CategoryPanel.tsx:159`.
+- ✅ сделано, ветка `cleanup` · **C4 · P3 · S — тексты мимо i18n:** `backupFiles.ts:38` («Бэкап Кьюарыча»), `repo.ts:340` («Нет ссылки из QR»), запасное название «Магазин» в трёх разборах ОФД, `money.ts:5`, подписи кнопок сканера для чтения с экрана (`scan.tsx:298`, `302`).
+- ✅ сделано, ветка `cleanup` · **C5 · P3 · S — устаревшие комментарии** про «обязательные» подкатегории: `schema.ts` (поле `fixed`), `useCategories.tsx:29`.
 
 ## 5. Различия iOS и Android (по коду, Андрею)
 

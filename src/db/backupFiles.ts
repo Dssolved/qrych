@@ -45,7 +45,7 @@ export async function exportBackup() {
   if (file.exists) file.delete();
   file.create();
   file.write(json);
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Бэкап Кьюарыча' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'QRych' });
 }
 
 // ---------- ways out when something broke (error screen, failed migration) ----------

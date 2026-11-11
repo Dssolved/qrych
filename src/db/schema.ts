@@ -43,8 +43,9 @@ export const categories = sqliteTable('categories', {
   sortOrder: integer('sort_order').notNull().default(0),
   // hidden from pickers and auto-categorization, still shown in history and stats
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
-  // a top-level expense the user barely controls (rent, subscriptions): stats split spending into
-  // fixed and everyday; subcategories follow their section
+  // an expense the user barely controls (rent, subscriptions): stats split spending into
+  // fixed («обязательные») or everyday: a fixed section makes all its subcategories fixed, otherwise each
+  // subcategory has its own mark (DECISIONS «Обязательные подкатегории», 2026-11-10)
   fixed: integer('fixed', { mode: 'boolean' }).notNull().default(false),
   // deleted by the user while operations still point at it: gone from pickers and management,
   // its name and icon stay in history and stats
@@ -172,8 +173,5 @@ export const bankNotifications = sqliteTable('bank_notifications', {
 
 export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
-export type NewTransaction = typeof transactions.$inferInsert;
 export type Item = typeof items.$inferSelect;
 export type Product = typeof products.$inferSelect;
-export type NewItem = typeof items.$inferInsert;
-export type BankNotification = typeof bankNotifications.$inferSelect;

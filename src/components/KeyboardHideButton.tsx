@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Keyboard, Platform, StyleSheet } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
@@ -17,7 +17,8 @@ export function KeyboardHideButton() {
   const { t } = useTranslation();
   const c = usePalette();
   const s = useStyles();
-  const height = useKeyboardHeight();
+  // from react-native-keyboard-controller, like the rest of the app: one source of the keyboard's height (D2)
+  const height = useKeyboardState((k) => (k.isVisible ? k.height : 0));
 
   if (Platform.OS !== 'ios' || height === 0) return null;
   return (

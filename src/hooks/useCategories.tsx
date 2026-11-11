@@ -26,7 +26,7 @@ export type CategoryIndex = {
   icon: (id: number | null | undefined) => string;
   /** palette key that decides the color: the section's chosen color or built-in key (subcategories inherit) */
   colorKey: (id: number | null | undefined) => string | null;
-  /** fixed spending (rent, subscriptions): set on the section, subcategories inherit it */
+  /** fixed spending (rent, subscriptions): a fixed section makes all its subcategories fixed, otherwise each subcategory has its own mark */
   isFixed: (id: number | null | undefined) => boolean;
 };
 

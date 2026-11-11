@@ -4,7 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { BASES, type BaseColors, CATEGORY_COLORS } from './palette.generated';
 import { useSettings } from './settings';
-import { type FontChoice, type Typography, typography } from './typography';
+import { type Typography, TYPOGRAPHY } from './typography';
 
 // Palette principles (docs/DECISIONS.md → «Палитра»):
 // - the UI is near-monochrome; color only carries meaning: money (expense/income) and categories
@@ -12,43 +12,41 @@ import { type FontChoice, type Typography, typography } from './typography';
 // - colors are built in OKLCH: equal lightness looks equally heavy, so no category shouts
 // - WCAG: text ≥ 7:1, secondary ≥ 4.5:1, chart fills ≥ 3:1, in both themes
 // Colors are generated: edit scripts/palette/oklch.mjs, run `npm run palette`.
-// `ink` is the design; `indigo` and `slate` stay as alternatives, switchable only in QRych Dev.
-
-export type DesignBase = keyof typeof BASES;
-export const DESIGN_BASES = Object.keys(BASES) as DesignBase[];
+// The palette is «Чернила» (ink); the alternatives once compared in QRych Dev were removed 2026-11-11.
 
 export type Palette = BaseColors & {
   scheme: 'light' | 'dark';
   /** translucent tint for pressed rows and tiles */
   ripple: string;
   overlay: string;
+  /** shadows of floating banners: black in both themes, its strength set by shadowOpacity */
+  shadow: string;
   categories: (typeof CATEGORY_COLORS)['dark'];
 };
 
 const palettes = new Map<string, Palette>();
 
-function palette(base: DesignBase, scheme: 'light' | 'dark'): Palette {
-  const key = `${base}-${scheme}`;
-  let p = palettes.get(key);
+function palette(scheme: 'light' | 'dark'): Palette {
+  let p = palettes.get(scheme);
   if (!p) {
     p = {
-      ...BASES[base][scheme],
+      ...BASES.ink[scheme],
       scheme,
       ripple: scheme === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.07)',
       overlay: scheme === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.35)',
+      shadow: '#000',
       categories: CATEGORY_COLORS[scheme],
     };
-    palettes.set(key, p);
+    palettes.set(scheme, p);
   }
   return p;
 }
 
 export function usePalette(): Palette {
   const system = useColorScheme();
-  const { theme, design } = useSettings();
+  const { theme } = useSettings();
   const scheme = theme === 'system' ? (system === 'light' ? 'light' : 'dark') : theme;
-  // alternatives are a dev-only comparison tool; the real app is always ink
-  return palette(__DEV__ ? design : 'ink', scheme);
+  return palette(scheme);
 }
 
 /** Color and soft tint for a category by its built-in key; neutral gray for custom ones. */
@@ -69,13 +67,8 @@ export function navTheme(c: Palette): Theme {
   };
 }
 
-/** Default font of the app; the others are a dev-only comparison, like the palettes. */
-export const APP_FONT: FontChoice = 'onest';
-
-export function useTypography(): Typography {
-  const { font } = useSettings();
-  return typography(__DEV__ ? font : APP_FONT);
-}
+/** The app's type scale; a hook so screens read it the same way as the palette. */
+export const useTypography = (): Typography => TYPOGRAPHY;
 
 /** `const useStyles = makeStyles((c, t) => StyleSheet.create({ title: { ...t.title, color: c.text } }))` */
 export function makeStyles<T>(factory: (c: Palette, t: Typography) => T) {

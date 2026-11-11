@@ -134,7 +134,7 @@ APP_VARIANT=development npx expo prebuild --platform ios --clean
 ## Две версии приложения
 - **QRych** (`kz.qrych.app`) — настоящие данные пользователя. Ставится только пачкой и только когда пользователь скажет, по шагам «Сборка настоящего QRych» ниже (`npm run apk`, репетиция миграций, установка через `push` + `pm install` — `npm run apk:install` часто виснет). Обновление ставится поверх, данные сохраняются.
 - **QRych Dev** (`kz.qrych.app.dev`) — для разработки и тестов, своя база (сейчас история из MM и несколько чеков, см. ROADMAP → «Состояние»). Ставится `npm run apk:dev`; нужно только после нового нативного модуля или изменений `app.json` / `app.config.ts` / `plugins/` / иконок.
-- В QRych Dev в настройках есть dev-раздел: переключатели **Palette · dev** и **Font · dev** (сравнение вариантов) и **Fill with demo data** (`src/db/demo.ts`). В настоящем QRych этого раздела нет (`__DEV__`), палитра там всегда ink, шрифт — Onest.
+- В QRych Dev в настройках есть dev-раздел: **Fill with demo data** (`src/db/demo.ts`), «Scan for pretend», «Backup alert · dev», «Crash while drawing» и «Pretend migration failed». В настоящем QRych этого раздела нет (`__DEV__`). Палитра одна — «Чернила», шрифт — Onest (сравнение вариантов убрано 2026-11-11).
 
 ## Сборка настоящего QRych
 Только по просьбе Артёма и пачкой. Так прошли установки 2026-11-04 и 2026-11-08:

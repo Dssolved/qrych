@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { type GestureResponderEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -75,7 +75,7 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
   const hole = size - 2 * (thickness + 8);
   return (
     <View style={{ width: size, height: size }}>
-      <Pressable onPress={press(onPress)} onLongPress={press(onLongPress)} delayLongPress={350} disabled={!onPress && !onLongPress} style={StyleSheet.absoluteFill}>
+      <Tap scaleTo={1} onPress={press(onPress)} onLongPress={press(onLongPress)} delayLongPress={350} disabled={!onPress && !onLongPress} style={StyleSheet.absoluteFill}>
       <Svg width={size} height={size} pointerEvents="none">
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surfaceAlt} strokeWidth={thickness} fill="none" />
         {total > 0 &&
@@ -100,7 +100,7 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
             );
           })}
       </Svg>
-      </Pressable>
+      </Tap>
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none">
         {onCenterPress ? (
           <Tap onPress={onCenterPress} scaleTo={0.95} style={{ width: hole, height: hole, borderRadius: hole / 2, alignItems: 'center', justifyContent: 'center' }}>

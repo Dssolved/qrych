@@ -97,7 +97,7 @@ export function parsePrintedTicket(
     kkmId: kkmId || q.kkmId,
     fiscalId: fiscalId || q.fiscalId,
     occurredAt: date ? `${date[3]}-${date[2]}-${date[1]}T${date[4]}` : '',
-    storeName: shortOrgName(title || 'Магазин'),
+    storeName: title ? shortOrgName(title) : null,
     storeBin: bin,
     storeAddress: address ? cleanAddress(address) || null : null,
     total,

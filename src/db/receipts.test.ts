@@ -97,7 +97,7 @@ describe('after a restore (R9)', () => {
 describe('a group left unsaved by a killed app (G1)', () => {
   it("puts the operations' tags back at the next start", () => {
     const cat = (sqlite.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL LIMIT 1").get() as { id: number }).id;
-    const line = (tags: string[]) => ({ kind: 'expense' as const, amount: 100, categoryId: cat, parts: [], note: null, store: null, counterparty: null, tags, occurredAt: '2026-05-10T12:00:00' });
+    const line = (tags: string[]) => ({ kind: 'expense' as const, amount: 100, categoryId: cat, note: null, store: null, counterparty: null, tags, occurredAt: '2026-05-10T12:00:00' });
     const first = r.saveManual(line(['старый']));
     const second = r.saveManual(line([]));
     r.applyGroupTags(new Map(), [first, second], ['поездка'], []);

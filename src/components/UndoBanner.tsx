@@ -67,7 +67,7 @@ const useStyles = makeStyles((c, t) =>
       borderRadius: 18,
       // the app's inverted color: on a screen of cards a plain surface melts into the interface
       backgroundColor: c.accent,
-      shadowColor: '#000',
+      shadowColor: c.shadow,
       shadowOpacity: 0.35,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },

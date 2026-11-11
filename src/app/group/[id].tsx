@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
@@ -16,6 +16,7 @@ import { KeyboardHideButton } from '@/components/KeyboardHideButton';
 import { OperationRow } from '@/components/OperationRow';
 import { GroupPicker } from '@/components/GroupPicker';
 import { Button, Card, IconButton } from '@/components/ui';
+import { Tap } from '@/components/Tap';
 import { applyGroupTags, deleteGroup, forgetGroupTagsDraft, getTransaction, operationsTags, saveManual, saveGroup, groupChildren, groupLines, type GroupTagsSnapshot } from '@/db/repo';
 import type { TxSource } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -228,11 +229,11 @@ export default function GroupScreen() {
             style={s.titleInput}
             returnKeyType="done"
           />
-          <Pressable onPress={() => setPickingDate(true)} style={[s.formRow, s.divider]} accessibilityLabel={t('group.date')}>
+          <Tap highlight onPress={() => setPickingDate(true)} style={[s.formRow, s.divider]} accessibilityLabel={t('group.date')}>
             <Icon name="calendar" size={20} color={c.muted} />
             <Text style={s.formText}>{formatDateTime(occurredAt, loc)}</Text>
             <Icon name="chevronRight" size={20} color={c.faint} />
-          </Pressable>
+          </Tap>
           <View style={[s.formRow, s.divider]}>
             <Icon name="note" size={20} color={c.muted} />
             <TextInput value={note} onChangeText={setNote} placeholder={t('group.note')} placeholderTextColor={c.faint} style={s.formInput} />

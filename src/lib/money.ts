@@ -2,7 +2,8 @@
 
 export function toTiyn(tenge: number | string): number {
   const n = typeof tenge === 'string' ? Number(tenge.replace(',', '.').replace(/\s/g, '')) : tenge;
-  if (!Number.isFinite(n)) throw new Error(`Не число: ${tenge}`);
+  // a developer message: callers turn a bad amount into their own words
+  if (!Number.isFinite(n)) throw new Error(`not a number: ${tenge}`);
   return Math.round(n * 100);
 }
 

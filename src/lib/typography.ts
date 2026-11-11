@@ -1,55 +1,10 @@
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from '@expo-google-fonts/inter';
-import {
-  Manrope_400Regular,
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
-} from '@expo-google-fonts/manrope';
 import type { TextStyle } from 'react-native';
 
 // Type scale: roles set size and line height; weight is the role's default and can be overridden
-// in place (fontWeight works because every family registers its weights under one name).
-
-export type FontChoice = 'system' | 'inter' | 'onest' | 'manrope';
-export const FONT_CHOICES: FontChoice[] = ['onest', 'inter', 'manrope', 'system'];
-
+// in place (fontWeight works because the family registers its weights under one name).
 // Onest, the app font, is embedded natively by the expo-font config plugin (app.json): it is there
-// from the first frame, nothing to load. Inter and Manrope are only for the dev-only comparison
-// switch and are loaded at runtime in QRych Dev without blocking the UI.
-
-/** useFonts() input for the dev comparison fonts: one family name per typeface, faces by weight */
-export const DEV_FONT_FAMILIES = [
-  {
-    fontFamily: 'Inter',
-    fontDefinitions: [
-      { path: Inter_400Regular, weight: 400 },
-      { path: Inter_500Medium, weight: 500 },
-      { path: Inter_600SemiBold, weight: 600 },
-      { path: Inter_700Bold, weight: 700 },
-    ],
-  },
-  {
-    fontFamily: 'Manrope',
-    fontDefinitions: [
-      { path: Manrope_400Regular, weight: 400 },
-      { path: Manrope_500Medium, weight: 500 },
-      { path: Manrope_600SemiBold, weight: 600 },
-      { path: Manrope_700Bold, weight: 700 },
-    ],
-  },
-];
-
-const FAMILY: Record<FontChoice, string | undefined> = {
-  system: undefined,
-  inter: 'Inter',
-  onest: 'Onest',
-  manrope: 'Manrope',
-};
+// from the first frame, nothing to load. (Inter and Manrope were compared in QRych Dev and removed 2026-11-11.)
+const FAMILY = 'Onest';
 
 // [size, weight, lineHeight]
 const SCALE = {
@@ -69,23 +24,18 @@ const SCALE = {
   tag: [10, '600', 12],
 } as const satisfies Record<string, readonly [number, TextStyle['fontWeight'], number]>;
 
+/**
+ * Emoji used as icons (category tiles, rows): not text to read, so they sit outside the roles, but in one
+ * place with them (C3 of the 2026-11-10 audit).
+ */
+export const EMOJI = { row: 20, tile: 22, big: 24 } as const;
+
 export type TypeRole = keyof typeof SCALE;
 export type Typography = Record<TypeRole, TextStyle> & { family: string | undefined };
 
-const cache = new Map<FontChoice, Typography>();
+const roles = Object.fromEntries(
+  Object.entries(SCALE).map(([role, [fontSize, fontWeight, lineHeight]]) => [role, { fontFamily: FAMILY, fontSize, fontWeight, lineHeight }]),
+) as Record<TypeRole, TextStyle>;
 
-export function typography(font: FontChoice): Typography {
-  let t = cache.get(font);
-  if (!t) {
-    const fontFamily = FAMILY[font];
-    const roles = Object.fromEntries(
-      Object.entries(SCALE).map(([role, [fontSize, fontWeight, lineHeight]]) => [
-        role,
-        { fontFamily, fontSize, fontWeight, lineHeight },
-      ]),
-    ) as Record<TypeRole, TextStyle>;
-    t = { ...roles, family: fontFamily };
-    cache.set(font, t);
-  }
-  return t;
-}
+/** The app's type scale in Onest. */
+export const TYPOGRAPHY: Typography = { ...roles, family: FAMILY };

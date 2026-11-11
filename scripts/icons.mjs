@@ -63,7 +63,6 @@ write('assets/icon.png', { bg: INK, fg: PAPER, glyph: 600 });
 write('assets/android-icon-foreground.png', { fg: PAPER, glyph: SAFE });
 write('assets/android-icon-background.png', { bg: INK, fg: INK, glyph: 1 });
 write('assets/android-icon-monochrome.png', { fg: '#FFFFFF', glyph: SAFE });
-write('assets/favicon.png', { size: 48, bg: INK, fg: PAPER, glyph: 30 });
 
 // splash: the glyph alone; the plugin paints the background per theme
 write('assets/splash-icon.png', { fg: INK_TEXT, glyph: 900 });

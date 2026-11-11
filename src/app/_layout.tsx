@@ -1,5 +1,4 @@
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import { useFonts } from 'expo-font';
 import { type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
@@ -23,7 +22,6 @@ import { collectorAvailable } from '@/lib/kaspiNotifications';
 import { useSettings } from '@/lib/settings';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
 import { perfMark, perfReport } from '@/lib/perf';
-import { DEV_FONT_FAMILIES } from '@/lib/typography';
 
 import migrations from '../../drizzle/migrations';
 
@@ -41,8 +39,6 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
   const devFailMigration = useSettings().devFailMigration;
-  // Onest is embedded natively; only the dev comparison fonts load here, without blocking anything
-  useFonts(__DEV__ ? DEV_FONT_FAMILIES : []);
   const c = usePalette();
   const type = useTypography();
   const { t } = useTranslation();

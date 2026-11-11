@@ -53,8 +53,6 @@ const NEUTRAL = {
 /** accent: null = monochrome, the text color itself is the accent */
 export const BASES = {
   ink: { hue: 75, chroma: 0.005, accent: null },
-  indigo: { hue: 280, chroma: 0.012, accent: { h: 278, dark: [0.7, 0.14], light: [0.52, 0.18] } },
-  slate: { hue: 245, chroma: 0.016, accent: { h: 238, dark: [0.72, 0.12], light: [0.54, 0.14] } },
 };
 
 /** [L, C, h] — money, states and weekend days in the list, shared by all bases (weekend: calm blue, never red or green) */
