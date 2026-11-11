@@ -72,6 +72,7 @@ src/lib/
   settings.ts            настройки (язык, тема, скрытие сумм шапки, dev-переключатели) в expo-sqlite/kv-store; неизвестные ключи при чтении отбрасываются
   motion.ts              длительность перелистывания месяцев, направление смены
   listSections.ts        группировка операций месяца по дням для главной, итоги дня и месяца; элементы списка (липкий заголовок + карточка)
+  backupSettings.ts      какие настройки едут в бэкапе (теги, места, цвета тегов, блоки статистики) и как читаются обратно
   backupSchedule.ts      когда автобэкап, имена файлов, какие из них свои, когда предупреждать на главной (backupAlert)
   calendar.ts            сетка месяца для календаря
   labels.ts              подписи плиток: перенос только между словами
@@ -89,6 +90,7 @@ src/components/KeyboardHideButton.tsx  iOS: кнопка над клавиату
 src/components/entry/   шаги ручного ввода: сумма, категория, детали, подсказки, поле тегов
 src/app/group/[id].tsx  экран группы операций; новые строки до Save лежат в src/lib/groupDraft.ts
 src/components/GroupPicker.tsx  выбор готовых операций для группы
+src/components/RescueScreen.tsx  экраны на крайний случай: ошибка при отрисовке (`ErrorBoundary` в `app/_layout.tsx`) и сбой миграции; файл базы и последний бэкап — в `db/backupFiles.ts`
 src/components/BackupAlert.tsx  карточка «Бэкапы не сохраняются» / «Бэкапа нет уже N дней» на главной (когда — lib/backupSchedule.ts)
 src/app/tags.tsx, places.tsx  настройки тегов и мест на общем `components/ValueList.tsx`
 src/app/tag.tsx         статистика тега: сумма за период и за всё время, график, категории, места, операции
