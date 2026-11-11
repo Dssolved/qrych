@@ -277,9 +277,16 @@ export default function AddScreen() {
       tags: withDraftTag(tags, tagDraft),
       occurredAt,
     };
-    if (!forGroup && !groupMode) saveManual(input, editId);
-    else if (draftKey != null) updateDraftLine(draftKey, input);
-    else addDraftLine(input);
+    try {
+      if (!forGroup && !groupMode) saveManual(input, editId);
+      else if (draftKey != null) updateDraftLine(draftKey, input);
+      else addDraftLine(input);
+    } catch {
+      // the guard lifts and what was entered stays: Save works again instead of going dead (AD6)
+      saving.current = false;
+      setProblem(t('add.saveFailed'));
+      return false;
+    }
     return true;
   };
   // in group mode Save gathers what was entered on the group's screen; an empty entry after "+" is just skipped

@@ -30,7 +30,7 @@ import { useLocale } from '@/i18n';
 import { formatDateTime, toLocalIso } from '@/lib/dates';
 import { thrownText } from '@/lib/errors';
 import { formatMoney } from '@/lib/money';
-import { parseQrUrl } from '@/lib/ofd';
+import { OfdError, parseQrUrl } from '@/lib/ofd';
 import { addScanLog } from '@/lib/scanLog';
 import { usePalette, useTypography } from '@/lib/theme';
 
@@ -226,10 +226,18 @@ export default function ScanScreen() {
       if (alive.current) router.replace({ pathname: '/transaction/[id]', params: { id: saved.id, notice } });
     } catch (e) {
       if (!alive.current) return;
-      v.foreign += 1;
-      lastForeign.current = data;
-      setMessage(thrownText(t, e));
-      setRejected(true);
+      // a code that is not a receipt is «не тот код»; anything else is a failure to save a real receipt (S1):
+      // the code is not remembered as rejected, so the same receipt can be scanned again right away
+      const foreign = e instanceof OfdError;
+      if (foreign) {
+        v.foreign += 1;
+        lastForeign.current = data;
+      } else {
+        v.logged = true;
+        addScanLog({ at: toLocalIso(new Date()), result: 'failed', error: e instanceof Error ? e.message : String(e), foreign: v.foreign, torch: v.torch });
+      }
+      setMessage(foreign ? thrownText(t, e) : t('scan.saveFailed'));
+      setRejected(foreign);
       setPhase('error');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // let the user move the camera away from a wrong code before trying again
