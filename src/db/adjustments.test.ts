@@ -156,3 +156,21 @@ describe('stats read what was paid', () => {
     expect(a.topProducts(month).reduce((s, x) => s + x.sum, 0)).toBe(301500);
   });
 });
+
+describe('«usually by this day» reads only the days by it', () => {
+  it('unitTotals and unitCategorySums with maxDay leave out the later days of each month', async () => {
+    const a = await import('./analytics');
+    sqlite.exec('DELETE FROM items; DELETE FROM transactions;');
+    const cat = (sqlite.prepare(`SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 1`).get() as { id: number }).id;
+    const add = (day: string, tenge: number) =>
+      r.saveManual({ kind: 'expense', amount: tenge * 100, categoryId: cat, note: null, store: null, counterparty: null, tags: [], occurredAt: `${day}T12:00:00` });
+    add('2026-09-05', 1000);
+    add('2026-09-14', 2000);
+    add('2026-09-15', 4000);
+    add('2026-10-30', 8000);
+    const totals = a.unitTotals('2026-09-01', '2026-11-01', 'expense', 'month', 14);
+    expect(totals).toEqual([{ unit: '2026-09', sum: 300000 }]);
+    expect(a.unitCategorySums('2026-09-01', '2026-11-01', 'expense', 'month', undefined, 14)).toEqual([{ unit: '2026-09', categoryId: cat, sum: 300000 }]);
+    expect(a.unitTotals('2026-09-01', '2026-11-01', 'expense', 'month').map((x) => x.sum)).toEqual([700000, 800000]);
+  });
+});
