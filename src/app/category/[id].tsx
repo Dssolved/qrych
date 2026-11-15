@@ -70,7 +70,6 @@ export default function CategoryScreen() {
   const long = period.kind === 'custom';
   const color = rootId == null ? c.faint : categoryColor(c, cats.colorKey(rootId)).color;
   const subs = useMemo(() => [...tl.sums].sort((a, b) => b.sum - a.sum), [tl.sums]);
-  const fullCount = tl.fullMonths.length;
 
   // against this category's own level — the same words and numbers as the Stats tab (docs/STATS_USUAL_BY_DAY.md),
   // and which subcategory moved it most
@@ -157,7 +156,7 @@ export default function CategoryScreen() {
                     <View style={s.track}>
                       <View style={[s.fill, { width: `${(x.sum / subs[0].sum) * 100}%`, backgroundColor: color }]} />
                     </View>
-                    {long && fullCount > 0 && <Text style={s.caption}>{t('stats.catPerMonth', { value: money(roundLevel(x.sum / fullCount), { currency: false }) })}</Text>}
+                    {long && tl.perMonthOf(x.categoryId, 'category') != null && <Text style={s.caption}>{t('stats.catPerMonth', { value: money(roundLevel(tl.perMonthOf(x.categoryId, 'category')!), { currency: false }) })}</Text>}
                   </View>
                 </View>
               );

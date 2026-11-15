@@ -174,3 +174,14 @@ describe('«usually by this day» reads only the days by it', () => {
     expect(a.unitTotals('2026-09-01', '2026-11-01', 'expense', 'month').map((x) => x.sum)).toEqual([700000, 800000]);
   });
 });
+
+describe('«Чаще всего покупаешь» counts purchases', () => {
+  it('one product on two lines of one receipt is one purchase', async () => {
+    const a = await import('./analytics');
+    const { periodAt } = await import('@/lib/period');
+    sqlite.exec(`UPDATE items SET name_raw = 'Пирог мясной', name = 'Пирог мясной'`);
+    const top = a.topProducts(periodAt('month', new Date(2026, 10, 13)));
+    expect(top).toHaveLength(1);
+    expect(top[0]).toMatchObject({ name: 'Пирог мясной', times: 1, sum: 301500 });
+  });
+});

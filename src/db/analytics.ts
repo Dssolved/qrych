@@ -132,21 +132,26 @@ export function merchantSums(p: Period, limit = 5) {
     .all();
 }
 
-/** Products bought most often (receipts only): same ntin, or the same raw name without one. */
+/**
+ * Products bought most often (receipts only): same ntin, or the same raw name without one. times: purchases (receipts),
+ * not receipt lines — three alike on one line are one purchase, one product on two lines too; its category is the one of
+ * the latest purchase (SQLite takes the other columns from the row of max()).
+ */
 export function topProducts(p: Period, limit = 5) {
   const key = sql`coalesce(${items.ntin}, ${items.nameRaw}, ${items.name})`;
   return db
     .select({
-      name: sql<string>`max(${items.name})`,
-      categoryId: sql<number | null>`max(${items.categoryId})`,
-      times: sql<number>`count(*)`,
+      last: sql<string>`max(${transactions.occurredAt})`,
+      name: items.name,
+      categoryId: items.categoryId,
+      times: sql<number>`count(distinct ${items.transactionId})`,
       sum: sql<number>`sum(${itemPaid})`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, 'expense'), eq(transactions.source, 'qr')))
     .groupBy(key)
-    .orderBy(desc(sql`count(*)`), desc(sql`sum(${itemPaid})`))
+    .orderBy(desc(sql`count(distinct ${items.transactionId})`), desc(sql`sum(${itemPaid})`))
     .limit(limit)
     .all();
 }

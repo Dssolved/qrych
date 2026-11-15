@@ -186,6 +186,14 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
     [...TABLES],
     `${key}|${weekNow}|${now}`,
   );
+  // a long period: category sums over its full months only, for «~X в месяц» (its partial months would inflate it)
+  const fullStart = period.kind === 'custom' && plan.full.length ? `${plan.full[0]}-01` : null;
+  const fullEnd = fullStart ? monthRange(plan.full.at(-1)!).end : null;
+  const fullSums = useDbQuery(
+    () => (fullStart && fullEnd ? categorySums({ kind: 'custom', start: fullStart, end: fullEnd }, kind) : []),
+    [...TABLES],
+    `${key}|${fullStart}|${fullEnd}`,
+  );
   // a year: the same dates of it and of the year before
   const win = useMemo(() => (period.kind === 'year' ? yearWindow(Number(period.start.slice(0, 4)), today, first) : null), [period, today, first]);
   const winKey = win ? `${kind}|${win.cur.start}|${win.cur.end}` : '';
@@ -368,6 +376,12 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
               ? { fact: (id) => year!.cur.get(id) ?? 0, level: year.prev }
               : null;
 
+    const inFull = within(fullSums);
+    const perMonth = { root: sumsBy(inFull, rootKey), category: sumsBy(inFull, (id) => id) };
+    /** A category's «~X в месяц» on a long period: its sum over the full months, by their count; null without any. */
+    const perMonthOf = (id: number | null, by: 'root' | 'category') =>
+      plan.full.length ? ((by === 'root' ? perMonth.root : perMonth.category).get(id) ?? 0) / plan.full.length : null;
+
     return {
       /** category sums of the period (within the scope) */
       sums,
@@ -378,6 +392,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
       compare,
       badgeOf,
       levels,
+      perMonthOf,
       /** the current month: where it ends up (expense only), and its usual month */
       forecast,
       current,
@@ -413,6 +428,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
     weekFact,
     win,
     winRows,
+    fullSums,
     current,
     now,
     currentMonth,

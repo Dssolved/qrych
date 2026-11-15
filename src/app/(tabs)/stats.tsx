@@ -269,7 +269,6 @@ const PeriodStats = memo(function PeriodStats({
   lastDay.setDate(lastDay.getDate() - 1);
   const qrUntil = qrSince && dayKey(lastDay) >= qrSince ? lastDay : today;
   const qrSinceText = qrSince ? formatDate(parseDay(qrSince), { day: 'numeric', month: 'long', year: 'numeric' }, loc) : '';
-  const fullCount = tl.fullMonths.length;
 
   const qrFew = !!qrSince && qrShare < 0.5;
   const qrNote = restReady && expense && qrSince && (
@@ -370,7 +369,7 @@ const PeriodStats = memo(function PeriodStats({
                     color={colorOf(drill)}
                     opacity={shadeList[i]}
                     change={changeOf(tl, x.categoryId, x.sum, 'category')}
-                    perMonth={long && fullCount > 0 ? x.sum / fullCount : null}
+                    perMonth={long ? tl.perMonthOf(x.categoryId, 'category') : null}
                     dimmed={selected != null && selected !== String(x.categoryId)}
                     income={!expense}
                     onPress={() => onSlice(String(x.categoryId))}
@@ -386,7 +385,6 @@ const PeriodStats = memo(function PeriodStats({
                     biggest={Math.max(buckets[0]?.sum ?? 0, pending)}
                     tl={tl}
                     long={long}
-                    fullCount={fullCount}
                     income={!expense}
                     dimmed={!lit(String(b.id))}
                     onOpen={() => openCategory(b.id)}
@@ -628,7 +626,6 @@ function Expandable({
   biggest,
   tl,
   long,
-  fullCount,
   income,
   dimmed,
   onOpen,
@@ -641,7 +638,6 @@ function Expandable({
   biggest: number;
   tl: Timeline;
   long: boolean;
-  fullCount: number;
   income: boolean;
   dimmed: boolean;
   onOpen: () => void;
@@ -670,7 +666,7 @@ function Expandable({
         biggest={biggest}
         color={color}
         change={changeOf(tl, id, sum, 'root')}
-        perMonth={long && fullCount > 0 ? sum / fullCount : null}
+        perMonth={long ? tl.perMonthOf(id, 'root') : null}
         dimmed={dimmed}
         income={income}
         onPress={hasSubs ? () => setOpen((o) => !o) : onOpen}
@@ -686,7 +682,8 @@ function Expandable({
                 <Text style={s.subName} numberOfLines={1}>
                   {x.categoryId === id ? cats.fullName(x.categoryId) : cats.name(x.categoryId)}
                 </Text>
-                <Text style={s.rowPercent}>{percent(x.sum, sum)}</Text>
+                {/* of all spending (income), like the rows around it: two kinds of percent in one column read wrong */}
+                <Text style={s.rowPercent}>{percent(x.sum, total)}</Text>
                 <Text style={s.subSum}>{money(x.sum)}</Text>
               </View>
             );
