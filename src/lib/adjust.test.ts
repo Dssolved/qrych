@@ -96,3 +96,28 @@ describe('settleTotal', () => {
     expect(settleTotal([], true)).toEqual({ total: 0, fix: null });
   });
 });
+
+describe('rounding corrections OFD passes as discounts or markups', () => {
+  it('are rounding, by name or by size, and stay off the lines', () => {
+    const items = [{ sum: 120542 }, { sum: 98000, adjustments: [{ kind: 'markup' as const, name: 'Коррекция округления', sum: 7 }] }];
+    const r = settleReceipt(items, [{ kind: 'discount', name: 'ROUND', sum: -42 }, { kind: 'discount', name: 'Акция', sum: -50 }], 218400);
+    expect(r.items.flatMap((it) => it.adjustments).filter((a) => a.kind !== 'rounding').map((a) => a.name)).toEqual([]);
+    // a 0,50 ₸ «promotion» on a receipt with tiyn is below what rounding can be: rounding too
+    expect(adjustmentLines(r.items)).toEqual([]);
+  });
+
+  it('a real discount keeps its line', () => {
+    const r = settleReceipt([{ sum: 100000 }], [{ kind: 'discount', name: 'Акция', sum: -5000 }], 95000);
+    expect(adjustmentLines(r.items)).toEqual([{ kind: 'discount', name: 'Акция', sum: -5000 }]);
+  });
+});
+
+describe('adjustmentLines', () => {
+  it('folds rounding into the largest line: shelf prices and lines add up to the total on sight', () => {
+    const items = [
+      { adjustments: [{ kind: 'discount' as const, name: 'Пятница', sum: -4906 }, { kind: 'rounding' as const, name: null, sum: -7 }] },
+      { adjustments: [{ kind: 'discount' as const, name: 'Пятница', sum: -687 }] },
+    ];
+    expect(adjustmentLines(items)).toEqual([{ kind: 'discount', name: 'Пятница', sum: -5600 }]);
+  });
+});

@@ -450,7 +450,7 @@ export function isSupportedQr(url: string): boolean {
 }
 
 /** How receipts' discounts, markups and rounding are read (lib/adjust.ts): a new one settles saved receipts again. */
-export const ADJUST_VERSION = 1;
+export const ADJUST_VERSION = 2;
 
 /**
  * Saved receipts made whole by the current parser, once per ADJUST_VERSION: read again from their saved

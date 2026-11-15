@@ -54,6 +54,19 @@ export const ROUNDING_PER_ITEM = 100;
 /** The most a receipt's rounding can be: 1 ₸ per item with tiyn, at least 1 ₸. */
 export const roundingLimit = (sums: readonly number[]) => Math.max(ROUNDING_PER_ITEM, sums.filter((s) => s % 100 !== 0).length * ROUNDING_PER_ITEM);
 
+/** A receipt's own rounding correction, which OFD passes as a discount or markup: «Коррекция округления», «ROUND». */
+const ROUNDING_NAME = /округл|round/i;
+
+/**
+ * What a discount or markup of a receipt really is: a named rounding correction, or one smaller than the receipt's
+ * rounding can be (a receipt-wide one), is rounding — not a line under the items (SOURCES, СКИФ ТРЕЙД and Magnum).
+ */
+export function classify(a: Adjustment, limit: number | null): Adjustment {
+  if (a.kind === 'rounding') return a;
+  if ((a.name && ROUNDING_NAME.test(a.name)) || (limit != null && Math.abs(a.sum) < limit)) return { kind: 'rounding', name: null, sum: a.sum };
+  return a;
+}
+
 type Line = { sum: number; adjustments?: Adjustment[] | null };
 
 /**
@@ -63,9 +76,10 @@ type Line = { sum: number; adjustments?: Adjustment[] | null };
  * difference was left; the receipt shows it as a line.
  */
 export function settleReceipt<T extends Line>(items: readonly T[], receiptWide: readonly Adjustment[], total: number): { items: (T & { adjustments: Adjustment[] })[]; mismatch: boolean } {
-  let lists = items.map((it) => (it.adjustments ?? []).filter((x) => x.sum !== 0));
   const sums = items.map((it) => it.sum);
-  for (const a of receiptWide) {
+  const limit = roundingLimit(sums);
+  let lists = items.map((it) => (it.adjustments ?? []).filter((x) => x.sum !== 0).reduce<Adjustment[]>((l, a) => addShare(l, classify(a, null)), []));
+  for (const a of receiptWide.map((x) => classify(x, limit))) {
     const parts = spread(sums, a.sum);
     lists = lists.map((l, i) => addShare(l, { ...a, sum: parts[i] }));
   }
@@ -73,7 +87,7 @@ export function settleReceipt<T extends Line>(items: readonly T[], receiptWide: 
   const rest = total - paid;
   let mismatch = false;
   if (rest !== 0 && items.length > 0) {
-    const rounding = Math.abs(rest) < roundingLimit(sums);
+    const rounding = Math.abs(rest) < limit;
     mismatch = !rounding;
     const share: Omit<Adjustment, 'sum'> = rounding ? { kind: 'rounding', name: null } : { kind: rest < 0 ? 'discount' : 'markup', name: null };
     const parts = spread(sums, rest);
@@ -101,9 +115,22 @@ export function settleTotal(items: readonly { sum: number; adjust?: number | nul
   };
 }
 
-/** The lines under a receipt's items: its discounts and markups summed over items, without rounding, in order of appearance. */
+/**
+ * The lines under a receipt's items: its discounts and markups summed over items, in order of appearance. Rounding is
+ * not a line of its own: it goes into the largest line, so shelf prices and lines add up to the total on sight
+ * (a removed item leaves «−56 ₸», not «−55,93 ₸»); with no lines it is not shown.
+ */
 export function adjustmentLines(items: readonly { adjustments?: Adjustment[] | null }[]): Adjustment[] {
   let out: Adjustment[] = [];
-  for (const it of items) for (const a of it.adjustments ?? []) if (a.kind !== 'rounding') out = addShare(out, a);
+  let rounding = 0;
+  for (const it of items)
+    for (const a of it.adjustments ?? []) {
+      if (a.kind === 'rounding') rounding += a.sum;
+      else out = addShare(out, a);
+    }
+  if (rounding && out.length) {
+    const i = out.reduce((best, a, k) => (Math.abs(a.sum) > Math.abs(out[best].sum) ? k : best), 0);
+    out[i] = { ...out[i], sum: out[i].sum + rounding };
+  }
   return out;
 }
