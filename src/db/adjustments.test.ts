@@ -142,3 +142,17 @@ describe('a discounted receipt loses an item', () => {
     expect(paid(id)).toBe(tx(id).total);
   });
 });
+
+describe('stats read what was paid', () => {
+  it('categories, tags and products of a discounted receipt add up to its total', async () => {
+    const a = await import('./analytics');
+    const { periodAt } = await import('@/lib/period');
+    const month = periodAt('month', new Date(2026, 10, 13));
+    sqlite.exec(`UPDATE items SET tags = '["пекарня"]'`);
+    const cats = a.categorySums(month, 'expense').reduce((s, x) => s + x.sum, 0);
+    expect(cats).toBe(a.periodTotal(month, 'expense'));
+    expect(cats).toBe(301500);
+    expect(a.tagSums(month, 'expense')).toEqual([{ tag: 'пекарня', sum: 301500, times: 1 }]);
+    expect(a.topProducts(month).reduce((s, x) => s + x.sum, 0)).toBe(301500);
+  });
+});

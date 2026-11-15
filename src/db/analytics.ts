@@ -24,6 +24,12 @@ export function monthRange(month: string): { start: string; end: string } {
   return { start: `${month}-01`, end: `${next}-01` };
 }
 
+/**
+ * What an item was paid: its shelf sum and its share of the receipt's discounts, markups and rounding
+ * (lib/adjust.ts). Every sum by category, tag, place or product reads this, so they add up to the totals.
+ */
+const itemPaid = sql<number>`(${items.sum} + ${items.adjust})`;
+
 const inMonth = (month: string) => {
   const { start, end } = monthRange(month);
   return and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end));
@@ -45,7 +51,7 @@ export const listMonthItemSums = (month: string) =>
     .select({
       transactionId: sql<number>`coalesce(${transactions.parentId}, ${transactions.id})`,
       categoryId: items.categoryId,
-      sum: items.sum,
+      sum: itemPaid,
       kind: transactions.kind,
       tags: items.tags,
     })
@@ -71,7 +77,7 @@ const counted = and(or(inArray(transactions.status, ['ok', 'pending']), countedE
 
 export function categorySums(p: Period, kind: Kind) {
   return db
-    .select({ categoryId: items.categoryId, sum: sql<number>`sum(${items.sum})` })
+    .select({ categoryId: items.categoryId, sum: sql<number>`sum(${itemPaid})` })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, kind)))
@@ -134,13 +140,13 @@ export function topProducts(p: Period, limit = 5) {
       name: sql<string>`max(${items.name})`,
       categoryId: sql<number | null>`max(${items.categoryId})`,
       times: sql<number>`count(*)`,
-      sum: sql<number>`sum(${items.sum})`,
+      sum: sql<number>`sum(${itemPaid})`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, 'expense'), eq(transactions.source, 'qr')))
     .groupBy(key)
-    .orderBy(desc(sql`count(*)`), desc(sql`sum(${items.sum})`))
+    .orderBy(desc(sql`count(*)`), desc(sql`sum(${itemPaid})`))
     .limit(limit)
     .all();
 }
@@ -149,12 +155,12 @@ export function topProducts(p: Period, limit = 5) {
 export function typeSums(p: Period, categoryIds: number[] | null, kind: Kind) {
   if (categoryIds?.length === 0) return [];
   return db
-    .select({ type: items.type, sum: sql<number>`sum(${items.sum})`, times: sql<number>`count(*)` })
+    .select({ type: items.type, sum: sql<number>`sum(${itemPaid})`, times: sql<number>`count(*)` })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds)))
     .groupBy(items.type)
-    .orderBy(desc(sql`sum(${items.sum})`))
+    .orderBy(desc(sql`sum(${itemPaid})`))
     .all();
 }
 
@@ -166,13 +172,13 @@ export function typeProducts(p: Period, categoryIds: number[] | null, kind: Kind
     .select({
       name: sql<string>`max(${items.name})`,
       times: sql<number>`count(*)`,
-      sum: sql<number>`sum(${items.sum})`,
+      sum: sql<number>`sum(${itemPaid})`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, kind), inCategories(categoryIds), eq(items.type, type)))
     .groupBy(key)
-    .orderBy(desc(sql`count(*)`), desc(sql`sum(${items.sum})`))
+    .orderBy(desc(sql`count(*)`), desc(sql`sum(${itemPaid})`))
     .limit(limit)
     .all();
 }
@@ -186,7 +192,7 @@ export function categoryPurchases(p: Period, categoryIds: number[] | null, kind:
       transactionId: items.transactionId,
       name: items.name,
       categoryId: items.categoryId,
-      sum: items.sum,
+      sum: itemPaid,
       occurredAt: transactions.occurredAt,
       storeName: transactions.storeName,
       note: transactions.note,
@@ -224,7 +230,7 @@ export function unitCategorySums(start: string, end: string, kind: Kind, unit: U
   if (categoryIds?.length === 0) return [];
   const u = unitOf(unit);
   return db
-    .select({ unit: u, categoryId: items.categoryId, sum: sql<number>`sum(${items.sum})` })
+    .select({ unit: u, categoryId: items.categoryId, sum: sql<number>`sum(${itemPaid})` })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(
@@ -268,14 +274,14 @@ export function placeSums(p: Period, categoryIds: number[] | null | undefined, k
   return db
     .select({
       name: transactions.storeName,
-      sum: sql<number>`sum(${items.sum})`,
+      sum: sql<number>`sum(${itemPaid})`,
       times: sql<number>`count(distinct ${transactions.id})`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, kind), categoryIds === undefined ? undefined : inCategories(categoryIds), sql`coalesce(${transactions.storeName}, '') <> ''`))
     .groupBy(transactions.storeName)
-    .orderBy(desc(sql`sum(${items.sum})`))
+    .orderBy(desc(sql`sum(${itemPaid})`))
     .limit(limit)
     .all();
 }
@@ -284,7 +290,7 @@ export function placeSums(p: Period, categoryIds: number[] | null | undefined, k
 export function withTopCategory<T extends { id: number }>(rows: T[]): (T & { categoryId: number | null })[] {
   if (!rows.length) return [];
   const lines = db
-    .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: items.sum })
+    .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: itemPaid })
     .from(items)
     .where(inArray(items.transactionId, rows.map((r) => r.id)))
     .all();
@@ -318,7 +324,7 @@ export const biggestOperations = (p: Period, kind: Kind, limit = 5) =>
 /** What went on each tag in a period, biggest first. An item with two tags counts in both. */
 export function tagSums(p: Period, kind: Kind) {
   const rows = db
-    .select({ id: items.transactionId, tags: items.tags, sum: items.sum })
+    .select({ id: items.transactionId, tags: items.tags, sum: itemPaid })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, kind), isNotNull(items.tags)))
@@ -339,7 +345,7 @@ export const taggedItems = (tag: string, kind: Kind) =>
     .select({
       itemId: items.id,
       transactionId: items.transactionId,
-      sum: items.sum,
+      sum: itemPaid,
       categoryId: items.categoryId,
       source: transactions.source,
       occurredAt: transactions.occurredAt,
