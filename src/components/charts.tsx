@@ -169,8 +169,8 @@ export type Bar = {
   value: number;
   /** full color: the selected period; the rest take a muted shade of the same color */
   strong?: boolean;
-  /** unfinished period: a dashed outline up to where it is heading, the actual part filled inside */
-  forecast?: number;
+  /** the period still going (the current month): a pale bar with a dashed edge — it will grow */
+  unfinished?: boolean;
   /** bars of a group (a year) sit together, a small gap between groups, the group's name under them */
   group?: string;
   /** a month still ahead: no bar, only a muted label */
@@ -189,12 +189,14 @@ type BarProps = {
 
 /** Muted bars: the same color, lighter (one style for months and years). */
 const MUTED = 0.32;
+/** the fill of a bar still growing (the current month), under its dashed edge */
+const UNFINISHED = 0.3;
 
 /** Vertical bars that grow in, grouped by year when the bars say so. */
 export function BarChart({ bars, height = 110, color, average, averageLabel, onPress }: BarProps) {
   const s = useStyles();
   const c = usePalette();
-  const max = Math.max(1, ...bars.map((b) => Math.max(b.value, b.forecast ?? 0)), average ?? 0);
+  const max = Math.max(1, ...bars.map((b) => b.value), average ?? 0);
   const groups: { name: string; bars: Bar[] }[] = [];
   for (const b of bars) {
     const name = b.group ?? '';
@@ -211,10 +213,12 @@ export function BarChart({ bars, height = 110, color, average, averageLabel, onP
           <View key={g.name} style={[s.group, { flex: g.bars.length, gap }]}>
             {g.bars.map((b) => (
               <Tap key={b.key} scaleTo={0.92} disabled={!onPress} style={s.barSlot} onPress={() => onPress?.(b.key)}>
-                {b.forecast != null && b.forecast > b.value && (
-                  <View style={[s.forecast, { height: (b.forecast / max) * height, borderColor: color, borderRadius: dense ? 3 : 6 }]} />
+                {!b.future && (
+                  <GrowingBar ratio={b.value / max} height={height} color={color} opacity={b.unfinished ? UNFINISHED : b.strong ? 1 : MUTED} radius={dense ? 3 : 6} />
                 )}
-                {!b.future && <GrowingBar ratio={b.value / max} height={height} color={color} opacity={b.strong ? 1 : MUTED} radius={dense ? 3 : 6} />}
+                {b.unfinished && b.value > 0 && (
+                  <View style={[s.unfinished, { height: (b.value / max) * height, borderColor: color, borderRadius: dense ? 3 : 6 }]} />
+                )}
               </Tap>
             ))}
           </View>
@@ -280,7 +284,7 @@ const useStyles = makeStyles((c, t) =>
     groups: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
     group: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
     barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
-    forecast: { position: 'absolute', left: 0, right: 0, bottom: 0, borderWidth: 1.5, borderStyle: 'dashed' },
+    unfinished: { position: 'absolute', left: 0, right: 0, bottom: 0, borderWidth: 1.5, borderStyle: 'dashed' },
     average: { position: 'absolute', left: 0, right: 0, height: 2 },
     averageLabel: { ...t.caption, color: c.muted, position: 'absolute', right: 0, bottom: 3, backgroundColor: c.surface, paddingHorizontal: 3, borderRadius: 4 },
     label: { ...t.caption, flex: 1, textAlign: 'center', color: c.muted, marginTop: 6 },

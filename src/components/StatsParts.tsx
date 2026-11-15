@@ -249,7 +249,7 @@ export function TrendCard({
     value: value(m),
     strong: data.strong.includes(m),
     future: m > data.currentMonth,
-    forecast: m === data.currentMonth && forecast != null ? forecast : undefined,
+    unfinished: m === data.currentMonth && showForecast,
   }));
   const focus = data.strong.length === 1 ? data.strong[0] : null;
   const head = [focus ? `${shortMonth(focus, loc)} · ${money(value(focus))}` : null, levelText].filter(Boolean).join(' · ');
@@ -315,18 +315,15 @@ export function LongTrendCard({
   const raw = stepBars(start, end, data.monthTotals, step, data.currentMonth);
   const fewMonths = step === 'month' && raw.length <= 12;
   const bars: Bar[] = raw.map((b) => {
-    let forecast: number | undefined;
-    if (b.partial && data.forecast) {
-      // the current month where it ends up, and the months after it in the bucket at a usual month (docs, 2.7)
-      const month = today.getMonth();
-      const after = step === 'month' ? 0 : step === 'quarter' ? 2 - (month % 3) : 11 - month;
-      forecast = b.value + (data.forecast.all - (data.monthTotals.get(data.currentMonth) ?? 0)) + data.forecast.usualMonth * after;
+    let unfinished = false;
+    if (b.partial) {
+      unfinished = true;
     }
     return {
       key: b.key,
       value: b.value,
       strong: true,
-      forecast,
+      unfinished,
       group: step === 'year' ? undefined : b.year,
       label: step === 'year' ? b.key : fewMonths ? shortMonth(b.key, loc) : undefined,
     };

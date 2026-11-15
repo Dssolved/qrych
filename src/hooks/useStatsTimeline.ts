@@ -360,6 +360,44 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
           return null;
       }
     };
+    /**
+     * The numbers of one category for the Stats tab's tiles when its slice is picked (by: a section with its
+     * subcategories, or one category): its comparison as the period's total has, the level it is compared with
+     * (by this day, usual, the month before, last year), and where it ends up in the current month.
+     */
+    const focusOf = (id: number | null, by: 'root' | 'category', sum: number): { change: number | null; level: number | null; forecast: number | null } => {
+      const pick = <V,>(root: Map<number | null, V>, category: Map<number | null, V>) => (by === 'root' ? root : category).get(id);
+      switch (compare.mode) {
+        case 'toDay': {
+          if (!toDay || !usual) return { change: null, level: null, forecast: null };
+          const fact = pick(factBy.root, factBy.category) ?? 0;
+          const level = pick(toDay.byRoot, toDay.byCategory) ?? 0;
+          const whole = pick(usual.byRoot, usual.byCategory) ?? 0;
+          // a fixed category ends up at least at its usual month (Д1); another adds what usually comes after today
+          const fixed = id != null && isFixed(id);
+          const forecast = period.kind === 'month' ? (fixed ? Math.max(fact, whole) : fact + Math.max(0, whole - level)) : null;
+          return { change: shownChange(fact, level), level, forecast };
+        }
+        case 'usual':
+        case 'empty': {
+          const level = usual ? (pick(usual.byRoot, usual.byCategory) ?? 0) : null;
+          return { change: compare.mode === 'usual' && level != null ? shownChange(sum, level) : null, level, forecast: null };
+        }
+        case 'incomeNow':
+          return { change: null, level: usual ? (pick(usual.byRoot, usual.byCategory) ?? 0) : null, forecast: null };
+        case 'prev': {
+          const level = compare.change != null ? (pick(prevBy.root, prevBy.category) ?? 0) : null;
+          return { change: level ? (sum - level) / level : null, level, forecast: null };
+        }
+        case 'year': {
+          if (!year) return { change: null, level: null, forecast: null };
+          const level = pick(year.prevRoot, year.prev) ?? 0;
+          return { change: shownChange(pick(year.curRoot, year.cur) ?? 0, level), level, forecast: null };
+        }
+        default:
+          return { change: null, level: null, forecast: null };
+      }
+    };
     /** What a subcategory is compared by and against, for «больше всего выросли» (null when nothing compares). */
     const levels: { fact: (id: number | null, sum: number) => number; level: Map<number | null, number> } | null =
       compare.mode === 'toDay' && toDay
@@ -387,6 +425,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
       usual,
       compare,
       badgeOf,
+      focusOf,
       levels,
       perMonthOf,
       /** the current month: where it ends up (expense only), and its usual month */

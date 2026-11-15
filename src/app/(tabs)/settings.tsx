@@ -116,15 +116,6 @@ function SettingsScreen() {
                 { value: 'failing', label: '3 days' },
               ]}
             />
-            <Text style={s.h}>Stats top · dev</Text>
-            <Segmented
-              value={settings.devStatsHero}
-              onChange={(devStatsHero) => updateSettings({ devStatsHero })}
-              options={[
-                { value: 'bar', label: 'month bar' },
-                { value: 'chip', label: 'words' },
-              ]}
-            />
             <Text style={s.h}>Rescue screens · dev</Text>
             <Button title="Crash while drawing" variant="danger" onPress={() => setCrash(true)} />
             <Button title="Pretend migration failed" variant="danger" onPress={() => updateSettings({ devFailMigration: true })} />

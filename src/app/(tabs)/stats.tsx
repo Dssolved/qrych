@@ -5,11 +5,11 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type DonutSegment, DonutChart, SplitBar } from '@/components/charts';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
 import { PeriodSwap } from '@/components/PeriodSwap';
-import { ChangeBadge, LongTrendCard, TrendCard, useCompareView, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
+import { ChangeBadge, LongTrendCard, percentText, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
 import { BiggestBlock, PlacesBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, Segmented } from '@/components/ui';
@@ -226,23 +226,42 @@ const PeriodStats = memo(function PeriodStats({
   const onSliceLong = (k: string) => {
     if (drill == null && k !== REST && k !== PENDING && canDrill(Number(k))) onFocus({ selected: null, drill: Number(k) });
   };
-  const onCenter = drill != null ? () => onFocus(selected ? { drill, selected: null } : NO_FOCUS) : selected ? () => onFocus(NO_FOCUS) : undefined;
+  // a hint under the donut (a tile's or the chip's meaning): one at a time, gone with a new focus
+  const [hint, setHint] = useState<{ key: string; of: string } | null>(null);
+  const focusKey = `${kind}|${drill}|${selected}`;
+  const shownHint = hint && hint.of === focusKey ? hint.key : null;
+  const toggleHint = (key: string) => setHint((h) => (h && h.of === focusKey && h.key === key ? null : { key, of: focusKey }));
+  const onCenter =
+    drill != null
+      ? () => onFocus(selected ? { drill, selected: null } : NO_FOCUS)
+      : selected
+        ? () => onFocus(NO_FOCUS)
+        : long
+          ? undefined
+          : () => toggleHint('chip');
 
   const share = (v: number, of: number) => t(expense ? 'stats.ofExpenses' : 'stats.ofIncome', { percent: percent(v, of) });
-  let center: { value: number; label: string; sub?: string; colored: boolean };
+  // what the top block is about: everything, or the picked category (its tiles and chip follow it)
+  let heroFocus: { id: number | null; by: 'root' | 'category'; sum: number } | null = null;
+  let center: { value: number; label: string | null; sub?: string; colored: boolean };
   if (drill != null) {
     const sub = subs.find((x) => String(x.categoryId) === selected);
+    heroFocus = sub ? { id: sub.categoryId, by: 'category', sum: sub.sum } : { id: drill, by: 'root', sum: drillSum };
     center = sub
-      ? { value: sub.sum, label: cats.fullName(sub.categoryId), sub: percent(sub.sum, drillSum), colored: false }
-      : { value: drillSum, label: `‹ ${cats.name(drill)}`, sub: share(drillSum, total), colored: false };
+      ? { value: sub.sum, label: cats.fullName(sub.categoryId), colored: false }
+      : { value: drillSum, label: `‹ ${cats.name(drill)}`, colored: false };
   } else if (selected === PENDING) center = { value: pending, label: t('stats.pending'), colored: false };
   else if (selected === REST) center = { value: restSum, label: t('stats.rest'), sub: share(restSum, total), colored: false };
   else {
     const b = buckets.find((x) => String(x.id) === selected);
+    if (b) heroFocus = { id: b.id, by: 'root', sum: b.sum };
     center = b
-      ? { value: b.sum, label: cats.name(b.id), sub: share(b.sum, total), colored: false }
-      : { value: total, label: expense ? t('summary.expenses') : t('summary.income'), colored: true };
+      ? { value: b.sum, label: cats.name(b.id), colored: false }
+      : // the tab says it is spending (income): the center needs no word for it, the chip says how it compares
+        { value: total, label: long ? (expense ? t('summary.expenses') : t('summary.income')) : null, colored: true };
   }
+  const heroNumbers = heroFocus ? tl.focusOf(heroFocus.id, heroFocus.by, heroFocus.sum) : null;
+  const chipChange = long || selected === PENDING || selected === REST ? null : heroFocus ? heroNumbers!.change : 'change' in tl.compare ? tl.compare.change : null;
 
   const openCategory = (id: number | null) =>
     openScreen({
@@ -286,23 +305,42 @@ const PeriodStats = memo(function PeriodStats({
   const blocks: Record<StatsBlock, ReactNode> = {
     overview: (
       <Card style={s.hero}>
-        <View style={s.heroTop}>
-          <DonutChart size={148} segments={segments} selectedKey={selected} onPress={onSlice} onLongPress={onSliceLong} onCenterPress={onCenter}>
+        <View style={[s.heroTop, !long && s.heroCentered]}>
+          <DonutChart size={long ? 148 : 168} segments={segments} selectedKey={selected} onPress={onSlice} onLongPress={onSliceLong} onCenterPress={onCenter}>
             <Text style={[s.centerValue, { color: center.colored ? moneyColor : c.text }]} numberOfLines={1} adjustsFontSizeToFit>
               {money(center.value, { currency: false })}
             </Text>
-            <Text style={s.centerLabel} numberOfLines={1}>
-              {center.label}
-            </Text>
+            {center.label && (
+              <Text style={s.centerLabel} numberOfLines={1}>
+                {center.label}
+              </Text>
+            )}
             {center.sub && (
               <Text style={s.centerSub} numberOfLines={1}>
                 {center.sub}
               </Text>
             )}
+            {chipChange != null && <ChangeChip change={chipChange} income={!expense} lit={shownHint === 'chip'} />}
           </DonutChart>
-          <View style={s.heroSide}>{long ? <LongNumbers tl={tl} kind={kind} /> : <HeroSide tl={tl} period={period} kind={kind} />}</View>
+          {long && (
+            <View style={s.heroSide}>
+              <LongNumbers tl={tl} kind={kind} />
+            </View>
+          )}
         </View>
-        {!long && <HeroMore tl={tl} period={period} kind={kind} other={other} />}
+        {!long && (
+          <HeroTiles
+            tl={tl}
+            period={period}
+            kind={kind}
+            other={other}
+            focus={heroFocus}
+            focusNumbers={heroNumbers}
+            chipChange={chipChange}
+            hint={shownHint}
+            onHint={toggleHint}
+          />
+        )}
         {long && expense && total > 0 && (
           <View style={{ gap: 6 }}>
             <SplitBar
@@ -489,159 +527,152 @@ function LeftLine({ kind, total, other }: { kind: Kind; total: number; other: nu
   );
 }
 
-/** «меньше обычного» / «больше обычного» / «как обычно» for a change: its key; null where there is none. */
-function verdictKey(d: number | null | undefined) {
-  if (d == null) return null;
-  const pct = Math.round(d * 100);
-  return pct === 0 ? ('compare.verdictSame' as const) : pct < 0 ? ('compare.verdictLess' as const) : ('compare.verdictMore' as const);
-}
-
-/**
- * The month (week, year) as one bar (docs/STATS_USUAL_BY_DAY.md, «верхний блок»): full width is the usual period,
- * the fill is what is spent, the tick is what usually is spent by today, the dashed tail is where it ends up.
- * null when there is nothing to draw it against.
- */
-function trackOf(tl: Timeline): { full: number; fill: number; tick: number | null; end: number | null } | null {
-  const c = tl.compare;
-  switch (c.mode) {
-    case 'toDay':
-      return tl.usual ? { full: tl.usual.total, fill: tl.total, tick: c.level, end: tl.forecast?.all ?? null } : null;
-    case 'usual':
-      return { full: c.level, fill: tl.total, tick: null, end: null };
-    case 'empty':
-      return { full: tl.usual?.total ?? c.level, fill: 0, tick: c.day ? c.level : null, end: null };
-    case 'early':
-      return tl.usual ? { full: tl.usual.total, fill: tl.total, tick: null, end: null } : null;
-    case 'incomeNow':
-      return c.level != null ? { full: c.level, fill: c.fact, tick: null, end: null } : null;
-    case 'prev':
-      return c.prevTotal != null ? { full: c.prevTotal, fill: tl.total, tick: null, end: null } : null;
-    case 'year':
-      return { full: c.level, fill: c.fact, tick: null, end: null };
-    default:
-      return null;
-  }
-}
-
-/** The bar of trackOf: a calm track, the fill in the verdict's color, the usual-by-today tick, the forecast dashed. */
-function Track({ track, color }: { track: NonNullable<ReturnType<typeof trackOf>>; color: string }) {
+/** The change in the donut's center: «−10%», green when spending is less than usual (income: more). */
+function ChangeChip({ change, income, lit }: { change: number; income: boolean; lit: boolean }) {
   const s = useStyles();
   const c = usePalette();
-  const scale = Math.max(1, track.full, track.fill, track.end ?? 0);
-  const pct = (v: number) => `${Math.min(100, (v / scale) * 100)}%` as const;
+  const pct = Math.round(change * 100);
+  const good = pct !== 0 && pct < 0 !== income;
+  const color = pct === 0 ? c.muted : good ? c.income : c.expense;
   return (
-    <View style={s.monthBar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[s.monthUsual, { width: pct(track.full) }]} />
-      {track.end != null && track.end > track.fill && (
-        <View style={[s.monthEnd, { left: pct(track.fill), width: pct(track.end - track.fill), borderColor: color }]} />
-      )}
-      <View style={[s.monthFill, { width: pct(track.fill), backgroundColor: color }]} />
-      {track.tick != null && <View style={[s.monthTick, { left: pct(track.tick), backgroundColor: c.text }]} />}
-      {/* where a usual month ends, when the forecast goes past it */}
-      {track.end != null && track.end > track.full && <View style={[s.monthTick, { left: pct(track.full), backgroundColor: c.muted }]} />}
+    <View style={[s.chip, { borderColor: lit ? color : 'transparent', backgroundColor: c.surfaceAlt }]}>
+      <Text style={[s.chipText, { color }]}>{percentText(change)}</Text>
     </View>
   );
 }
 
-/**
- * Right of the donut for a week, month or year: the comparison as a big number and a word or two. Two looks while
- * Artyom chooses (dev setting «Stats top»): bar — the number and a verdict, the bar under the donut tells the rest;
- * words — also «обычно к 15-му» and where the month ends up.
- */
-function HeroSide({ tl, period, kind }: { tl: Timeline; period: Period; kind: Kind }) {
-  const { t } = useTranslation();
-  const s = useStyles();
-  const money = useStatMoney();
-  const { devStatsHero } = useSettings();
-  const view = useCompareView(tl.compare, period, kind);
-  const cmp = tl.compare;
-  const change = 'change' in cmp ? cmp.change : null;
-  // a verdict where the caption is long; «к октябрю», «к 2025» are short enough to stay
-  const key = cmp.mode === 'toDay' || cmp.mode === 'usual' ? verdictKey(change) : null;
-  const words = key ? t(key) : cmp.mode === 'toDay' || cmp.mode === 'usual' ? null : view.caption;
-  const forecast = devStatsHero === 'chip' && cmp.mode === 'toDay' && tl.forecast ? t('compare.byEnd', { value: money(roundLevel(tl.forecast.all), { currency: false }) }) : null;
-  return (
-    <View>
-      <Text style={[s.heroNumber, { color: view.color }]}>{view.big}</Text>
-      {!!words && <Text style={s.heroCaption}>{words}</Text>}
-      {devStatsHero === 'chip' && view.sub && <Text style={s.heroCaption}>{view.sub}</Text>}
-      {forecast && <Text style={s.heroCaption}>{forecast}</Text>}
-    </View>
-  );
-}
+type Tile = { key: string; icon: IconName; value: string; label: string; color?: string; bar?: number; hint: string; dim?: boolean };
 
 /**
- * Under the donut: the month bar (in the «bar» look), and behind «Подробнее» the numbers in plain lines — usually by
- * today, the month and where it ends up, fixed and everyday, per day, what is left.
+ * Under the donut: the period's numbers as tiles — an icon, a number, a word (docs/STATS_USUAL_BY_DAY.md, the top
+ * block). A tap on a tile says in one line what the number is; a tap on the chip lights the tile it was compared
+ * with. A picked slice of the donut turns them into its own numbers.
  */
-function HeroMore({ tl, period, kind, other }: { tl: Timeline; period: Period; kind: Kind; other: number }) {
+function HeroTiles({
+  tl,
+  period,
+  kind,
+  other,
+  focus,
+  focusNumbers,
+  chipChange,
+  hint,
+  onHint,
+}: {
+  tl: Timeline;
+  period: Period;
+  kind: Kind;
+  other: number;
+  focus: { id: number | null; by: 'root' | 'category'; sum: number } | null;
+  focusNumbers: ReturnType<Timeline['focusOf']> | null;
+  chipChange: number | null;
+  hint: string | null;
+  onHint: (key: string) => void;
+}) {
   const { t } = useTranslation();
   const loc = useLocale();
   const s = useStyles();
   const c = usePalette();
   const money = useStatMoney();
-  const { devStatsHero } = useSettings();
-  const [open, setOpen] = useState(false);
-  const view = useCompareView(tl.compare, period, kind);
+  const cats = useCategories();
   const expense = kind === 'expense';
   const cmp = tl.compare;
   const amount = (v: number) => money(v, { currency: false });
   const level = (v: number) => money(roundLevel(v), { currency: false });
-  const track = devStatsHero === 'bar' ? trackOf(tl) : null;
-  const dayText =
-    cmp.mode === 'toDay' ? (period.kind === 'week' ? t('compare.weekdaysTo').split(',')[cmp.day - 1] : t('compare.dayOfMonth', { day: cmp.day })) : '';
-  const lines: string[] = [];
-  if (cmp.mode === 'toDay') {
-    lines.push(t('compare.lineToDay', { day: dayText, usual: level(cmp.level), fact: amount(tl.total) }));
-    if (tl.usual && tl.forecast) lines.push(t('compare.lineForecast', { usual: level(tl.usual.total), forecast: level(tl.forecast.all) }));
-  } else if (cmp.mode === 'usual') lines.push(t('compare.lineUsual', { usual: level(cmp.level), fact: amount(tl.total) }));
-  else if (cmp.mode === 'incomeNow' && cmp.level != null) lines.push(t('compare.lineIncome', { usual: level(cmp.level), fact: amount(cmp.fact) }));
-  else if (cmp.mode === 'prev' && cmp.prevTotal != null) lines.push(t('compare.linePrev', { prev: amount(cmp.prevTotal), fact: amount(tl.total) }));
-  else if (cmp.mode === 'year')
-    lines.push(
-      cmp.to
-        ? t('compare.inYearBy', { year: cmp.prevYear, date: formatDate(parseDay(cmp.to), { day: 'numeric', month: 'long' }, loc), value: amount(cmp.level) })
-        : t('compare.inYear', { year: cmp.prevYear, value: amount(cmp.level) }),
-    );
-  else if (view.caption && cmp.mode !== 'none') lines.push(view.caption);
-  const perDay = (expense ? tl.everyday : tl.total) / tl.elapsed;
-  const fill = view.color === c.text ? c.faint : view.color;
+  const sum = focus ? focus.sum : tl.total;
+  const days = Math.max(1, tl.elapsed);
+  const dayText = cmp.mode === 'toDay' ? (period.kind === 'week' ? t('compare.weekdaysTo').split(',')[cmp.day - 1] : t('compare.dayOfMonth', { day: cmp.day })) : '';
+  const tiles: Tile[] = [];
+
+  // what it is compared with
+  const lv = focus ? focusNumbers?.level : cmp.mode === 'toDay' || cmp.mode === 'usual' || cmp.mode === 'empty' || cmp.mode === 'year' ? cmp.level : cmp.mode === 'incomeNow' ? cmp.level : cmp.mode === 'prev' ? cmp.prevTotal : null;
+  if (lv != null && cmp.mode !== 'none' && cmp.mode !== 'early') {
+    if (cmp.mode === 'toDay') tiles.push({ key: 'usual', icon: 'usualByDay', value: level(lv), label: t('compare.byDay', { day: dayText }), hint: t('compare.hintByDay', { day: dayText }) });
+    else if (cmp.mode === 'year') {
+      const date = cmp.to ? formatDate(parseDay(cmp.to), { day: 'numeric', month: 'short' }, loc) : null;
+      tiles.push({ key: 'usual', icon: 'usualByDay', value: amount(lv), label: date ? `${cmp.prevYear} · ${date}` : String(cmp.prevYear), hint: t('compare.hintYear', { year: cmp.prevYear }) });
+    } else if (cmp.mode === 'prev') tiles.push({ key: 'usual', icon: 'usualByDay', value: amount(lv), label: t('compare.monthBefore'), hint: t('compare.hintPrev') });
+    else tiles.push({ key: 'usual', icon: 'usualByDay', value: `${cmp.mode === 'incomeNow' ? '~' : ''}${level(lv)}`, label: t('compare.usual'), hint: t(expense ? 'compare.hintUsual' : 'compare.hintUsualIncome') });
+  }
+  // where the month ends up (spending), or what is left to the usual (income)
+  const forecast = focus ? focusNumbers?.forecast : tl.forecast?.all;
+  if (expense && cmp.mode === 'toDay' && forecast != null && period.kind === 'month')
+    tiles.push({ key: 'forecast', icon: 'forecast', value: `~${level(forecast)}`, label: t('compare.forecast'), hint: t('compare.hintForecast') });
+  // nothing came yet: «до обычного» would only repeat «обычно»
+  if (!expense && cmp.mode === 'incomeNow' && lv != null && !focus && cmp.fact > 0) {
+    const diff = lv - cmp.fact;
+    tiles.push({
+      key: 'forecast',
+      icon: 'forecast',
+      value: `${diff > 0 ? '~' : '+'}${level(Math.abs(diff))}`,
+      label: t(diff > 0 ? 'compare.toUsual' : 'compare.overUsual'),
+      hint: t(diff > 0 ? 'compare.hintToUsual' : 'compare.hintOverUsual'),
+    });
+  }
+  // everyday spending (spending without the fixed), per day; for income and a picked slice — the sum per day
+  if (expense && !focus)
+    tiles.push({
+      key: 'everyday',
+      icon: 'everyday',
+      value: amount(tl.everyday),
+      label: `${amount(tl.everyday / days)}/${t('compare.day')}`,
+      bar: tl.total > 0 ? tl.everyday / tl.total : 0,
+      hint: t('compare.hintEveryday', { fixed: amount(tl.fixed) }),
+    });
+  else tiles.push({ key: 'everyday', icon: expense ? 'everyday' : 'price', value: amount(sum / days), label: `/${t('compare.day')}`, hint: t('compare.hintPerDay') });
+  // the month's balance: income minus spending; it is not a category's, so it fades when a slice is picked
+  const balance = expense ? other - tl.total : tl.total - other;
+  tiles.push({
+    key: 'balance',
+    icon: 'balance',
+    value: money(balance, { currency: false, sign: true }),
+    label: t('compare.balance'),
+    color: balance >= 0 ? c.income : c.expense,
+    hint: t('compare.hintBalance', { income: amount(expense ? other : tl.total), spent: amount(expense ? tl.total : other) }),
+    dim: !!focus,
+  });
+
+  // the chip's hint: how much more or less than the tile it is compared with
+  let hintText = tiles.find((x) => x.key === hint)?.hint ?? null;
+  if (hint === 'chip' && chipChange != null && lv != null) {
+    const shown = cmp.mode === 'prev' ? lv : roundLevel(lv);
+    const diff = (focus ? (cmp.mode === 'toDay' ? shown * (1 + chipChange) : sum) : cmp.mode === 'year' ? cmp.fact : tl.total) - shown;
+    const pct = Math.round(chipChange * 100);
+    hintText = pct === 0 ? t('compare.chipSame') : t(diff < 0 ? 'compare.chipLess' : 'compare.chipMore', { value: amount(Math.abs(diff)) });
+  }
+  const lit = hint === 'chip' ? 'usual' : hint;
+
   return (
-    <View style={{ gap: 10 }}>
-      {track && <Track track={track} color={fill} />}
-      <Tap onPress={() => setOpen((o) => !o)} hitSlop={8} style={s.moreRow} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <Text style={s.moreText}>{t(open ? 'compare.less' : 'compare.more')}</Text>
-        <Icon name={open ? 'collapse' : 'expand'} size={16} color={c.muted} />
-      </Tap>
-      {open && (
-        <Animated.View entering={FadeIn.duration(150)} style={{ gap: 8 }}>
-          {lines.map((line) => (
-            <Text key={line} style={s.moreLine}>
-              {line}
-            </Text>
-          ))}
-          {expense && tl.total > 0 && (
-            <View style={{ gap: 6 }}>
-              <SplitBar
-                parts={[
-                  { key: 'fixed', value: tl.fixed, color: c.faint },
-                  { key: 'everyday', value: tl.everyday, color: c.expense },
-                ]}
-              />
-              <View style={s.splitLabels}>
-                <Text style={s.splitText}>
-                  {t('stats.fixed')} <Text style={s.splitSum}>{money(tl.fixed)}</Text>
-                </Text>
-                <Text style={s.splitText}>
-                  {t('stats.everyday')} <Text style={s.splitSum}>{money(tl.everyday)}</Text>
-                </Text>
-              </View>
+    <View style={{ gap: 8 }}>
+      <View style={s.tiles}>
+        {tiles.map((x) => (
+          <Tap
+            key={x.key}
+            onPress={() => onHint(x.key)}
+            scaleTo={0.97}
+            accessibilityRole="button"
+            accessibilityHint={x.hint}
+            style={[s.tile, lit === x.key && { borderColor: c.text }, ((lit && lit !== x.key) || x.dim) && { opacity: 0.45 }]}>
+            <Icon name={x.icon} size={18} color={c.muted} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[s.tileValue, x.color && { color: x.color }]} numberOfLines={1} adjustsFontSizeToFit>
+                {x.value}
+              </Text>
+              {x.bar != null && (
+                <View style={s.tileBar}>
+                  <View style={{ width: `${Math.round(x.bar * 100)}%`, backgroundColor: c.expense }} />
+                </View>
+              )}
+              <Text style={s.tileLabel} numberOfLines={1}>
+                {x.label}
+              </Text>
             </View>
-          )}
-          <Text style={s.leftLine}>
-            {expense ? t('stats.perDayEveryday') : t('stats.perDay')} <Text style={s.splitSum}>{money(perDay)}</Text>
-          </Text>
-          <LeftLine kind={kind} total={tl.total} other={other} />
+          </Tap>
+        ))}
+      </View>
+      {hintText && (
+        <Animated.View entering={FadeIn.duration(150)}>
+          <Text style={s.hint}>{focus && hint !== 'balance' ? `${cats.name(focus.id)}: ${hintText}` : hintText}</Text>
         </Animated.View>
       )}
     </View>
@@ -865,15 +896,16 @@ const useStyles = makeStyles((c, t) =>
     splitSum: { color: c.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.border },
     leftLine: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
-    // the month bar of the top block
-    monthBar: { height: 12, borderRadius: 6, overflow: 'hidden', justifyContent: 'center' },
-    monthUsual: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: c.surfaceAlt },
-    monthFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6 },
-    monthEnd: { position: 'absolute', top: 0, bottom: 0, borderWidth: 1.5, borderStyle: 'dashed', borderLeftWidth: 0, borderTopRightRadius: 6, borderBottomRightRadius: 6 },
-    monthTick: { position: 'absolute', top: -2, bottom: -2, width: 2, marginLeft: -1, borderRadius: 1 },
-    moreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'center', paddingVertical: 2 },
-    moreText: { ...t.footnote, color: c.muted },
-    moreLine: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
+    // the top block: the donut alone in the middle, a chip in it, tiles under it
+    heroCentered: { justifyContent: 'center' },
+    chip: { marginTop: 4, borderRadius: 10, borderWidth: 1.5, paddingHorizontal: 8, paddingVertical: 1 },
+    chipText: { ...t.footnote, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    tile: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surfaceAlt, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent', paddingHorizontal: 10, paddingVertical: 8 },
+    tileValue: { ...t.callout, fontWeight: '700', color: c.text, fontVariant: ['tabular-nums'] },
+    tileLabel: { ...t.caption, color: c.muted },
+    tileBar: { flexDirection: 'row', height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: c.border, marginVertical: 3 },
+    hint: { ...t.footnote, color: c.text, textAlign: 'center' },
     empty: { ...t.subhead, color: c.muted, textAlign: 'center', marginVertical: 24 },
     listCard: { padding: 0, overflow: 'hidden' },
     cardTitle: { ...t.headline, color: c.text },
