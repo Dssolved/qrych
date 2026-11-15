@@ -400,6 +400,7 @@ export const en: Resources = {
     biggestHint: 'The five largest operations',
     weekdays: 'By weekday',
     weekdaysHint: 'Which days take the most',
+    weekdaysNote: 'an average day · without fixed',
   },
   category: { none: 'Uncategorized' },
   bank: {

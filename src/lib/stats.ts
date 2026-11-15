@@ -435,3 +435,28 @@ export function groupLabel(name: string, groupBars: number, allBars: number): st
   return /^\d{4}$/.test(name) && share < 0.12 && groupBars < 3 ? `’${name.slice(2)}` : name;
 }
 
+
+// ---------- days of the week ----------
+
+/**
+ * Everyday spending on an average Monday, Tuesday… of [start, end): each weekday's sum over the days of the period,
+ * divided by how many such days it has — a month has five Mondays and four Sundays, and rent on a Monday is no habit,
+ * so fixed categories are left out. Monday first; null for a weekday the period does not have.
+ */
+export function weekdayAverages(daySums: { unit: string; categoryId: number | null; sum: number }[], start: string, end: string, isFixed: (id: number) => boolean): (number | null)[] {
+  const sums = Array.from({ length: 7 }, () => 0);
+  const counts = Array.from({ length: 7 }, () => 0);
+  const weekday = (d: Date) => (d.getDay() + 6) % 7;
+  const [y, m, d] = start.split('-').map(Number);
+  for (let day = new Date(y, m - 1, d); ; day.setDate(day.getDate() + 1)) {
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    if (key >= end) break;
+    counts[weekday(day)] += 1;
+  }
+  for (const r of daySums) {
+    if (r.categoryId != null && isFixed(r.categoryId)) continue;
+    const [ry, rm, rd] = r.unit.split('-').map(Number);
+    sums[weekday(new Date(ry, rm - 1, rd))] += r.sum;
+  }
+  return sums.map((s, i) => (counts[i] ? s / counts[i] : null));
+}

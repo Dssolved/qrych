@@ -174,3 +174,23 @@ describe('the window a year is compared over', () => {
     expect(s.yearWindow(2026, new Date(2026, 10, 14), null)).toBeNull();
   });
 });
+
+describe('days of the week: an average day, everyday only', () => {
+  it('divides by how many such days the period has and leaves rent out', () => {
+    // November 2026: Sunday the 1st, five Sundays and Mondays, four of the rest
+    const rows = [
+      { unit: '2026-11-02', categoryId: 20, sum: 150_000 * T }, // rent on a Monday: fixed, left out
+      { unit: '2026-11-02', categoryId: 10, sum: 5_000 * T },
+      { unit: '2026-11-09', categoryId: 10, sum: 5_000 * T },
+      { unit: '2026-11-07', categoryId: 3, sum: 8_000 * T }, // a Saturday
+    ];
+    const avg = s.weekdayAverages(rows, '2026-11-01', '2026-12-01', isFixed);
+    expect(avg[0]).toBe(2_000 * T); // 10 000 over five Mondays
+    expect(avg[5]).toBe(2_000 * T); // 8 000 over four Saturdays
+    expect(avg[6]).toBe(0);
+  });
+
+  it('a weekday the period does not have yet is null', () => {
+    expect(s.weekdayAverages([], '2026-11-02', '2026-11-04', isFixed)).toEqual([0, 0, null, null, null, null, null]);
+  });
+});

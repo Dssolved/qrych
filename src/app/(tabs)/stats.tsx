@@ -462,7 +462,7 @@ const PeriodStats = memo(function PeriodStats({
     tags: restReady && <TagsBlock period={period} kind={kind} color={moneyColor} />,
     places: restReady && <PlacesBlock period={period} kind={kind} />,
     biggest: restReady && <BiggestBlock period={period} kind={kind} />,
-    weekdays: restReady && <WeekdaysBlock period={period} kind={kind} color={moneyColor} />,
+    weekdays: restReady && <WeekdaysBlock period={period} kind={kind} color={moneyColor} today={today} />,
   };
 
   return (

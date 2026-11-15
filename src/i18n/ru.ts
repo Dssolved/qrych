@@ -398,6 +398,7 @@ export const ru = {
     biggestHint: 'Пять самых больших операций',
     weekdays: 'По дням недели',
     weekdaysHint: 'В какие дни уходит больше всего',
+    weekdaysNote: 'в среднем за день · без обязательных',
   },
   category: { none: 'Без категории' },
   bank: {
