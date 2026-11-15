@@ -18,6 +18,7 @@ import m0013 from './0013_awesome_stick.sql';
 import m0014 from './0014_left_major_mapleleaf.sql';
 import m0015 from './0015_group_source.sql';
 import m0016 from './0016_products.sql';
+import m0017 from './0017_item_adjustments.sql';
 
   export default {
     journal,
@@ -38,7 +39,8 @@ m0012,
 m0013,
 m0014,
 m0015,
-m0016
+m0016,
+m0017
     }
   }
   

@@ -9,6 +9,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+import type { Adjustment } from '@/lib/adjust';
 import type { ProductType } from '@/lib/productTypes';
 
 // Money is stored as integer tiyn (1 ₸ = 100 tiyn) to avoid float rounding.
@@ -112,6 +113,10 @@ export const items = sqliteTable(
     unit: text('unit'),
     price: integer('price').notNull(),
     sum: integer('sum').notNull(),
+    // the item's share of the receipt's discounts, markups and rounding (lib/adjust.ts): paid = sum + adjust;
+    // a receipt's total is what its items were paid. adjust is their sum, kept for the stats' SQL
+    adjust: integer('adjust').notNull().default(0),
+    adjustments: text('adjustments', { mode: 'json' }).$type<Adjustment[]>(),
     categoryId: integer('category_id').references(() => categories.id),
     categorySource: text('category_source').$type<CategorySource>(),
     // on the smallest unit, like a category: a receipt's tag covers what it was put on, not the whole sum
