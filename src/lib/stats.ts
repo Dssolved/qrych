@@ -323,62 +323,8 @@ export function yearWindow(year: number, today: Date, firstDay: string | null): 
   return { cur: { start: from(year), end: after(year) }, prev: { start: from(year - 1), end: after(year - 1) }, fromMonth };
 }
 
-// ---------- the current, unfinished month ----------
-
-/** A forecast is shown from this day of the month on; before it the pace means nothing yet. */
+/** An unfinished month is compared by this day, and has a forecast, from this day of it on (a year too); before it the base is too small. */
 export const FORECAST_FROM_DAY = 7;
-
-/**
- * Where the unfinished period ends up at the current pace: fixed spending at its usual level (or what
- * is already paid, if more), everyday spending as spent so far per day times the days of the period.
- */
-export function forecast({
-  total,
-  fixed,
-  usualFixed,
-  elapsed,
-  days,
-}: {
-  total: number;
-  fixed: number;
-  usualFixed: number | null | undefined;
-  elapsed: number;
-  days: number;
-}): number {
-  const everyday = Math.max(0, total - fixed);
-  return Math.max(fixed, usualFixed ?? 0) + (everyday / Math.max(1, elapsed)) * days;
-}
-
-/**
- * Forecast of the current month for the trend chart, whatever period is selected: its fixed part at
- * the level of the months before it that have data (up to six), everyday at the pace. Null before the
- * FORECAST_FROM_DAY-th day. everyday: only the everyday part is charted.
- */
-export function monthForecast(
-  month: string,
-  totals: Map<string, number>,
-  fixed: Map<string, number>,
-  today: Date,
-  everyday = false,
-): number | null {
-  const day = today.getDate();
-  if (day < FORECAST_FROM_DAY) return null;
-  const days = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const before = monthsBetween(shiftMonthKey(month, -USUAL_UNITS.month) + '-01', `${month}-01`).filter((m) => (totals.get(m) ?? 0) > 0);
-  const usualFixed = before.length ? before.reduce((a, m) => a + (fixed.get(m) ?? 0), 0) / before.length : null;
-  const total = totals.get(month) ?? 0;
-  // nothing recorded yet: a forecast would be the usual fixed part alone, which reads as a real pace
-  if (total === 0) return null;
-  const paidFixed = fixed.get(month) ?? 0;
-  if (everyday) return (Math.max(0, total - paidFixed) / day) * days;
-  return forecast({ total, fixed: paidFixed, usualFixed, elapsed: day, days });
-}
-
-const shiftMonthKey = (month: string, delta: number) => {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(y, m - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
 
 // ---------- long periods ----------
 

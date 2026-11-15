@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ChangeBadge, LongTrendCard, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
+import { ChangeBadge, LongTrendCard, TrendCard, useCompareView, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
 import { Tap } from '@/components/Tap';
 import { Card, EmojiTile } from '@/components/ui';
 import { categoryPurchases, periodTotal, placeSums, typeProducts, typeSums } from '@/db/analytics';
@@ -18,7 +18,7 @@ import type { ProductType } from '@/lib/productTypes';
 import { formatDay } from '@/lib/dates';
 import { openScreen } from '@/lib/nav';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
-import { BADGE_MIN_CHANGE, badge, biggestMover, change, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
+import { biggestMover, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { EMOJI } from '@/lib/typography';
 
@@ -72,26 +72,21 @@ export default function CategoryScreen() {
   const subs = useMemo(() => [...tl.sums].sort((a, b) => b.sum - a.sum), [tl.sums]);
   const fullCount = tl.fullMonths.length;
 
-  // against the usual level of this category, and which subcategory moved it most
-  const usual = tl.usual;
-  const delta = usual && (tl.state === 'pace' || tl.state === 'done') ? change(tl.totalComparable, usual.total) : null;
+  // against this category's own level — the same words and numbers as the Stats tab (docs/STATS_USUAL_BY_DAY.md),
+  // and which subcategory moved it most
+  const view = useCompareView(tl.compare, period, kind);
+  const delta = 'change' in tl.compare ? tl.compare.change : null;
   let plate: string | null = null;
-  if (delta != null && usual) {
-    if (Math.abs(delta) < BADGE_MIN_CHANGE) plate = t('stats.asUsual');
-    else {
-      const caption =
-        period.kind === 'year'
-          ? `${t('stats.usualYear')} · ${t('stats.lastYear', { value: money(roundLevel(usual.total), { currency: false }) })}`
-          : `${t(period.kind === 'week' ? 'stats.usualWeek' : 'stats.usualMonth')} — ${t('stats.usually', { value: money(roundLevel(usual.total), { currency: false }) })}`;
-      plate = `${delta > 0 ? '↑' : '↓'} ${Math.round(Math.abs(delta) * 100)}% ${caption}`;
-      if (children.length > 0) {
-        const comparable = subs.map((x) => ({ categoryId: x.categoryId, sum: tl.comparable(x.sum, cats.isFixed(x.categoryId), usual.byCategory.get(x.categoryId)) }));
-        const mover = biggestMover(comparable, usual.byCategory, ids ?? [], delta > 0 ? 1 : -1);
-        if (mover != null && mover !== rootId) plate += `. ${t(delta > 0 ? 'stats.grewMost' : 'stats.fellMost', { name: cats.name(mover) })}`;
-      }
+  if (tl.compare.mode !== 'none') {
+    plate = view.big === '—' ? view.caption : [`${view.big} ${view.caption}`, view.sub].filter(Boolean).join(' — ');
+    if (delta != null && Math.round(delta * 100) !== 0 && tl.levels && children.length > 0) {
+      const lv = tl.levels;
+      const moved = subs.map((x) => ({ categoryId: x.categoryId, sum: lv.fact(x.categoryId, x.sum) }));
+      const mover = biggestMover(moved, lv.level, ids ?? [], delta > 0 ? 1 : -1);
+      if (mover != null && mover !== rootId) plate += `. ${t(delta > 0 ? 'stats.grewMost' : 'stats.fellMost', { name: cats.name(mover) })}`;
     }
   }
-  const plateColor = delta == null || Math.abs(delta) < BADGE_MIN_CHANGE ? c.muted : delta > 0 !== income ? c.expense : c.income;
+  const plateColor = view.color === c.text ? c.muted : view.color;
 
   const avgMonth = long ? monthlyAverage(tl.fullMonths, tl.monthTotals) : null;
   const years = useMemo(() => (long ? yearlyAverages(tl.fullMonths, tl.monthTotals) : []), [long, tl.fullMonths, tl.monthTotals]);
@@ -146,8 +141,7 @@ export default function CategoryScreen() {
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.subcategories')}</Text>
             {subs.map((x) => {
-              const u = usual?.byCategory.get(x.categoryId);
-              const d = usual && (tl.state === 'pace' || tl.state === 'done') ? badge(tl.comparable(x.sum, cats.isFixed(x.categoryId), u), u) : null;
+              const d = tl.badgeOf(x.categoryId, 'category', x.sum);
               return (
                 <View key={String(x.categoryId)} style={[s.row, s.rowBorder]}>
                   <Text style={s.rowIcon}>{cats.icon(x.categoryId)}</Text>
@@ -156,7 +150,7 @@ export default function CategoryScreen() {
                       <Text style={s.rowName} numberOfLines={1}>
                         {x.categoryId === rootId ? cats.fullName(x.categoryId) : cats.name(x.categoryId)}
                       </Text>
-                      {d != null && <ChangeBadge change={d} income={income} />}
+                      {d != null && <ChangeBadge badge={d} income={income} />}
                       <Text style={s.rowPercent}>{percent(x.sum, total)}</Text>
                       <Text style={s.rowSum}>{money(x.sum)}</Text>
                     </View>

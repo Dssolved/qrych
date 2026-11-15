@@ -478,6 +478,30 @@ export const ru = {
     fixedSubHint: 'Только эта подкатегория: абонемент, коммуналка — то, на что почти не влияешь',
     fixedBySection: 'Весь раздел «{{name}}» обязательный',
   },
+  // how a period compares (docs/STATS_USUAL_BY_DAY.md): its own section, the stats one is long enough
+  compare: {
+    // «usually by this day» (docs/STATS_USUAL_BY_DAY.md): «к обычному к 14-му», «обычно к четвергу — 8 000»
+    toDay: 'к обычному к {{day}}',
+    usuallyToDay: 'обычно к {{day}} — {{value}}',
+    dayOfMonth: '{{day}}-му',
+    // dative forms, comma-separated (one key each keeps the typed keys within TypeScript's depth): Monday first, January first
+    weekdaysTo: 'понедельнику,вторнику,среде,четвергу,пятнице,субботе,воскресенью',
+    monthsTo: 'январю,февралю,марту,апрелю,маю,июню,июлю,августу,сентябрю,октябрю,ноябрю,декабрю',
+    // the month before, for income: «+5% к октябрю»
+    toMonth: 'к {{month}}',
+    // a year against the one before over the same dates: «с 1 июля · к 2025 к 14 ноября», «в 2025 к 14 ноября — 900 000»
+    toYear: 'к {{year}}',
+    toYearBy: 'к {{year}} к {{date}}',
+    fromDate: 'с {{date}}',
+    inYear: 'в {{year}} — {{value}}',
+    inYearBy: 'в {{year}} к {{date}} — {{value}}',
+    inYearByShort: 'в {{year}} к {{date}}',
+    // income of an unfinished month: big «~309 000», then these
+    incomeUsualMonth: 'обычно за месяц',
+    incomeLeft: 'ещё ~{{value}} до обычного',
+    incomeMore: 'на {{value}} больше обычного',
+    incomeNothing: 'пока ничего не пришло',
+  },
   stats: {
     customize: 'Настроить блоки',
     empty: 'За этот период пока пусто',
@@ -502,11 +526,7 @@ export const ru = {
     subcategories: 'Подкатегории',
     usualMonth: 'к обычному месяцу',
     usualWeek: 'к обычной неделе',
-    usualYear: 'месяц к прошлому году',
-    paceMonth: 'по темпу к обычному месяцу',
-    paceWeek: 'по темпу к обычной неделе',
     usually: 'обычно {{value}}',
-    lastYear: 'в прошлом году — {{value}} в месяц',
     monthStarted: '{{month}} только начался',
     weekStarted: 'Неделя только началась',
     perDayEveryday: 'в день на повседневное',
@@ -523,7 +543,7 @@ export const ru = {
     onAverage: 'в среднем {{value}}',
     avgShort: 'ср.',
     usualShort: 'обычно',
-    forecast: '{{month}}: по темпу выйдет ~{{value}}',
+    forecast: '{{month}}: выйдет ~{{value}}',
     open: 'Открыть «{{name}}»',
     byReceipts_one: 'по чекам QR · {{count}} чек',
     byReceipts_few: 'по чекам QR · {{count}} чека',

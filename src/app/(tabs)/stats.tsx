@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
 import { PeriodSwap } from '@/components/PeriodSwap';
-import { ChangeBadge, LongTrendCard, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
+import { ChangeBadge, LongTrendCard, TrendCard, useCompareView, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
 import { BiggestBlock, PlacesBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, Segmented } from '@/components/ui';
@@ -19,7 +19,7 @@ import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
 import { useCategories } from '@/hooks/useCategories';
 import { useMonthSwipe } from '@/hooks/useMonthSwipe';
-import { type Timeline, useStatsTimeline } from '@/hooks/useStatsTimeline';
+import { type Badge, type Timeline, useStatsTimeline } from '@/hooks/useStatsTimeline';
 import { useLocale } from '@/i18n';
 import { formatDate } from '@/lib/dates';
 import { direction } from '@/lib/motion';
@@ -39,8 +39,6 @@ import { usePerfMount } from '@/lib/perf';
 import { useSettings } from '@/lib/settings';
 import type { StatsBlock } from '@/lib/statsBlocks';
 import {
-  badge,
-  change,
   foldSmall,
   monthlyAverage,
   percent,
@@ -371,7 +369,7 @@ const PeriodStats = memo(function PeriodStats({
                     biggest={subs[0].sum}
                     color={colorOf(drill)}
                     opacity={shadeList[i]}
-                    change={changeOf(tl, x.categoryId, x.sum, cats.isFixed(x.categoryId), 'category')}
+                    change={changeOf(tl, x.categoryId, x.sum, 'category')}
                     perMonth={long && fullCount > 0 ? x.sum / fullCount : null}
                     dimmed={selected != null && selected !== String(x.categoryId)}
                     income={!expense}
@@ -476,54 +474,23 @@ const PeriodStats = memo(function PeriodStats({
   );
 });
 
-/** Change of a category against its own usual level, if worth a badge. */
-function changeOf(tl: Timeline, id: number | null, sum: number, fixed: boolean, by: 'root' | 'category') {
-  if (!tl.usual || (tl.state !== 'pace' && tl.state !== 'done')) return null;
-  const usual = (by === 'root' ? tl.usual.byRoot : tl.usual.byCategory).get(id) ?? 0;
-  return badge(tl.comparable(sum, fixed, usual), usual);
-}
+/** A category's mark against its own level (docs/STATS_USUAL_BY_DAY.md): percent in a finished period, tenge by this day. */
+const changeOf = (tl: Timeline, id: number | null, sum: number, by: 'root' | 'category') => tl.badgeOf(id, by, sum);
 
-/** Right of the donut for a week, month or year: against the usual level, and everyday spending per day. */
+/** Right of the donut for a week, month or year: how the total compares, and spending (income) per day. */
 function UsualNumbers({ tl, period, kind }: { tl: Timeline; period: Period; kind: Kind }) {
   const { t } = useTranslation();
-  const loc = useLocale();
   const s = useStyles();
-  const c = usePalette();
   const money = useStatMoney();
   const expense = kind === 'expense';
-  // a month or week with nothing recorded (a future one, or a gap) has nothing to compare: no "-100%"
-  const empty = tl.total === 0 && period.kind !== 'year';
-  const d = tl.usual && tl.state !== 'early' && !empty ? change(tl.totalComparable, tl.usual.total) : null;
-  // less spending is good, more income is good
-  const color = d == null || Math.round(d * 100) === 0 ? c.text : d < 0 === expense ? c.income : c.expense;
-  let caption: string;
-  let sub: string | null = null;
-  if (tl.state === 'early') {
-    caption =
-      period.kind === 'week'
-        ? t('stats.weekStarted')
-        : t('stats.monthStarted', { month: formatDate(parseDay(period.start), { month: 'long' }, loc).replace(/^./, (x) => x.toUpperCase()) });
-  } else if (tl.usual && empty) caption = t('stats.usually', { value: money(roundLevel(tl.usual.total), { currency: false }) });
-  else if (!tl.usual || d == null) caption = t('stats.noPrev');
-  else {
-    caption =
-      period.kind === 'year'
-        ? t('stats.usualYear')
-        : period.kind === 'week'
-          ? t(tl.state === 'pace' ? 'stats.paceWeek' : 'stats.usualWeek')
-          : t(tl.state === 'pace' ? 'stats.paceMonth' : 'stats.usualMonth');
-    sub =
-      period.kind === 'year'
-        ? t('stats.lastYear', { value: money(roundLevel(tl.usual.total), { currency: false }) })
-        : t('stats.usually', { value: money(roundLevel(tl.usual.total), { currency: false }) });
-  }
+  const view = useCompareView(tl.compare, period, kind);
   const perDay = (expense ? tl.everyday : tl.total) / tl.elapsed;
   return (
     <>
       <View>
-        <Text style={[s.heroNumber, { color }]}>{d == null ? '—' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(Math.round(d * 100))}%`}</Text>
-        <Text style={s.heroCaption}>{caption}</Text>
-        {sub && <Text style={s.heroCaption}>{sub}</Text>}
+        <Text style={[s.heroNumber, { color: view.color }]}>{view.big}</Text>
+        <Text style={s.heroCaption}>{view.caption}</Text>
+        {view.sub && <Text style={s.heroCaption}>{view.sub}</Text>}
       </View>
       <View>
         <Text style={s.heroNumber}>{money(perDay)}</Text>
@@ -620,7 +587,7 @@ function CategoryLine({
   biggest: number;
   color: string;
   opacity?: number;
-  change: number | null;
+  change: Badge | null;
   perMonth: number | null;
   dimmed: boolean;
   income: boolean;
@@ -639,7 +606,7 @@ function CategoryLine({
           <Text style={s.rowName} numberOfLines={1}>
             {name}
           </Text>
-          {delta != null && <ChangeBadge change={delta} income={income} />}
+          {delta != null && <ChangeBadge badge={delta} income={income} />}
           <Text style={s.rowPercent}>{percent(sum, total)}</Text>
           <Text style={s.rowSum}>{money(sum)}</Text>
         </View>
@@ -702,7 +669,7 @@ function Expandable({
         total={total}
         biggest={biggest}
         color={color}
-        change={changeOf(tl, id, sum, cats.isFixed(id), 'root')}
+        change={changeOf(tl, id, sum, 'root')}
         perMonth={long && fullCount > 0 ? sum / fullCount : null}
         dimmed={dimmed}
         income={income}

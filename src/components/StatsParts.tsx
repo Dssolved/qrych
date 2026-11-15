@@ -11,7 +11,6 @@ import { parseDay } from '@/lib/period';
 import {
   chartStep,
   millions,
-  monthForecast,
   roundLevel,
   monthlyAverage,
   type Step,
@@ -20,6 +19,10 @@ import {
   type YearAverage,
 } from '@/lib/stats';
 import { makeStyles, usePalette } from '@/lib/theme';
+
+import type { Kind } from '@/db/schema';
+import type { Badge, Compare } from '@/hooks/useStatsTimeline';
+import type { Period } from '@/lib/period';
 
 import { type Bar, BarChart } from './charts';
 import { Tap } from './Tap';
@@ -43,16 +46,114 @@ export function useStatMoney() {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** ↑ 38% (red for spending) / ↓ 45% (green); income the other way round. */
-export function ChangeBadge({ change, income }: { change: number; income?: boolean }) {
+export function ChangeBadge({ badge, income }: { badge: Badge; income?: boolean }) {
   const s = useStyles();
   const c = usePalette();
-  const bad = change > 0 !== !!income;
+  const money = useStatMoney();
+  const bad = badge.value > 0 !== !!income;
   const color = bad ? c.expense : c.income;
+  // an unfinished period says it in tenge: a percent of a small «by this day» scares (docs, section 12)
+  const amount = badge.kind === 'pct' ? `${Math.round(Math.abs(badge.value) * 100)}%` : money(Math.abs(badge.value), { currency: false });
   return (
     <View style={[s.badge, { borderColor: color }]}>
-      <Text style={[s.badgeText, { color }]}>{`${change > 0 ? '↑' : '↓'} ${Math.round(Math.abs(change) * 100)}%`}</Text>
+      <Text style={[s.badgeText, { color }]}>{`${badge.value > 0 ? '↑' : '↓'} ${amount}`}</Text>
     </View>
   );
+}
+
+/** A change as a hero number: «+12%», «−8%», «0%». */
+export const percentText = (d: number) => `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(Math.round(d * 100))}%`;
+
+/**
+ * What the comparison of a period's total says (docs/STATS_USUAL_BY_DAY.md, sections 2–3 and 12): the big number,
+ * its color (less spending and more income are good) and two lines under it. One place for the Stats tab and the
+ * category screen, so they never say it differently.
+ */
+export function useCompareView(compare: Compare, period: Period, kind: Kind) {
+  const { t } = useTranslation();
+  const loc = useLocale();
+  const c = usePalette();
+  const money = useStatMoney();
+  const expense = kind === 'expense';
+  const level = (v: number) => money(roundLevel(v), { currency: false });
+  const dayText = (day: number) => (period.kind === 'week' ? t('compare.weekdaysTo').split(',')[day - 1] : t('compare.dayOfMonth', { day }));
+  const dateText = (day: string) => formatDate(parseDay(day), { day: 'numeric', month: 'long' }, loc);
+  const tone = (d: number | null) => (d == null || Math.round(d * 100) === 0 ? c.text : d < 0 === expense ? c.income : c.expense);
+  const none = { big: '—', color: c.text, caption: t('stats.noPrev'), sub: null as string | null };
+  switch (compare.mode) {
+    case 'none':
+      return none;
+    case 'early':
+      return {
+        ...none,
+        caption:
+          period.kind === 'week'
+            ? t('stats.weekStarted')
+            : t('stats.monthStarted', { month: capitalize(formatDate(parseDay(period.start), { month: 'long' }, loc)) }),
+      };
+    case 'empty':
+      return {
+        ...none,
+        caption: compare.day
+          ? t('compare.usuallyToDay', { day: dayText(compare.day), value: level(compare.level) })
+          : t('stats.usually', { value: level(compare.level) }),
+      };
+    case 'toDay':
+      return {
+        big: compare.change == null ? '—' : percentText(compare.change),
+        color: tone(compare.change),
+        caption: compare.change == null ? t('stats.noPrev') : t('compare.toDay', { day: dayText(compare.day) }),
+        sub: t('compare.usuallyToDay', { day: dayText(compare.day), value: level(compare.level) }),
+      };
+    case 'usual':
+      return {
+        big: compare.change == null ? '—' : percentText(compare.change),
+        color: tone(compare.change),
+        caption: t(period.kind === 'week' ? 'stats.usualWeek' : 'stats.usualMonth'),
+        sub: t('stats.usually', { value: level(compare.level) }),
+      };
+    case 'prev':
+      return {
+        big: compare.change == null ? '—' : percentText(compare.change),
+        color: tone(compare.change),
+        caption:
+          compare.change == null ? t('stats.noPrev') : t('compare.toMonth', { month: t('compare.monthsTo').split(',')[Number(compare.month.slice(5, 7)) - 1] }),
+        sub: compare.usual != null ? t('stats.usually', { value: level(compare.usual) }) : null,
+      };
+    case 'incomeNow': {
+      if (compare.level == null) return none;
+      const diff = compare.fact - compare.level;
+      return {
+        big: `~${level(compare.level)}`,
+        color: c.text,
+        caption:
+          compare.year != null && compare.to
+            ? t('compare.inYearByShort', { year: compare.year, date: dateText(compare.to) })
+            : t('compare.incomeUsualMonth'),
+        sub:
+          compare.fact === 0
+            ? t('compare.incomeNothing')
+            : diff < 0
+              ? t('compare.incomeLeft', { value: level(-diff) })
+              : t('compare.incomeMore', { value: level(diff) }),
+      };
+    }
+    case 'year': {
+      const from =
+        compare.fromMonth !== 1
+          ? t('compare.fromDate', { date: formatDate(new Date(compare.prevYear + 1, compare.fromMonth - 1, 1), { day: 'numeric', month: 'long' }, loc) })
+          : null;
+      const vs = compare.to ? t('compare.toYearBy', { year: compare.prevYear, date: dateText(compare.to) }) : t('compare.toYear', { year: compare.prevYear });
+      return {
+        big: compare.change == null ? '—' : percentText(compare.change),
+        color: tone(compare.change),
+        caption: [from, vs].filter(Boolean).join(' · '),
+        sub: compare.to
+          ? t('compare.inYearBy', { year: compare.prevYear, date: dateText(compare.to), value: level(compare.level) })
+          : t('compare.inYear', { year: compare.prevYear, value: level(compare.level) }),
+      };
+    }
+  }
 }
 
 /** A small toggle of two or three words, for card headers. */
@@ -79,6 +180,8 @@ type TrendData = {
   usual: { total: number; fixed: number } | null;
   /** the incomplete first month of history: not part of any average */
   partialMonth: string | null;
+  /** the current month «usually by this day»: where it ends up (all / everyday) and its usual month; null — no outline */
+  forecast: { all: number; everyday: number; usualMonth: number } | null;
 };
 
 /**
@@ -117,7 +220,7 @@ export function TrendCard({
     return everyday ? Math.max(0, total - (data.monthFixed.get(m) ?? 0)) : total;
   };
   const values = new Map(data.months.map((m) => [m, value(m)]));
-  const forecast = showForecast ? monthForecast(data.currentMonth, data.monthTotals, data.monthFixed, today, everyday) : null;
+  const forecast = showForecast && data.forecast ? (everyday ? data.forecast.everyday : data.forecast.all) : null;
   // one level, the same as the hero's: the usual month; a year shows its own average month; a week
   // (its usual level is a week's, not a month's) shows none
   let level: number | null = null;
@@ -206,15 +309,11 @@ export function LongTrendCard({
   const fewMonths = step === 'month' && raw.length <= 12;
   const bars: Bar[] = raw.map((b) => {
     let forecast: number | undefined;
-    if (b.partial) {
-      if (step === 'month') forecast = monthForecast(b.key, data.monthTotals, data.monthFixed, today) ?? undefined;
-      else {
-        // the share of the bucket gone by: its months before this one, and this one by its days
-        const done = b.months.filter((m) => m < data.currentMonth).length;
-        const days = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-        const share = (done + today.getDate() / days) / (step === 'quarter' ? 3 : 12);
-        forecast = share >= 0.2 ? b.value / share : undefined;
-      }
+    if (b.partial && data.forecast) {
+      // the current month where it ends up, and the months after it in the bucket at a usual month (docs, 2.7)
+      const month = today.getMonth();
+      const after = step === 'month' ? 0 : step === 'quarter' ? 2 - (month % 3) : 11 - month;
+      forecast = b.value + (data.forecast.all - (data.monthTotals.get(data.currentMonth) ?? 0)) + data.forecast.usualMonth * after;
     }
     return {
       key: b.key,
