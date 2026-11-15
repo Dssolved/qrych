@@ -85,7 +85,8 @@ export default function TagScreen() {
       const month = row.occurredAt.slice(0, 7);
       monthTotals.set(month, (monthTotals.get(month) ?? 0) + row.sum);
     }
-    return { months: plan.trend, strong: plan.strong, monthTotals, monthFixed: new Map<string, number>(), currentMonth: monthOf(dayKey(today)), usual: null, partialMonth: plan.partial };
+    // no outline of the current month here: the pace it drew is gone, «by this day» for a tag is a later step (ROADMAP)
+    return { months: plan.trend, strong: plan.strong, monthTotals, monthFixed: new Map<string, number>(), currentMonth: monthOf(dayKey(today)), usual: null, partialMonth: plan.partial, forecast: null };
   }, [all, plan, today]);
 
   const color = kind === 'income' ? c.income : c.expense;

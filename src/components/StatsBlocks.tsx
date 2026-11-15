@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
-import { biggestOperations, placeSums, tagSums, unitTotals } from '@/db/analytics';
+import { biggestOperations, placeSums, tagSums, unitCategorySums } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
@@ -12,7 +12,8 @@ import { useLocale } from '@/i18n';
 import { formatDate, formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { openScreen } from '@/lib/nav';
-import { parseDay, type Period } from '@/lib/period';
+import { dayKey, type Period } from '@/lib/period';
+import { weekdayAverages } from '@/lib/stats';
 import { makeStyles } from '@/lib/theme';
 
 import { BarChart } from './charts';
@@ -124,23 +125,30 @@ export function BiggestBlock({ period, kind }: BlockProps) {
 /** A known Monday: where the weekdays' short names come from. */
 const MONDAY = new Date(2024, 0, 1);
 
-/** Sums by day of the week, Monday first. */
-export function WeekdaysBlock({ period, kind, color }: BlockProps & { color: string }) {
+/**
+ * Everyday spending on an average day of the week of the period, Monday first (lib/stats weekdayAverages): not a sum,
+ * which counts five Mondays against four Sundays and makes the rent day the dearest. Spending only — income comes on
+ * paydays, which is no habit of the week. today: an unfinished period counts its days up to today.
+ */
+export function WeekdaysBlock({ period, kind, color, today }: BlockProps & { color: string; today: Date }) {
   const { t } = useTranslation();
   const loc = useLocale();
   const s = useStyles();
-  const days = useDbQuery(() => unitTotals(period.start, period.end, kind, 'day'), TABLES, keyOf(period, kind));
-  if (days.length === 0) return null;
-  const sums = Array.from({ length: 7 }, () => 0);
-  for (const day of days) sums[(parseDay(day.unit).getDay() + 6) % 7] += day.sum;
-  const bars = sums.map((value, i) => ({
+  const cats = useCategories();
+  const tomorrow = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+  const end = period.end < tomorrow ? period.end : tomorrow;
+  const days = useDbQuery(() => (kind === 'expense' ? unitCategorySums(period.start, end, kind, 'day') : []), TABLES, `${keyOf(period, kind)}|${end}`);
+  if (days.length === 0 || end <= period.start) return null;
+  const averages = weekdayAverages(days, period.start, end, (id) => cats.isFixed(id));
+  const bars = averages.map((value, i) => ({
     key: String(i),
     label: formatDate(new Date(MONDAY.getFullYear(), MONDAY.getMonth(), MONDAY.getDate() + i), { weekday: 'short' }, loc),
-    value,
-    strong: true,
+    value: value ?? 0,
+    strong: value != null,
   }));
   return (
     <Block title={t('statsBlocks.weekdays')}>
+      <Text style={s.note}>{t('statsBlocks.weekdaysNote')}</Text>
       <View style={s.chart}>
         <BarChart bars={bars} color={color} />
       </View>
@@ -161,5 +169,6 @@ const useStyles = makeStyles((c, t) =>
     track: { height: 5, backgroundColor: c.surfaceAlt, borderRadius: 3, overflow: 'hidden' },
     fill: { height: 5, borderRadius: 3 },
     chart: { paddingHorizontal: 16, paddingBottom: 14, paddingTop: 4 },
+    note: { ...t.caption, color: c.muted, paddingHorizontal: 16, marginTop: -4, paddingBottom: 6 },
   }),
 );

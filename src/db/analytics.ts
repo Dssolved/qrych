@@ -6,7 +6,7 @@
 // so a receipt split across categories counts in each of them. Totals are summed over what was
 // paid (transactions.total), like the list: items by weight carry tiyn the receipt total rounds off,
 // and a receipt OFD has not given yet already has its total from the QR but no items.
-import { and, desc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm';
 
 import { COUNTED_ERROR_PREFIXES } from '@/lib/counted';
 import type { Period } from '@/lib/period';
@@ -132,21 +132,26 @@ export function merchantSums(p: Period, limit = 5) {
     .all();
 }
 
-/** Products bought most often (receipts only): same ntin, or the same raw name without one. */
+/**
+ * Products bought most often (receipts only): same ntin, or the same raw name without one. times: purchases (receipts),
+ * not receipt lines — three alike on one line are one purchase, one product on two lines too; its category is the one of
+ * the latest purchase (SQLite takes the other columns from the row of max()).
+ */
 export function topProducts(p: Period, limit = 5) {
   const key = sql`coalesce(${items.ntin}, ${items.nameRaw}, ${items.name})`;
   return db
     .select({
-      name: sql<string>`max(${items.name})`,
-      categoryId: sql<number | null>`max(${items.categoryId})`,
-      times: sql<number>`count(*)`,
+      last: sql<string>`max(${transactions.occurredAt})`,
+      name: items.name,
+      categoryId: items.categoryId,
+      times: sql<number>`count(distinct ${items.transactionId})`,
       sum: sql<number>`sum(${itemPaid})`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(inPeriod(p), eq(transactions.kind, 'expense'), eq(transactions.source, 'qr')))
     .groupBy(key)
-    .orderBy(desc(sql`count(*)`), desc(sql`sum(${itemPaid})`))
+    .orderBy(desc(sql`count(distinct ${items.transactionId})`), desc(sql`sum(${itemPaid})`))
     .limit(limit)
     .all();
 }
@@ -211,13 +216,21 @@ export function categoryPurchases(p: Period, categoryIds: number[] | null, kind:
 export type Unit = 'month' | 'day';
 const unitOf = (unit: Unit) => sql<string>`substr(${transactions.occurredAt}, 1, ${unit === 'month' ? 7 : 10})`;
 
-/** What was paid per month or day in [start, end): the same totals as periodTotal, by unit. */
-export function unitTotals(start: string, end: string, kind: Kind, unit: Unit) {
+/**
+ * Only what happened by this day of its month (1–31): «usually by this day» (docs/STATS_USUAL_BY_DAY.md). The day is
+ * characters 9–10 of the local date string, with a leading zero, so strings compare right; the date range stays the
+ * first condition and the date index is still used.
+ */
+const byDay = (maxDay: number | undefined) =>
+  maxDay === undefined ? undefined : lte(sql`substr(${transactions.occurredAt}, 9, 2)`, String(maxDay).padStart(2, '0'));
+
+/** What was paid per month or day in [start, end): the same totals as periodTotal, by unit; maxDay: by that day of each month. */
+export function unitTotals(start: string, end: string, kind: Kind, unit: Unit, maxDay?: number) {
   const u = unitOf(unit);
   return db
     .select({ unit: u, sum: sql<number>`sum(${transactions.total})` })
     .from(transactions)
-    .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end), counted, eq(transactions.kind, kind)))
+    .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end), counted, eq(transactions.kind, kind), byDay(maxDay)))
     .groupBy(u)
     .all();
 }
@@ -226,7 +239,7 @@ export function unitTotals(start: string, end: string, kind: Kind, unit: Unit) {
  * Item sums per month or day and category in [start, end), optionally only for some categories:
  * the usual level of each category and the fixed part of every month come from these rows.
  */
-export function unitCategorySums(start: string, end: string, kind: Kind, unit: Unit, categoryIds?: number[] | null) {
+export function unitCategorySums(start: string, end: string, kind: Kind, unit: Unit, categoryIds?: number[] | null, maxDay?: number) {
   if (categoryIds?.length === 0) return [];
   const u = unitOf(unit);
   return db
@@ -240,6 +253,7 @@ export function unitCategorySums(start: string, end: string, kind: Kind, unit: U
         eq(transactions.status, 'ok'),
         eq(transactions.kind, kind),
         categoryIds === undefined ? undefined : inCategories(categoryIds),
+        byDay(maxDay),
       ),
     )
     .groupBy(u, items.categoryId)

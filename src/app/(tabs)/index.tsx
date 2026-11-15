@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import * as Haptics from 'expo-haptics';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -246,7 +247,8 @@ const MonthLayer = memo(function MonthLayer({
 
 type Styles = ReturnType<typeof useStyles>;
 type RowStyles = ReturnType<typeof useRowStyles>;
-type T = ReturnType<typeof useTranslation>['t'];
+// TFunction, not ReturnType<typeof useTranslation>: that one grew too deep for TypeScript as the keys grew
+type T = TFunction;
 
 /**
  * A day's rows in one card with a thin border, below its sticky header. One view per day, so the

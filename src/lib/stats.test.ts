@@ -73,49 +73,6 @@ describe('usual level', () => {
   });
 });
 
-describe('forecast of the unfinished month', () => {
-  it('fixed at the usual level plus everyday at the pace', () => {
-    // 10 days of 30: rent not paid yet, 40 000 spent on everyday things
-    expect(s.forecast({ total: 40_000, fixed: 0, usualFixed: 150_000, elapsed: 10, days: 30 })).toBe(150_000 + 120_000);
-  });
-
-  it('takes the paid fixed part when it is more than usual', () => {
-    expect(s.forecast({ total: 210_000, fixed: 170_000, usualFixed: 150_000, elapsed: 10, days: 30 })).toBe(170_000 + 120_000);
-  });
-
-  it('without a usual level the fixed part is what is paid', () => {
-    expect(s.forecast({ total: 50_000, fixed: 20_000, usualFixed: null, elapsed: 15, days: 30 })).toBe(20_000 + 60_000);
-  });
-});
-
-describe('forecast in the trend chart', () => {
-  const totals = new Map([
-    ['2026-08', 200],
-    ['2026-09', 200],
-    ['2026-10', 200],
-    ['2026-11', 40],
-  ]);
-  const fixed = new Map([
-    ['2026-08', 150],
-    ['2026-09', 150],
-    ['2026-10', 150],
-  ]);
-
-  it('waits for the 7th day', () => {
-    expect(s.monthForecast('2026-11', totals, fixed, new Date(2026, 10, 6))).toBeNull();
-  });
-
-  it('usual fixed part of the months before plus everyday at the pace', () => {
-    // 40 in 10 days of 30, rent not paid yet: 150 + 120
-    expect(s.monthForecast('2026-11', totals, fixed, new Date(2026, 10, 10))).toBe(270);
-    expect(s.monthForecast('2026-11', totals, fixed, new Date(2026, 10, 10), true)).toBe(120);
-  });
-
-  it('none for a month with nothing recorded yet: there is no pace to go by', () => {
-    expect(s.monthForecast('2026-12', totals, fixed, new Date(2026, 11, 10))).toBeNull();
-  });
-});
-
 describe('chart step', () => {
   it('months up to two years, quarters up to eight, then years', () => {
     expect(s.chartStep(12)).toBe('month');

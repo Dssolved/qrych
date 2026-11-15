@@ -103,6 +103,17 @@ export function usualLevel(
 ): Usual | null {
   const counted = units.filter((u) => (totals.get(u) ?? 0) > 0);
   if (counted.length < Math.max(1, min)) return null;
+  return levelOver(counted, totals, sums, rootOf, isFixed);
+}
+
+/** The average of the given units, each counted even where it has nothing (zero). */
+function levelOver(
+  counted: string[],
+  totals: Map<string, number>,
+  sums: UnitSums,
+  rootOf: (id: number) => number | null,
+  isFixed: (categoryId: number) => boolean,
+): Usual {
   const inside = new Set(counted);
   const n = counted.length;
   const total = counted.reduce((a, u) => a + (totals.get(u) ?? 0), 0) / n;
@@ -166,62 +177,139 @@ export function biggestMover(
   return best;
 }
 
-// ---------- the current, unfinished month ----------
+// ---------- «usually by this day» (docs/STATS_USUAL_BY_DAY.md) ----------
 
-/** A forecast is shown from this day of the month on; before it the pace means nothing yet. */
-export const FORECAST_FROM_DAY = 7;
+/** How a category stood in the usual units by this day: in how many it had anything, its least and its most. */
+export type Spread = { with: number; min: number; max: number };
 
-/**
- * Where the unfinished period ends up at the current pace: fixed spending at its usual level (or what
- * is already paid, if more), everyday spending as spent so far per day times the days of the period.
- */
-export function forecast({
-  total,
-  fixed,
-  usualFixed,
-  elapsed,
-  days,
-}: {
-  total: number;
-  fixed: number;
-  usualFixed: number | null | undefined;
-  elapsed: number;
-  days: number;
-}): number {
-  const everyday = Math.max(0, total - fixed);
-  return Math.max(fixed, usualFixed ?? 0) + (everyday / Math.max(1, elapsed)) * days;
-}
+export type UsualToDay = Usual & { spreadRoot: Map<number | null, Spread>; spreadCategory: Map<number | null, Spread> };
 
 /**
- * Forecast of the current month for the trend chart, whatever period is selected: its fixed part at
- * the level of the months before it that have data (up to six), everyday at the pace. Null before the
- * FORECAST_FROM_DAY-th day. everyday: only the everyday part is charted.
+ * What the usual units had by day d (totals and sums already cut to it), averaged over the same units as the
+ * usual level: a unit with nothing yet counts as zero, so this is never above the usual level.
  */
-export function monthForecast(
-  month: string,
+export function usualToDay(
+  usual: Usual,
   totals: Map<string, number>,
-  fixed: Map<string, number>,
-  today: Date,
-  everyday = false,
-): number | null {
-  const day = today.getDate();
-  if (day < FORECAST_FROM_DAY) return null;
-  const days = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const before = monthsBetween(shiftMonthKey(month, -USUAL_UNITS.month) + '-01', `${month}-01`).filter((m) => (totals.get(m) ?? 0) > 0);
-  const usualFixed = before.length ? before.reduce((a, m) => a + (fixed.get(m) ?? 0), 0) / before.length : null;
-  const total = totals.get(month) ?? 0;
-  // nothing recorded yet: a forecast would be the usual fixed part alone, which reads as a real pace
-  if (total === 0) return null;
-  const paidFixed = fixed.get(month) ?? 0;
-  if (everyday) return (Math.max(0, total - paidFixed) / day) * days;
-  return forecast({ total, fixed: paidFixed, usualFixed, elapsed: day, days });
+  sums: UnitSums,
+  rootOf: (id: number) => number | null,
+  isFixed: (categoryId: number) => boolean,
+): UsualToDay {
+  const level = levelOver(usual.units, totals, sums, rootOf, isFixed);
+  const inside = new Set(usual.units);
+  const perRoot = new Map<number | null, Map<string, number>>();
+  const perCategory = new Map<number | null, Map<string, number>>();
+  const add = (m: Map<number | null, Map<string, number>>, key: number | null, unit: string, sum: number) => {
+    const units = m.get(key) ?? new Map<string, number>();
+    units.set(unit, (units.get(unit) ?? 0) + sum);
+    m.set(key, units);
+  };
+  for (const r of sums) {
+    if (!inside.has(r.unit)) continue;
+    add(perRoot, r.categoryId == null ? null : rootOf(r.categoryId), r.unit, r.sum);
+    add(perCategory, r.categoryId, r.unit, r.sum);
+  }
+  const spread = (m: Map<number | null, Map<string, number>>) =>
+    new Map(
+      [...m].map(([key, byUnit]) => {
+        const values = usual.units.map((u) => byUnit.get(u) ?? 0);
+        return [key, { with: values.filter((v) => v > 0).length, min: Math.min(...values), max: Math.max(...values) }] as const;
+      }),
+    );
+  return { ...level, spreadRoot: spread(perRoot), spreadCategory: spread(perCategory) };
 }
 
-const shiftMonthKey = (month: string, delta: number) => {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(y, m - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+/**
+ * A change as it reads on the screen: the fact to the tenge against the level rounded as shown, so it can be
+ * checked by hand (−8% = 192 000 against «обычно к 14-му — 209 000»). Null when the level is nothing.
+ */
+export function shownChange(fact: number, level: number | null | undefined): number | null {
+  if (level == null) return null;
+  const shown = roundLevel(level);
+  return shown > 0 ? (wholeTenge(fact) - shown) / shown : null;
+}
+
+/** A category's badge against a usual level, by the numbers as shown (a finished period). */
+export function shownBadge(fact: number, level: number | null | undefined, minChange = BADGE_MIN_CHANGE, minDiff = BADGE_MIN_DIFF): number | null {
+  const d = shownChange(fact, level);
+  if (d == null || level == null) return null;
+  return Math.abs(d) >= minChange && Math.abs(wholeTenge(fact) - roundLevel(level)) >= minDiff ? d : null;
+}
+
+/**
+ * A category's badge in an unfinished period, as a difference in tiyn (shown in tenge): only when the category
+ * had something by this day in at least three usual units (a rare purchase is judged by the month's end, Д2) and
+ * the fact is outside what those units had by this day (a bill paid on another day is not news, Д3).
+ */
+export function toDayBadge(fact: number, level: number | null | undefined, spread: Spread | undefined, minChange = BADGE_MIN_CHANGE, minDiff = BADGE_MIN_DIFF): number | null {
+  if (!spread || level == null || spread.with < MIN_USUAL_UNITS) return null;
+  if (fact >= spread.min && fact <= spread.max) return null;
+  const shown = roundLevel(level);
+  if (shown <= 0) return null;
+  const diff = wholeTenge(fact) - shown;
+  return Math.abs(diff / shown) >= minChange && Math.abs(diff) >= minDiff ? diff : null;
+}
+
+/** Fixed categories found in the usual level or in the fact. */
+const fixedKeys = (a: Map<number | null, number>, b: Map<number | null, number>, isFixed: (id: number) => boolean) =>
+  [...new Set([...a.keys(), ...b.keys()])].filter((c): c is number => c != null && isFixed(c));
+
+/**
+ * Where an unfinished month ends up: what is paid, plus what usually comes in the days left (levels as shown), with
+ * each fixed category at least at its usual level (Д1). everyday: only the everyday part (the chart's mode). Never
+ * below what is already recorded.
+ */
+export function forecastToDay({
+  fact,
+  factByCategory,
+  usual,
+  toDay,
+  isFixed,
+  everyday = false,
+}: {
+  fact: number;
+  factByCategory: Map<number | null, number>;
+  usual: Usual;
+  toDay: Usual;
+  isFixed: (id: number) => boolean;
+  everyday?: boolean;
+}): number {
+  const fixed = fixedKeys(usual.byCategory, factByCategory, isFixed);
+  const factFixed = fixed.reduce((a, c) => a + (factByCategory.get(c) ?? 0), 0);
+  const factEveryday = Math.max(0, fact - factFixed);
+  const rest = Math.max(0, roundLevel(Math.max(0, usual.total - usual.fixed)) - roundLevel(Math.max(0, toDay.total - toDay.fixed)));
+  if (everyday) return factEveryday + rest;
+  const fixedPart = fixed.reduce((a, c) => a + Math.max(factByCategory.get(c) ?? 0, usual.byCategory.get(c) ?? 0), 0);
+  return Math.max(fact, factEveryday + rest + fixedPart);
+}
+
+type DayRange = { start: string; end: string };
+
+/**
+ * The dates a year is compared over with the one before (docs, 2.4): from 1 January — or, when history starts in the
+ * year before, the first day of its first full month — to the end of the year, or to today in an unfinished one
+ * (29 February → 28th). [start, end) day keys of both years; null when the year before has no history.
+ */
+export function yearWindow(year: number, today: Date, firstDay: string | null): { cur: DayRange; prev: DayRange; fromMonth: number } | null {
+  if (!firstDay || Number(firstDay.slice(0, 4)) >= year || today.getFullYear() < year) return null;
+  let fromMonth = 1;
+  if (Number(firstDay.slice(0, 4)) === year - 1) {
+    const m = Number(firstDay.slice(5, 7));
+    fromMonth = Number(firstDay.slice(8, 10)) > PARTIAL_FIRST_MONTH_AFTER_DAY ? m + 1 : m;
+    if (fromMonth > 12) return null;
+  }
+  const finished = today.getFullYear() > year;
+  const [m, d] = finished ? [12, 31] : [today.getMonth() + 1, today.getDate()];
+  if (m < fromMonth) return null;
+  const key = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  // the day after the last one of the window, in a year that may not have the 29th of February
+  const after = (y: number) => key(new Date(y, m - 1, Math.min(d, new Date(y, m, 0).getDate()) + 1));
+  const from = (y: number) => `${y}-${String(fromMonth).padStart(2, '0')}-01`;
+  return { cur: { start: from(year), end: after(year) }, prev: { start: from(year - 1), end: after(year - 1) }, fromMonth };
+}
+
+/** An unfinished month is compared by this day, and has a forecast, from this day of it on (a year too); before it the base is too small. */
+export const FORECAST_FROM_DAY = 7;
 
 // ---------- long periods ----------
 
@@ -332,3 +420,28 @@ export function groupLabel(name: string, groupBars: number, allBars: number): st
   return /^\d{4}$/.test(name) && share < 0.12 && groupBars < 3 ? `’${name.slice(2)}` : name;
 }
 
+
+// ---------- days of the week ----------
+
+/**
+ * Everyday spending on an average Monday, Tuesday… of [start, end): each weekday's sum over the days of the period,
+ * divided by how many such days it has — a month has five Mondays and four Sundays, and rent on a Monday is no habit,
+ * so fixed categories are left out. Monday first; null for a weekday the period does not have.
+ */
+export function weekdayAverages(daySums: { unit: string; categoryId: number | null; sum: number }[], start: string, end: string, isFixed: (id: number) => boolean): (number | null)[] {
+  const sums = Array.from({ length: 7 }, () => 0);
+  const counts = Array.from({ length: 7 }, () => 0);
+  const weekday = (d: Date) => (d.getDay() + 6) % 7;
+  const [y, m, d] = start.split('-').map(Number);
+  for (let day = new Date(y, m - 1, d); ; day.setDate(day.getDate() + 1)) {
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    if (key >= end) break;
+    counts[weekday(day)] += 1;
+  }
+  for (const r of daySums) {
+    if (r.categoryId != null && isFixed(r.categoryId)) continue;
+    const [ry, rm, rd] = r.unit.split('-').map(Number);
+    sums[weekday(new Date(ry, rm - 1, rd))] += r.sum;
+  }
+  return sums.map((s, i) => (counts[i] ? s / counts[i] : null));
+}

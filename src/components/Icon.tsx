@@ -39,6 +39,11 @@ const ICONS = {
   person: { md: 'person', sf: 'person' },
   price: { md: 'payments', sf: 'banknote' },
   keyboardHide: { md: 'keyboard_hide', sf: 'keyboard.chevron.compact.down' },
+  // the Stats tab's tiles: usually by today, where it ends up, everyday, balance
+  usualByDay: { md: 'event_upcoming', sf: 'calendar.badge.clock' },
+  forecast: { md: 'flag', sf: 'flag' },
+  everyday: { md: 'local_cafe', sf: 'cup.and.saucer' },
+  balance: { md: 'balance', sf: 'scalemass' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 
 export type IconName = keyof typeof ICONS;
