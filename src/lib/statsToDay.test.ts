@@ -1,5 +1,5 @@
 // «Usually by this day» on the synthetic history of docs/STATS_USUAL_BY_DAY.md (section 9, fixture M) with
-// Artyom's decisions (section 12): Д1 fixed categories count as usual until paid, Д2–Д3 badges.
+// Artyom's decisions (section 12): Д1 fixed categories count as usual in the forecast until paid, Д2–Д3 badges.
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/i18n', () => ({ locale: () => 'ru-RU' }));
@@ -73,24 +73,23 @@ describe('the levels of fixture M', () => {
   });
 });
 
-describe('the total of an unfinished month (Д1: fixed not paid yet counts as usual)', () => {
-  const total = (n: ReturnType<typeof november>) => pct(s.shownChange(s.factWithFixed(n.fact, n.byCat, toDay.byCategory, isFixed), toDay.total));
+describe('the total of an unfinished month: plain fact against plain «usually by this day»', () => {
+  const total = (n: ReturnType<typeof november>) => pct(s.shownChange(n.fact, toDay.total));
 
-  it('M1: an ordinary November is near usual; utilities not paid yet count as usual by the 14th', () => {
+  it('M1: an ordinary November by the 14th', () => {
     const n = november();
     expect(n.fact).toBe(192_000 * T);
-    expect(total(n)).toBe(-2);
+    expect(total(n)).toBe(-8);
   });
 
-  it('M5: rent not paid by the 14th does not make the month −80%', () => {
-    const n = november([], { rent: false });
-    expect(n.fact).toBe(42_000 * T);
-    expect(total(n)).toBe(-2);
-  });
-
-  it('M2, M3: clothes on the 3rd and utilities on the 12th move the total a little', () => {
-    expect(total(november([[3, 27_000]]))).toBe(11);
+  it('M2, M3, M4: clothes on the 3rd, utilities on the 12th, more groceries', () => {
+    expect(total(november([[3, 27_000]]))).toBe(5);
     expect(total(november([[21, 24_000]]))).toBe(3);
+    expect(total(november([], { groceries: 60_000 }))).toBe(0);
+  });
+
+  it('M5: rent not paid yet shows as less spent so far — it is in the forecast (Д1)', () => {
+    expect(total(november([], { rent: false }))).toBe(-80);
   });
 });
 

@@ -26,7 +26,6 @@ import {
 import {
   badge,
   FORECAST_FROM_DAY,
-  factWithFixed,
   fixedByUnit,
   forecastToDay,
   MIN_USUAL_UNITS,
@@ -70,6 +69,7 @@ const WEEK_FROM_DAY = 3;
  * - early: an unfinished period in its first days;
  * - empty: nothing recorded in it; `level` is what usually is there (by `day` in an unfinished one);
  * - toDay: an unfinished month or week against the usual by this day (`day`: day of the month or of the week, 1–7);
+ *   plain fact against plain level, so it checks by hand — fixed spending not paid yet counts only in the forecast (Д1);
  * - usual: a finished month or week against the usual one;
  * - prev: income of a finished month against the month before (`change` null when there is none);
  * - incomeNow: income of an unfinished month or year — no percent, what came against what usually comes;
@@ -326,12 +326,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
       else if (elapsed < fromDay) compare = { mode: 'early' };
       else if (toDay && fact === 0) compare = { mode: 'empty', level: toDay.total, day: elapsed };
       else if (toDay)
-        compare = {
-          mode: 'toDay',
-          change: shownChange(factWithFixed(fact, factByCategory, toDay.byCategory, isFixed), toDay.total),
-          level: toDay.total,
-          day: elapsed,
-        };
+        compare = { mode: 'toDay', change: shownChange(fact, toDay.total), level: toDay.total, day: elapsed };
     }
 
     // ---- a category's mark against its own level

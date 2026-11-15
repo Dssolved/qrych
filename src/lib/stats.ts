@@ -255,21 +255,6 @@ const fixedKeys = (a: Map<number | null, number>, b: Map<number | null, number>,
   [...new Set([...a.keys(), ...b.keys()])].filter((c): c is number => c != null && isFixed(c));
 
 /**
- * The fact of an unfinished period to compare by this day: a fixed category not paid yet (rent after the 7th)
- * counts as usual by this day, so its date does not swing the total (Д1).
- */
-export function factWithFixed(
-  fact: number,
-  factByCategory: Map<number | null, number>,
-  usualByCategory: Map<number | null, number>,
-  isFixed: (id: number) => boolean,
-): number {
-  let add = 0;
-  for (const c of fixedKeys(usualByCategory, factByCategory, isFixed)) add += Math.max(0, (usualByCategory.get(c) ?? 0) - (factByCategory.get(c) ?? 0));
-  return fact + add;
-}
-
-/**
  * Where an unfinished month ends up: what is paid, plus what usually comes in the days left (levels as shown), with
  * each fixed category at least at its usual level (Д1). everyday: only the everyday part (the chart's mode). Never
  * below what is already recorded.

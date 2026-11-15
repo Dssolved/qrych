@@ -53,7 +53,7 @@ export function ChangeBadge({ badge, income }: { badge: Badge; income?: boolean 
   const bad = badge.value > 0 !== !!income;
   const color = bad ? c.expense : c.income;
   // an unfinished period says it in tenge: a percent of a small «by this day» scares (docs, section 12)
-  const amount = badge.kind === 'pct' ? `${Math.round(Math.abs(badge.value) * 100)}%` : money(Math.abs(badge.value), { currency: false });
+  const amount = badge.kind === 'pct' ? `${Math.round(Math.abs(badge.value) * 100)}%` : money(Math.abs(badge.value));
   return (
     <View style={[s.badge, { borderColor: color }]}>
       <Text style={[s.badgeText, { color }]}>{`${badge.value > 0 ? '↑' : '↓'} ${amount}`}</Text>
@@ -69,7 +69,9 @@ export const percentText = (d: number) => `${d > 0 ? '+' : d < 0 ? '−' : ''}${
  * its color (less spending and more income are good) and two lines under it. One place for the Stats tab and the
  * category screen, so they never say it differently.
  */
-export function useCompareView(compare: Compare, period: Period, kind: Kind) {
+export type CompareView = { big: string; color: string; caption: string; sub: string | null };
+
+export function useCompareView(compare: Compare, period: Period, kind: Kind): CompareView {
   const { t } = useTranslation();
   const loc = useLocale();
   const c = usePalette();
