@@ -15,7 +15,8 @@ import { cleanItemName } from './itemName';
 import { toTiyn } from './money';
 import { isKofdResponse, parseKofdReceipt } from './ofdKofd';
 import { isWofdResponse, parseWofdReceipt } from './ofdWofd';
-import { cleanAddress, isMismatch, OfdError, parseReceipt, shortOrgName, type ParsedItem, type ParsedReceipt } from './ofd';
+import { settleReceipt } from './adjust';
+import { cleanAddress, OfdError, parseReceipt, shortOrgName, type ParsedItem, type ParsedReceipt } from './ofd';
 
 export const TTC_PROVIDER = 'ofd1.kz';
 
@@ -111,8 +112,8 @@ export function parseTtcReceipt(html: string, q: { kkmId: string; fiscalId: stri
     storeBin: bin,
     storeAddress: address ? cleanAddress(text(address)) || null : null,
     total,
-    items,
-    mismatch: isMismatch(items, total),
+    // ofd1.kz discounts are not known yet (no such receipt seen): a difference is an unnamed line
+    ...settleReceipt(items, [], total),
   };
 }
 

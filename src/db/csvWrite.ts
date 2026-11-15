@@ -97,7 +97,7 @@ export function readCsvExport(sql: Sql, nameOf: (categoryId: number | null) => {
   const waitingErrors = COUNTED_ERROR_PREFIXES.map(() => 't.last_error LIKE ?').join(' OR ');
   return sql
     .all(
-      `SELECT t.id AS operation, t.occurred_at AS occurredAt, t.kind, i.sum, i.category_id AS categoryId, t.store_name AS place,
+      `SELECT t.id AS operation, t.occurred_at AS occurredAt, t.kind, i.sum + i.adjust AS sum, i.category_id AS categoryId, t.store_name AS place,
         t.counterparty AS "from", t.note, i.tags, CASE WHEN t.source = 'qr' THEN i.name END AS item, p.title AS "group",
         0 AS waiting, i.position
       FROM items i

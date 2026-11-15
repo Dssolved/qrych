@@ -11,7 +11,7 @@ import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
 import { Button, Card, Segmented } from '@/components/ui';
-import { addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
+import { addDemoAdjustedReceipt, addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
 import { writeSnapshot } from '@/db/backupFiles';
 import { clearMonthCache } from '@/db/monthCache';
 import { checkPending, countRecheckable } from '@/db/receiptChecks';
@@ -99,6 +99,8 @@ function SettingsScreen() {
             <Button title="Fill with 3 years" onPress={() => run(async () => seedThreeYears())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
+            <Button title="Add a receipt · discount" onPress={() => run(async () => addDemoAdjustedReceipt('discount'))} disabled={busy} />
+            <Button title="Add a receipt · service markup" onPress={() => run(async () => addDemoAdjustedReceipt('markup'))} disabled={busy} />
             {/* the whole scan path without a receipt in hand: the camera «reads» one by itself */}
             <Button title="Scan for pretend · OFD fast" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'fast' } })} />
             <Button title="Scan for pretend · OFD in 4 s" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'slow' } })} />

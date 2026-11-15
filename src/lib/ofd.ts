@@ -4,6 +4,7 @@
 //   https://consumer.oofd.kz/?i=<fiscal id>&f=<kkm reg. number>&s=<total>&t=<YYYYMMDDTHHMMSS>
 // The page itself is backed by an open JSON endpoint that takes the same parameters.
 
+import { type Adjustment, settleReceipt } from './adjust';
 import { cleanItemName } from './itemName';
 import { toTiyn } from './money';
 
@@ -188,7 +189,10 @@ export type ParsedItem = {
   quantity: number;
   unit: string | null;
   price: number;
+  /** the shelf sum of the line, before the receipt's discounts and markups */
   sum: number;
+  /** this item's share of them (lib/adjust.ts): paid = sum + their sum */
+  adjustments?: Adjustment[];
 };
 
 export type ParsedReceipt = {
@@ -201,7 +205,7 @@ export type ParsedReceipt = {
   storeAddress: string | null;
   total: number;
   items: ParsedItem[];
-  /** sum of items differs from the receipt total (discounts we do not model yet) */
+  /** the items differ from the total by more than rounding and the receipt did not say why (an unnamed line) */
   mismatch: boolean;
 };
 
@@ -228,6 +232,9 @@ export function shortOrgName(title: string): string {
 }
 
 // Field names follow the consumer.oofd.kz response; see __fixtures__/oofd-small.json.
+/** A discount or markup in an oofd answer: `{ discount: true, name: 'Песочная пятница', sum: 65 }`, sum in tenge. */
+type OofdModifier = { name?: string | null; sum?: number | null };
+
 type OofdResponse = {
   orgTitle?: string;
   orgId?: string;
@@ -240,6 +247,10 @@ type OofdResponse = {
     operationType?: number;
     totalSum?: number;
     items?: {
+      itemType?: number;
+      /** a discount or markup: of the whole receipt in an entry without a commodity, else of that item */
+      discount?: OofdModifier | null;
+      markup?: OofdModifier | null;
       commodity?: {
         name?: string;
         ntin?: string | null;
@@ -262,22 +273,31 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     throw new OfdError('unsupportedOperation', false, String(t.operationType));
   }
 
-  const items: ParsedItem[] = t.items
-    .map((it) => it.commodity)
-    .filter((c): c is NonNullable<typeof c> => !!c?.name)
-    .map((c) => {
-      const { name, brand } = cleanItemName(c.name!);
-      return {
-        name,
-        nameRaw: c.name!,
-        brand,
-        ntin: c.ntin || null,
-        quantity: c.quantity ?? 1,
-        unit: d.measureUnits?.[c.measureUnitCode ?? '']?.trim() || null,
-        price: toTiyn(c.price ?? 0),
-        sum: toTiyn(c.sum ?? 0),
-      };
+  // an entry with a commodity is an item, with its own discount or markup; one without (itemType 5) is the
+  // whole receipt's (SOURCES, the bakery of 2026-11-13)
+  const items: ParsedItem[] = [];
+  const receiptWide: Adjustment[] = [];
+  for (const it of t.items) {
+    const c = it.commodity;
+    const own = modifiers(it);
+    if (!c) {
+      receiptWide.push(...own);
+      continue;
+    }
+    if (!c.name) continue;
+    const { name, brand } = cleanItemName(c.name);
+    items.push({
+      name,
+      nameRaw: c.name,
+      brand,
+      ntin: c.ntin || null,
+      quantity: c.quantity ?? 1,
+      unit: d.measureUnits?.[c.measureUnitCode ?? '']?.trim() || null,
+      price: toTiyn(c.price ?? 0),
+      sum: toTiyn(c.sum ?? 0),
+      ...(own.length && { adjustments: own }),
     });
+  }
 
   const total = toTiyn(t.totalSum ?? 0);
   return {
@@ -288,17 +308,15 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     storeBin: d.orgId || null,
     storeAddress: d.retailPlaceAddress ? cleanAddress(d.retailPlaceAddress) || null : null,
     total,
-    items,
-    mismatch: isMismatch(items, total),
+    ...settleReceipt(items, receiptWide, total),
   };
 }
 
-/**
- * Items by weight come with tiyn (onion 236.42 ₸) while the receipt total is rounded to tenge,
- * so under 1 ₸ per such item is rounding, not a discount or a parsing error.
- */
-export function isMismatch(items: ParsedItem[], total: number): boolean {
-  const diff = Math.abs(items.reduce((a, i) => a + i.sum, 0) - total);
-  const withTiyn = items.filter((i) => i.sum % 100 !== 0).length;
-  return diff >= Math.max(1, withTiyn * 100);
+/** The discount and markup of an oofd entry, as adjustments (a discount is negative). */
+function modifiers(it: { discount?: OofdModifier | null; markup?: OofdModifier | null }): Adjustment[] {
+  const out: Adjustment[] = [];
+  const name = (m: OofdModifier) => m.name?.trim() || null;
+  if (it.discount?.sum) out.push({ kind: 'discount', name: name(it.discount), sum: -Math.abs(toTiyn(it.discount.sum)) });
+  if (it.markup?.sum) out.push({ kind: 'markup', name: name(it.markup), sum: Math.abs(toTiyn(it.markup.sum)) });
+  return out;
 }

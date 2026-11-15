@@ -15,7 +15,7 @@ import { db } from '@/db/client';
 import { checkPending, checkReceipt } from '@/db/receiptChecks';
 import { ensureDefaultTags } from '@/lib/defaultTags';
 import { lookupProducts } from '@/db/catalogLookup';
-import { importCollectedNotifications, recheckMismatches, recleanReceiptItemNames, reparseUnreadReceipts, requeueNowSupported, restoreGroupTagsDraft, reguessReceiptItems } from '@/db/repo';
+import { importCollectedNotifications, recleanReceiptItemNames, reparseUnreadReceipts, requeueNowSupported, restoreGroupTagsDraft, reguessReceiptItems, settleSavedReceipts } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -50,7 +50,8 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!success) return;
-    recheckMismatches();
+    // receipts saved before their discounts, markups and rounding were read: made whole once
+    settleSavedReceipts();
     // answers the parser could not read: an update may have taught it
     reparseUnreadReceipts();
     // a group's draft tags left on its operations when the app was killed before saving

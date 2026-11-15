@@ -47,6 +47,7 @@ import {
 import type { Item, Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
+import { adjustmentLines } from '@/lib/adjust';
 import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { unionTags } from '@/lib/notes';
@@ -327,7 +328,8 @@ export default function TransactionScreen() {
             )}
           </Card>
         )}
-        {tx.status === 'ok' && tx.lastError && <Text style={s.warn}>{errorText(t, tx.lastError)}</Text>}
+        {/* «items ≠ total» is not a warning any more: the difference is a line under the items */}
+        {tx.status === 'ok' && tx.lastError && tx.lastError !== 'mismatch' && <Text style={s.warn}>{errorText(t, tx.lastError)}</Text>}
 
         {isReceipt && items.length > 0 && (
           <Animated.View entering={arrived ? FadeIn.duration(300) : undefined} style={{ gap: s.content.gap }}>
@@ -381,6 +383,7 @@ export default function TransactionScreen() {
               }
             />
           ))}
+          {isReceipt && <AdjustmentRows items={items} total={tx.total} />}
         </Animated.View>
         )}
         {editable && <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />}
@@ -567,6 +570,34 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
 }
 
 /**
+ * Under a receipt's items: its discounts and markups, as the receipt names them (an unnamed one is
+ * «Скидка» / «Обслуживание»), then the total — only when there are any. Items show shelf prices;
+ * these lines are what makes them the total (DECISIONS «Скидки и наценки чека — доли позиций»).
+ */
+function AdjustmentRows({ items, total }: { items: Item[]; total: number }) {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const lines = adjustmentLines(items);
+  if (!lines.length) return null;
+  return (
+    <>
+      {lines.map((a, i) => (
+        <View key={`${a.kind}|${a.name ?? ''}`} style={[s.adjRow, i === 0 && s.itemBorder]}>
+          <Text style={s.adjName} numberOfLines={2}>
+            {a.name ?? t(a.kind === 'discount' ? 'tx.adjDiscount' : 'tx.adjService')}
+          </Text>
+          <Text style={s.adjSum}>{formatMoney(a.sum, { sign: true })}</Text>
+        </View>
+      ))}
+      <View style={[s.adjRow, s.itemBorder]}>
+        <Text style={[s.adjName, s.adjTotal]}>{t('tx.adjTotal')}</Text>
+        <Text style={[s.adjSum, s.adjTotal]}>{formatMoney(total)}</Text>
+      </View>
+    </>
+  );
+}
+
+/**
  * A manual entry: amount first, then where and when, the comment, and its category; all edited with Edit
  * (a split purchase lists its parts below instead).
  */
@@ -700,5 +731,10 @@ const useStyles = makeStyles((c, t) =>
     autoTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: c.surfaceAlt, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
     autoText: { ...t.tag, color: c.muted },
     itemSum: { ...t.callout, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
+    // sums in the items' column: the remove button (18 + 2 × 8) and its gap stand to the right of it
+    adjRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 60, paddingRight: 58, paddingVertical: 10 },
+    adjName: { ...t.subhead, color: c.muted, flex: 1 },
+    adjSum: { ...t.subhead, color: c.muted, fontVariant: ['tabular-nums'] },
+    adjTotal: { color: c.text, fontWeight: '600' },
   }),
 );
