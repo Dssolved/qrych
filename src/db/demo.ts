@@ -81,6 +81,35 @@ export function seedDemoData() {
   return last && db.select().from(transactions).where(eq(transactions.id, last.id)).get();
 }
 
+/**
+ * A made-up receipt with a discount of the whole receipt (a bakery) or a service markup on each item (a café),
+ * in the shape oofd gives (SOURCES, 2026-11-13), saved as if OFD had answered: for the lines under the items.
+ */
+export function addDemoAdjustedReceipt(kind: 'discount' | 'markup') {
+  const now = new Date();
+  const item = (name: string, sum: number, markup = 0) => ({
+    commodity: { name, quantity: 1, price: sum, sum, measureUnitCode: '796', ntin: '' },
+    itemType: 1,
+    discount: null,
+    markup: markup ? { name: null, sum: markup } : null,
+  });
+  const lines =
+    kind === 'discount'
+      ? [item('Пирог мясной', 2000), item('Корзинка ягодная', 650), item('Ватрушка с творогом', 430), { commodity: null, itemType: 5, discount: { discount: true, name: 'Акция дня', sum: 65 }, markup: null }]
+      : [item('Чай зелёный 0,4 л', 790, 79), item('Флэт уайт 0,2 л', 1290, 129), item('Кофе обычный', 0)];
+  const totalSum = kind === 'discount' ? 3015 : 2288;
+  const json = {
+    orgTitle: kind === 'discount' ? 'ТОО "Демо пекарня"' : 'ИП Демо кофейня',
+    ticket: { fiscalId: `demo-${kind}-${now.getTime()}`, transactionDate: toLocalIso(now), operationType: 2, totalSum, items: lines },
+  };
+  const tx = db
+    .insert(transactions)
+    .values({ kind: 'expense', source: 'qr', status: 'pending', occurredAt: toLocalIso(now), total: totalSum * 100, kkmId: 'demo', fiscalId: json.ticket.fiscalId })
+    .returning()
+    .get();
+  saveParsedReceipt(tx, parseReceipt(json, { kkmId: 'demo', fiscalId: json.ticket.fiscalId }), json);
+}
+
 /** A receipt OFD does not know (made-up fiscal number), so it stays pending: for testing the waiting states. */
 export async function addDemoPendingReceipt() {
   const now = new Date();
