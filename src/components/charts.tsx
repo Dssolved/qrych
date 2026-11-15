@@ -43,6 +43,9 @@ type DonutProps = {
 };
 
 /** Ring chart; segments draw themselves clockwise when the data changes. */
+/** The share of the hole a tap on the center answers to. */
+const CENTER_TAP = 0.7;
+
 export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, onPress, onLongPress, onCenterPress, children }: DonutProps) {
   const c = usePalette();
   const r = (size - thickness - 6) / 2;
@@ -101,17 +104,15 @@ export function DonutChart({ segments, size = 140, thickness = 14, selectedKey, 
           })}
       </Svg>
       </Tap>
-      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none">
-        {onCenterPress ? (
-          <Tap onPress={onCenterPress} scaleTo={0.95} style={{ width: hole, height: hole, borderRadius: hole / 2, alignItems: 'center', justifyContent: 'center' }}>
-            {children}
-          </Tap>
-        ) : (
-          <View pointerEvents="none" style={{ alignItems: 'center' }}>
-            {children}
-          </View>
-        )}
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
+        <View style={{ width: hole, alignItems: 'center' }}>{children}</View>
       </View>
+      {onCenterPress && (
+        // the inner part of the hole only: a tap near the ring is the ring's (it picks a slice)
+        <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none">
+          <Tap onPress={onCenterPress} scaleTo={1} style={{ width: hole * CENTER_TAP, height: hole * CENTER_TAP, borderRadius: hole / 2 }} />
+        </View>
+      )}
     </View>
   );
 }
