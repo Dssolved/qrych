@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
 
-import { adjustOf, settleReceipt } from '@/lib/adjust';
+import { adjustOf, paidOf, settleReceipt, settleTotal } from '@/lib/adjust';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
@@ -131,15 +131,18 @@ function removeCategory(t: Tx, id: number, withOperations: boolean) {
     if (withOperations) {
       const removed = new Map<number, number>();
       const parents = new Set<number>();
-      for (const it of t.select({ transactionId: items.transactionId, sum: items.sum }).from(items).where(inArray(items.categoryId, ids)).all()) {
-        removed.set(it.transactionId, (removed.get(it.transactionId) ?? 0) + it.sum);
+      for (const it of t.select({ transactionId: items.transactionId, sum: items.sum, adjust: items.adjust }).from(items).where(inArray(items.categoryId, ids)).all()) {
+        removed.set(it.transactionId, (removed.get(it.transactionId) ?? 0) + paidOf(it));
       }
       t.delete(items).where(inArray(items.categoryId, ids)).run();
       for (const [txId, sum] of removed) {
         const parentId = t.select({ parentId: transactions.parentId }).from(transactions).where(eq(transactions.id, txId)).get()?.parentId;
         if (parentId != null) parents.add(parentId);
         const left = t.select({ n: count() }).from(items).where(eq(items.transactionId, txId)).get()?.n ?? 0;
+        const tx = t.select({ source: transactions.source, total: transactions.total }).from(transactions).where(eq(transactions.id, txId)).get();
         if (left === 0) t.delete(transactions).where(eq(transactions.id, txId)).run();
+        // a receipt: what its other items are paid, rounded to tenge as it was
+        else if (tx?.source === 'qr') resettle(t, txId, tx.total % 100 === 0);
         else t.update(transactions).set({ total: sql`max(0, ${transactions.total} - ${sum})` }).where(eq(transactions.id, txId)).run();
       }
       parents.forEach((parentId) => syncGroup(t, parentId));
@@ -777,8 +780,22 @@ export function setTransactionDate(id: number, occurredAt: string) {
 }
 
 /**
- * A new sum for one item of a receipt (the line, all its quantity): the price per unit follows it, the receipt's
- * total moves by the difference — a discount on the receipt stays as it was.
+ * A receipt's total after its items changed: what they are paid (lib/adjust.ts); a total that was whole tenge
+ * stays whole, the difference going as rounding to the largest item.
+ */
+function resettle(t: Tx, txId: number, wasWhole: boolean) {
+  const list = t.select({ id: items.id, sum: items.sum, adjust: items.adjust, adjustments: items.adjustments }).from(items).where(eq(items.transactionId, txId)).all();
+  const { total, fix } = settleTotal(list, wasWhole);
+  if (fix) {
+    const adjustments = fix.adjustments.length ? fix.adjustments : null;
+    t.update(items).set({ adjustments, adjust: adjustOf(adjustments) }).where(eq(items.id, list[fix.index].id)).run();
+  }
+  t.update(transactions).set({ total }).where(eq(transactions.id, txId)).run();
+}
+
+/**
+ * A new shelf sum for one item of a receipt (the line, all its quantity): the price per unit follows it, its share
+ * of the receipt's discounts and markups stays, the total is what the items are paid — whole tenge if it was.
  */
 export function setItemSum(itemId: number, sum: number) {
   const item = db.select().from(items).where(eq(items.id, itemId)).get();
@@ -787,24 +804,30 @@ export function setItemSum(itemId: number, sum: number) {
   db.transaction((t) => {
     const price = item.quantity > 0 ? Math.round(sum / item.quantity) : sum;
     t.update(items).set({ sum, price }).where(eq(items.id, itemId)).run();
-    t.update(transactions).set({ total: Math.max(0, (tx?.total ?? 0) + sum - item.sum) }).where(eq(transactions.id, item.transactionId)).run();
+    resettle(t, item.transactionId, (tx?.total ?? 0) % 100 === 0);
     if (tx?.parentId != null) syncGroup(t, tx.parentId);
   });
 }
 
-/** Removes one item of a receipt and takes its sum off the total; the returned function brings both back. */
+/**
+ * Removes one item of a receipt with its share of discounts and markups; the total is what the others are paid,
+ * whole tenge if it was. The returned function brings the receipt back as it was.
+ */
 export function deleteItem(itemId: number): () => void {
   const item = db.select().from(items).where(eq(items.id, itemId)).get();
   if (!item) return () => {};
   const tx = getTransaction(item.transactionId);
+  // rounding may move to another item: all of them come back
+  const before = db.select().from(items).where(eq(items.transactionId, item.transactionId)).all();
   db.transaction((t) => {
     t.delete(items).where(eq(items.id, itemId)).run();
-    t.update(transactions).set({ total: Math.max(0, (tx?.total ?? 0) - item.sum) }).where(eq(transactions.id, item.transactionId)).run();
+    resettle(t, item.transactionId, (tx?.total ?? 0) % 100 === 0);
     if (tx?.parentId != null) syncGroup(t, tx.parentId);
   });
   return () =>
     db.transaction((t) => {
-      t.insert(items).values(item).run();
+      t.delete(items).where(eq(items.transactionId, item.transactionId)).run();
+      for (const it of before) t.insert(items).values(it).run();
       if (tx) t.update(transactions).set({ total: tx.total }).where(eq(transactions.id, tx.id)).run();
       if (tx?.parentId != null) syncGroup(t, tx.parentId);
     });

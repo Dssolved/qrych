@@ -97,3 +97,48 @@ describe('saved receipts made whole once (settleSavedReceipts)', () => {
     expect(paid(id)).toBe(301500);
   });
 });
+
+describe('kopecks: changing the items of a receipt (deleteItem, setItemSum)', () => {
+  const ids = () => (sqlite.prepare('SELECT id FROM items WHERE transaction_id = ? ORDER BY position').all(id) as { id: number }[]).map((x) => x.id);
+
+  // a receipt rounded to tenge: a weighed item with tiyn, items 2 000 + 236,42 → total 2 236 ₸
+  beforeEach(async () => {
+    const weighed = {
+      ...bakery,
+      ticket: { ...bakery.ticket, totalSum: 2236, items: [item('Пирог мясной', 2000), { ...item('Лук', 236.42), commodity: { ...item('Лук', 236.42).commodity, quantity: 0.5 } }] },
+    };
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, text: async () => JSON.stringify(weighed) }));
+    sqlite.exec('DELETE FROM items; DELETE FROM transactions;');
+    id = r.saveReceiptFromQr(QR).id;
+    await r.resolveReceipt(id);
+  });
+
+  it('a whole total stays whole when an item with tiyn goes, and comes back as it was', () => {
+    expect(tx(id).total).toBe(223600);
+    expect(paid(id)).toBe(223600);
+    const before = items(id);
+    const undo = r.deleteItem(ids()[0]);
+    // 236,42 ₸ left, with its share of the rounding: the total is a whole 236 ₸
+    expect(tx(id).total).toBe(23600);
+    expect(paid(id)).toBe(23600);
+    undo();
+    expect(tx(id).total).toBe(223600);
+    expect(items(id)).toEqual(before);
+  });
+
+  it('a corrected price keeps the share and the whole total', () => {
+    r.setItemSum(ids()[0], 150000);
+    expect(tx(id).total).toBe(173600);
+    expect(paid(id)).toBe(173600);
+  });
+});
+
+describe('a discounted receipt loses an item', () => {
+  it('its share goes with it: the total is what the others were paid', () => {
+    const [first] = sqlite.prepare('SELECT id FROM items WHERE transaction_id = ? ORDER BY position').all(id) as { id: number }[];
+    r.deleteItem(first.id);
+    expect(tx(id).total).toBe(301500 - (200000 - 4221) - 21);
+    expect(tx(id).total % 100).toBe(0);
+    expect(paid(id)).toBe(tx(id).total);
+  });
+});
