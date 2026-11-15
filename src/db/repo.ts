@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
 
+import { adjustOf, settleReceipt } from '@/lib/adjust';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { toLocalIso } from '@/lib/dates';
 import { drainCollected } from '@/lib/kaspiNotifications';
@@ -380,7 +381,18 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
     const kept = unionTags(t.select({ tags: items.tags }).from(items).where(eq(items.transactionId, id)).all().map((r) => r.tags));
     t.delete(items).where(eq(items.transactionId, id)).run();
     parsed.items.forEach((it, position) =>
-      t.insert(items).values({ ...it, transactionId: id, position, ...guess(it), tags: kept.length ? kept : null }).run(),
+      t
+        .insert(items)
+        .values({
+          ...it,
+          adjust: adjustOf(it.adjustments),
+          adjustments: it.adjustments?.length ? it.adjustments : null,
+          transactionId: id,
+          position,
+          ...guess(it),
+          tags: kept.length ? kept : null,
+        })
+        .run(),
     );
     t.update(transactions)
       .set({
@@ -434,22 +446,50 @@ export function isSupportedQr(url: string): boolean {
   }
 }
 
-/** Re-reads saved receipts flagged as "items ≠ total" with the current parser (e.g. after the rounding rule). */
-export function recheckMismatches() {
-  const flagged = db
-    .select({ id: transactions.id, rawJson: transactions.rawJson, kkmId: transactions.kkmId, fiscalId: transactions.fiscalId })
+/** How receipts' discounts, markups and rounding are read (lib/adjust.ts): a new one settles saved receipts again. */
+export const ADJUST_VERSION = 1;
+
+/**
+ * Saved receipts made whole by the current parser, once per ADJUST_VERSION: read again from their saved
+ * OFD answer (no network). Where the items are still as OFD gave them, they get its named shares; where
+ * they were changed (one removed, a price corrected), what differs from the total is split as rounding or
+ * an unnamed line. Categories, tags and corrections stay as they are; the total does not change.
+ */
+export function settleSavedReceipts() {
+  if (Storage.getItemSync('adjustVersion') === String(ADJUST_VERSION)) return;
+  const rows = db
+    .select({ id: transactions.id, rawJson: transactions.rawJson, kkmId: transactions.kkmId, fiscalId: transactions.fiscalId, total: transactions.total, lastError: transactions.lastError })
     .from(transactions)
-    .where(eq(transactions.lastError, 'mismatch'))
+    .where(and(eq(transactions.source, 'qr'), eq(transactions.status, 'ok')))
     .all();
-  for (const tx of flagged) {
-    if (!tx.rawJson) continue;
-    try {
-      const parsed = parseStoredReceipt(JSON.parse(tx.rawJson), { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
-      if (!parsed.mismatch) db.update(transactions).set({ lastError: null }).where(eq(transactions.id, tx.id)).run();
-    } catch {
-      // a receipt the parser no longer reads keeps its flag
+  db.transaction((t) => {
+    for (const tx of rows) {
+      const list = t.select().from(items).where(eq(items.transactionId, tx.id)).orderBy(asc(items.position), asc(items.id)).all();
+      if (!list.length) continue;
+      let parsed: ParsedReceipt | null = null;
+      try {
+        if (tx.rawJson) parsed = parseStoredReceipt(JSON.parse(tx.rawJson), { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
+      } catch {
+        // an answer the parser does not read: the difference is still split below
+      }
+      const asGiven =
+        !!parsed &&
+        parsed.total === tx.total &&
+        parsed.items.length === list.length &&
+        parsed.items.every((p, i) => p.nameRaw === list[i].nameRaw && p.sum === list[i].sum);
+      const settled = asGiven ? parsed! : settleReceipt(list, [], tx.total);
+      settled.items.forEach((s, i) => {
+        const adjustments = s.adjustments?.length ? s.adjustments : null;
+        if (JSON.stringify(adjustments) === JSON.stringify(list[i].adjustments ?? null)) return;
+        t.update(items).set({ adjust: adjustOf(adjustments), adjustments }).where(eq(items.id, list[i].id)).run();
+      });
+      if (tx.lastError === null || tx.lastError === 'mismatch') {
+        const lastError = settled.mismatch ? 'mismatch' : null;
+        if (lastError !== tx.lastError) t.update(transactions).set({ lastError }).where(eq(transactions.id, tx.id)).run();
+      }
     }
-  }
+  });
+  Storage.setItemSync('adjustVersion', String(ADJUST_VERSION));
 }
 
 /**
@@ -461,9 +501,10 @@ export function recheckMismatches() {
 export function refreshAfterRestore() {
   Storage.setItemSync('itemNameVersion', '');
   Storage.setItemSync('dictionaryVersion', '');
+  Storage.setItemSync('adjustVersion', '');
   recleanReceiptItemNames();
   reguessReceiptItems();
-  recheckMismatches();
+  settleSavedReceipts();
   reparseUnreadReceipts();
 }
 
