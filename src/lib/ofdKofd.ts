@@ -11,7 +11,8 @@
 
 import { cleanItemName } from './itemName';
 import { toTiyn } from './money';
-import { cleanAddress, isMismatch, OfdError, shortOrgName, type ParsedItem, type ParsedReceipt, type QrReceipt } from './ofd';
+import { type Adjustment, settleReceipt } from './adjust';
+import { cleanAddress, OfdError, shortOrgName, type ParsedItem, type ParsedReceipt, type QrReceipt } from './ofd';
 
 type KofdResponse = { data?: { found?: number; ticket?: { text?: string }[] | null } | null; error?: unknown };
 
@@ -24,6 +25,17 @@ const MONEY = String.raw`(\d[\d\s]*(?:,\d+)?)\s*₸`;
 const ITEM_LINE = new RegExp(String.raw`^(\d[\d\s]*(?:,\d+)?)\s*(?:\(([^)]*)\))?\s*[xх×*]\s*${MONEY}\s*=\s*${MONEY}$`);
 
 const UNITS: Record<string, string> = { штука: 'шт', килограмм: 'кг', литр: 'л', метр: 'м', грамм: 'г', упаковка: 'уп' };
+
+/** The last amount of a line: «Клаб сэндвич … 339,00₸». */
+const LAST_MONEY = new RegExp(String.raw`${MONEY}\s*$`);
+
+/** A line that opens an item's markup or discount (Kazakh/Russian, as printed); null for any other line. */
+export function adjustmentHeader(line: string): Adjustment['kind'] | null {
+  if (line.includes('=') || line.includes('₸') || /сумма/i.test(line)) return null;
+  if (/НАЦЕНКА|ҮСТЕМЕ/i.test(line)) return 'markup';
+  if (/СКИДКА|ЖЕҢІЛДІК/i.test(line)) return 'discount';
+  return null;
+}
 
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
@@ -66,9 +78,27 @@ export function parsePrintedTicket(
   const end = lines.findIndex((l, i) => i > start && /^-{5,}/.test(l));
   const items: ParsedItem[] = [];
   let name: string[] = [];
+  // «ҮСТЕМЕ БАҒА/НАЦЕНКА» or «ЖЕҢІЛДІК/СКИДКА» under an item: its amount is on the next line with ₸
+  let pending: Adjustment['kind'] | null = null;
   for (const l of lines.slice(start + 1, end >= 0 ? end : undefined)) {
     const m = ITEM_LINE.exec(l);
+    const header = m ? null : adjustmentHeader(l);
+    if (header) {
+      pending = header;
+      continue;
+    }
+    if (pending && !m && l.includes('₸')) {
+      const amount = LAST_MONEY.exec(l);
+      const item = items.at(-1);
+      if (amount && item) {
+        const sum = toTiyn(amount[1]);
+        item.adjustments = [...(item.adjustments ?? []), { kind: pending, name: null, sum: pending === 'discount' ? -sum : sum }];
+      }
+      pending = null;
+      continue;
+    }
     if (m) {
+      pending = null;
       const nameRaw = name.join(' ');
       name = [];
       if (!nameRaw) continue;
@@ -101,7 +131,6 @@ export function parsePrintedTicket(
     storeBin: bin,
     storeAddress: address ? cleanAddress(address) || null : null,
     total,
-    items,
-    mismatch: isMismatch(items, total),
+    ...settleReceipt(items, [], total),
   };
 }

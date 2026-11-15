@@ -46,3 +46,45 @@ describe('parseWofdReceipt', () => {
     expect(isWofdResponse(kofd)).toBe(false);
   });
 });
+
+describe('markups and discounts under an item', () => {
+  // the synthetic receipt with a 10% service markup under each item, as a café prints it (SOURCES, 2026-11-13)
+  const withLines = (extra: Record<number, string[]>, total: string) => {
+    const ticket = receipt.ticket.flatMap((l, i) => [
+      l.text.includes('ИТОГО') ? { ...l, text: `БАРЛЫҒЫ/ИТОГО: ${total}₸` } : l,
+      ...(extra[i] ?? []).map((text) => ({ text, style: 0 })),
+    ]);
+    return parseWofdReceipt({ ...receipt, ticket }, q);
+  };
+
+  it('adds a markup to its item: the items are paid the total, nothing is a mismatch', () => {
+    const r = withLines(
+      {
+        16: ['ҮСТЕМЕ БАҒА/НАЦЕНКА                             ', 'Сэндвич куриный                          250,00₸'],
+        19: ['ҮСТЕМЕ БАҒА/НАЦЕНКА                             ', 'Вода негазированная 500 мл                30,00₸'],
+      },
+      '3 080,00',
+    );
+    expect(r.mismatch).toBe(false);
+    expect(r.items.map((it) => [it.nameRaw, it.sum, it.adjustments])).toEqual([
+      ['Сэндвич куриный', 250000, [{ kind: 'markup', name: null, sum: 25000 }]],
+      ['Вода негазированная 500 мл', 30000, [{ kind: 'markup', name: null, sum: 3000 }]],
+    ]);
+  });
+
+  it('takes a discount off its item and keeps the header out of the next name', () => {
+    const r = withLines({ 16: ['ЖЕҢІЛДІК/СКИДКА                                 ', 'Сэндвич куриный                           50,00₸'] }, '2 750,00');
+    expect(r.mismatch).toBe(false);
+    expect(r.items[0].adjustments).toEqual([{ kind: 'discount', name: null, sum: -5000 }]);
+    expect(r.items[1]).toMatchObject({ nameRaw: 'Вода негазированная 500 мл', adjustments: [] });
+  });
+
+  it('splits a difference the receipt does not explain as an unnamed line', () => {
+    const r = withLines({}, '3 080,00');
+    expect(r.mismatch).toBe(true);
+    expect(r.items.flatMap((it) => it.adjustments)).toEqual([
+      { kind: 'markup', name: null, sum: 25000 },
+      { kind: 'markup', name: null, sum: 3000 },
+    ]);
+  });
+});

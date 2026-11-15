@@ -138,3 +138,43 @@ describe('fetchReceiptJson', () => {
     await expect(fetchReceiptJson(q)).rejects.toMatchObject({ code: 'network', retryable: true, detail: 'offline' });
   });
 });
+
+describe('parseReceipt: discounts and markups', () => {
+  // the shape oofd gives (SOURCES, the bakery of 2026-11-13), with made-up items and amounts
+  const item = (name: string, sum: number, extra: object = {}) => ({
+    commodity: { name, quantity: 1, price: sum, sum, measureUnitCode: '796', ntin: '' },
+    itemType: 1,
+    discount: null,
+    markup: null,
+    ...extra,
+  });
+  const receipt = (items: object[], totalSum: number) => ({
+    orgTitle: 'ТОО "Пример"',
+    orgId: '990140000009',
+    ticket: { fiscalId: '1', transactionDate: '2026-11-13T16:24:00', operationType: 2, totalSum, items },
+  });
+  const q = { kkmId: '1', fiscalId: '1' };
+
+  it('splits a discount of the whole receipt over its items by their sums', () => {
+    const promo = { commodity: null, itemType: 5, discount: { discount: true, name: 'Акция дня', sum: 100 }, markup: null };
+    const r = parseReceipt(receipt([item('Булка', 600), item('Пирог', 400), promo], 900), q);
+    expect(r.mismatch).toBe(false);
+    expect(r.items.map((it) => [it.nameRaw, it.sum, it.adjustments])).toEqual([
+      ['Булка', 60000, [{ kind: 'discount', name: 'Акция дня', sum: -6000 }]],
+      ['Пирог', 40000, [{ kind: 'discount', name: 'Акция дня', sum: -4000 }]],
+    ]);
+  });
+
+  it('keeps an item its own discount and markup', () => {
+    const r = parseReceipt(
+      receipt([item('Кофе', 1000, { markup: { name: 'Обслуживание', sum: 100 } }), item('Сок', 500, { discount: { discount: true, name: null, sum: 50 } })], 1550),
+      q,
+    );
+    expect(r.mismatch).toBe(false);
+    expect(r.items.map((it) => it.adjustments)).toEqual([[{ kind: 'markup', name: 'Обслуживание', sum: 10000 }], [{ kind: 'discount', name: null, sum: -5000 }]]);
+  });
+
+  it('still calls a difference it cannot explain a mismatch', () => {
+    expect(parseReceipt(receipt([item('Булка', 600)], 500), q).mismatch).toBe(true);
+  });
+});
