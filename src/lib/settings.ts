@@ -25,6 +25,8 @@ type Settings = {
   devBackupAlert: 'real' | 'folderLost' | 'failing';
   /** QRych Dev: show the failed-migration screen without breaking the database (until «Close (dev)») */
   devFailMigration: boolean;
+  /** QRych Dev: which top of the Stats tab to show while choosing (bar: a month track; chip: words only) */
+  devStatsHero: 'bar' | 'chip';
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
   /** added by hand in settings: suggested even before any operation has them */
@@ -54,6 +56,7 @@ const DEFAULTS: Settings = {
   backupFailedAt: null,
   devBackupAlert: 'real',
   devFailMigration: false,
+  devStatsHero: 'bar',
 };
 const listeners = new Set<() => void>();
 

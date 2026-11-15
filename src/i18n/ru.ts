@@ -481,6 +481,18 @@ export const ru = {
   },
   // how a period compares (docs/STATS_USUAL_BY_DAY.md): its own section, the stats one is long enough
   compare: {
+    // the top of the Stats tab: a verdict in words, and lines behind «Подробнее»
+    verdictLess: 'меньше обычного',
+    verdictMore: 'больше обычного',
+    verdictSame: 'как обычно',
+    byEnd: 'к концу ~{{value}}',
+    lineToDay: 'Обычно к {{day}} — {{usual}}, сейчас {{fact}}',
+    lineForecast: 'Обычно за месяц — {{usual}}, выйдет ~{{forecast}}',
+    lineUsual: 'Обычно — {{usual}}, в этот раз {{fact}}',
+    lineIncome: 'Обычно приходит ~{{usual}}, пришло {{fact}}',
+    linePrev: 'Месяцем раньше — {{prev}}, сейчас {{fact}}',
+    more: 'Подробнее',
+    less: 'Свернуть',
     // «usually by this day» (docs/STATS_USUAL_BY_DAY.md): «к обычному к 14-му», «обычно к четвергу — 8 000»
     toDay: 'к обычному к {{day}}',
     usuallyToDay: 'обычно к {{day}} — {{value}}',

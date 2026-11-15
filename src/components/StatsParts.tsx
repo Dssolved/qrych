@@ -199,6 +199,7 @@ export function TrendCard({
   today,
   everydayToggle,
   showForecast,
+  quiet = false,
   onPickMonth,
 }: {
   data: TrendData;
@@ -209,6 +210,8 @@ export function TrendCard({
   everydayToggle: boolean;
   /** the selected period is the current month: outline + "at this pace" under the chart */
   showForecast: boolean;
+  /** the Stats tab: the month's sum, its usual level and forecast are said in the top block — not again here */
+  quiet?: boolean;
   onPickMonth?: (month: string) => void;
 }) {
   const { t } = useTranslation();
@@ -267,9 +270,11 @@ export function TrendCard({
           />
         )}
       </View>
-      <Text style={s.head} numberOfLines={1}>
-        {head || ' '}
-      </Text>
+      {!quiet && (
+        <Text style={s.head} numberOfLines={1}>
+          {head || ' '}
+        </Text>
+      )}
       <BarChart
         bars={bars}
         color={color}
@@ -278,7 +283,7 @@ export function TrendCard({
         onPress={onPickMonth}
       />
       {/* "has just started" is said right of the donut; here only the forecast once there is one */}
-      {forecast != null && <Text style={s.caption}>{t('stats.forecast', { month: monthName, value: money(roundLevel(forecast), { currency: false }) })}</Text>}
+      {forecast != null && !quiet && <Text style={s.caption}>{t('stats.forecast', { month: monthName, value: money(roundLevel(forecast), { currency: false }) })}</Text>}
     </Card>
   );
 }

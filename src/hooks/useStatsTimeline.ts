@@ -80,9 +80,9 @@ export type Compare =
   | { mode: 'empty'; level: number; day: number | null }
   | { mode: 'toDay'; change: number | null; level: number; day: number }
   | { mode: 'usual'; change: number | null; level: number }
-  | { mode: 'prev'; change: number | null; month: string; usual: number | null }
+  | { mode: 'prev'; change: number | null; month: string; usual: number | null; prevTotal: number | null }
   | { mode: 'incomeNow'; fact: number; level: number | null; year: number | null; to: string | null }
-  | { mode: 'year'; change: number | null; level: number; prevYear: number; fromMonth: number; to: string | null };
+  | { mode: 'year'; change: number | null; fact: number; level: number; prevYear: number; fromMonth: number; to: string | null };
 
 /** A category's mark against its own level: a percent in a finished period, tenge in an unfinished one. */
 export type Badge = { kind: 'pct' | 'tenge'; value: number };
@@ -306,7 +306,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
         if (fullPrev.length < MIN_USUAL_UNITS || b <= 0) compare = { mode: 'none' };
         else if (!finished && daysIn < FORECAST_FROM_DAY) compare = { mode: 'early' };
         else if (!expense && !finished) compare = { mode: 'incomeNow', fact: f, level: b, year: prevYear, to };
-        else compare = { mode: 'year', change: shownChange(f, b), level: b, prevYear, fromMonth: win.fromMonth, to };
+        else compare = { mode: 'year', change: shownChange(f, b), fact: f, level: b, prevYear, fromMonth: win.fromMonth, to };
         year = { cur: sumsBy(curSums, (id) => id), prev: sumsBy(prevSums, (id) => id), curRoot: sumsBy(curSums, rootKey), prevRoot: sumsBy(prevSums, rootKey) };
       }
     } else if (!expense && period.kind === 'week') compare = { mode: 'none' };
@@ -319,6 +319,7 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
           change: prevOk ? (total - monthTotals.get(prevKey!)!) / monthTotals.get(prevKey!)! : null,
           month: prevKey!,
           usual: usual?.total ?? null,
+          prevTotal: prevOk ? monthTotals.get(prevKey!)! : null,
         };
     } else if (usual) {
       const finished = !current || elapsed >= days;

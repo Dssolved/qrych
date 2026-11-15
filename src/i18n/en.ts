@@ -483,6 +483,17 @@ export const en: Resources = {
   },
   // how a period compares (docs/STATS_USUAL_BY_DAY.md): its own section, the stats one is long enough
   compare: {
+    verdictLess: 'less than usual',
+    verdictMore: 'more than usual',
+    verdictSame: 'as usual',
+    byEnd: 'by the end ~{{value}}',
+    lineToDay: 'Usually by {{day}} — {{usual}}, now {{fact}}',
+    lineForecast: 'Usually a month — {{usual}}, will end ~{{forecast}}',
+    lineUsual: 'Usually — {{usual}}, this time {{fact}}',
+    lineIncome: 'Usually comes ~{{usual}}, came {{fact}}',
+    linePrev: 'A month before — {{prev}}, now {{fact}}',
+    more: 'More',
+    less: 'Less',
     toDay: 'vs usual by {{day}}',
     usuallyToDay: 'usually by {{day}} — {{value}}',
     dayOfMonth: 'day {{day}}',

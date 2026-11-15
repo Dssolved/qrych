@@ -300,9 +300,10 @@ const PeriodStats = memo(function PeriodStats({
               </Text>
             )}
           </DonutChart>
-          <View style={s.heroSide}>{long ? <LongNumbers tl={tl} kind={kind} /> : <UsualNumbers tl={tl} period={period} kind={kind} />}</View>
+          <View style={s.heroSide}>{long ? <LongNumbers tl={tl} kind={kind} /> : <HeroSide tl={tl} period={period} kind={kind} />}</View>
         </View>
-        {expense && total > 0 && (
+        {!long && <HeroMore tl={tl} period={period} kind={kind} other={other} />}
+        {long && expense && total > 0 && (
           <View style={{ gap: 6 }}>
             <SplitBar
               parts={[
@@ -320,14 +321,8 @@ const PeriodStats = memo(function PeriodStats({
             </View>
           </View>
         )}
-        <View style={s.divider} />
-        <Text style={s.leftLine}>
-          {expense ? t('summary.income') : t('summary.expenses')} <Text style={s.splitSum}>{money(other)}</Text>
-          {' · '}
-          <Text style={{ color: (expense ? other - total : total - other) >= 0 ? c.income : c.expense }}>
-            {t('stats.left', { value: money(expense ? other - total : total - other, { sign: true }) })}
-          </Text>
-        </Text>
+        {long && <View style={s.divider} />}
+        {long && <LeftLine kind={kind} total={total} other={other} />}
       </Card>
     ),
     trend: (
@@ -343,6 +338,7 @@ const PeriodStats = memo(function PeriodStats({
             today={today}
             everydayToggle={expense}
             showForecast={period.kind === 'month' && tl.current}
+            quiet
             onPickMonth={(m) => onPeriod(periodAt('month', parseDay(`${m}-01`)))}
           />
         )}
@@ -457,7 +453,8 @@ const PeriodStats = memo(function PeriodStats({
         </Animated.View>
       )
     ),
-    tags: restReady && <TagsBlock period={period} kind={kind} color={moneyColor} />,
+    // a calm bar: red is spent money, a row of red bars reads as an alarm (Artyom, 2026-11-15)
+    tags: restReady && <TagsBlock period={period} kind={kind} color={c.faint} />,
     places: restReady && <PlacesBlock period={period} kind={kind} />,
     biggest: restReady && <BiggestBlock period={period} kind={kind} />,
     weekdays: restReady && <WeekdaysBlock period={period} kind={kind} color={moneyColor} today={today} />,
@@ -475,26 +472,179 @@ const PeriodStats = memo(function PeriodStats({
 /** A category's mark against its own level (docs/STATS_USUAL_BY_DAY.md): percent in a finished period, tenge by this day. */
 const changeOf = (tl: Timeline, id: number | null, sum: number, by: 'root' | 'category') => tl.badgeOf(id, by, sum);
 
-/** Right of the donut for a week, month or year: how the total compares, and spending (income) per day. */
-function UsualNumbers({ tl, period, kind }: { tl: Timeline; period: Period; kind: Kind }) {
+/** «Доходы 12 000 · осталось −3 000»: the other side of the month. */
+function LeftLine({ kind, total, other }: { kind: Kind; total: number; other: number }) {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const c = usePalette();
+  const money = useStatMoney();
+  const expense = kind === 'expense';
+  const left = expense ? other - total : total - other;
+  return (
+    <Text style={s.leftLine}>
+      {expense ? t('summary.income') : t('summary.expenses')} <Text style={s.splitSum}>{money(other)}</Text>
+      {' · '}
+      <Text style={{ color: left >= 0 ? c.income : c.expense }}>{t('stats.left', { value: money(left, { sign: true }) })}</Text>
+    </Text>
+  );
+}
+
+/** «меньше обычного» / «больше обычного» / «как обычно» for a change: its key; null where there is none. */
+function verdictKey(d: number | null | undefined) {
+  if (d == null) return null;
+  const pct = Math.round(d * 100);
+  return pct === 0 ? ('compare.verdictSame' as const) : pct < 0 ? ('compare.verdictLess' as const) : ('compare.verdictMore' as const);
+}
+
+/**
+ * The month (week, year) as one bar (docs/STATS_USUAL_BY_DAY.md, «верхний блок»): full width is the usual period,
+ * the fill is what is spent, the tick is what usually is spent by today, the dashed tail is where it ends up.
+ * null when there is nothing to draw it against.
+ */
+function trackOf(tl: Timeline): { full: number; fill: number; tick: number | null; end: number | null } | null {
+  const c = tl.compare;
+  switch (c.mode) {
+    case 'toDay':
+      return tl.usual ? { full: tl.usual.total, fill: tl.total, tick: c.level, end: tl.forecast?.all ?? null } : null;
+    case 'usual':
+      return { full: c.level, fill: tl.total, tick: null, end: null };
+    case 'empty':
+      return { full: tl.usual?.total ?? c.level, fill: 0, tick: c.day ? c.level : null, end: null };
+    case 'early':
+      return tl.usual ? { full: tl.usual.total, fill: tl.total, tick: null, end: null } : null;
+    case 'incomeNow':
+      return c.level != null ? { full: c.level, fill: c.fact, tick: null, end: null } : null;
+    case 'prev':
+      return c.prevTotal != null ? { full: c.prevTotal, fill: tl.total, tick: null, end: null } : null;
+    case 'year':
+      return { full: c.level, fill: c.fact, tick: null, end: null };
+    default:
+      return null;
+  }
+}
+
+/** The bar of trackOf: a calm track, the fill in the verdict's color, the usual-by-today tick, the forecast dashed. */
+function Track({ track, color }: { track: NonNullable<ReturnType<typeof trackOf>>; color: string }) {
+  const s = useStyles();
+  const c = usePalette();
+  const scale = Math.max(1, track.full, track.fill, track.end ?? 0);
+  const pct = (v: number) => `${Math.min(100, (v / scale) * 100)}%` as const;
+  return (
+    <View style={s.monthBar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[s.monthUsual, { width: pct(track.full) }]} />
+      {track.end != null && track.end > track.fill && (
+        <View style={[s.monthEnd, { left: pct(track.fill), width: pct(track.end - track.fill), borderColor: color }]} />
+      )}
+      <View style={[s.monthFill, { width: pct(track.fill), backgroundColor: color }]} />
+      {track.tick != null && <View style={[s.monthTick, { left: pct(track.tick), backgroundColor: c.text }]} />}
+      {/* where a usual month ends, when the forecast goes past it */}
+      {track.end != null && track.end > track.full && <View style={[s.monthTick, { left: pct(track.full), backgroundColor: c.muted }]} />}
+    </View>
+  );
+}
+
+/**
+ * Right of the donut for a week, month or year: the comparison as a big number and a word or two. Two looks while
+ * Artyom chooses (dev setting «Stats top»): bar — the number and a verdict, the bar under the donut tells the rest;
+ * words — also «обычно к 15-му» and where the month ends up.
+ */
+function HeroSide({ tl, period, kind }: { tl: Timeline; period: Period; kind: Kind }) {
   const { t } = useTranslation();
   const s = useStyles();
   const money = useStatMoney();
-  const expense = kind === 'expense';
+  const { devStatsHero } = useSettings();
   const view = useCompareView(tl.compare, period, kind);
-  const perDay = (expense ? tl.everyday : tl.total) / tl.elapsed;
+  const cmp = tl.compare;
+  const change = 'change' in cmp ? cmp.change : null;
+  // a verdict where the caption is long; «к октябрю», «к 2025» are short enough to stay
+  const key = cmp.mode === 'toDay' || cmp.mode === 'usual' ? verdictKey(change) : null;
+  const words = key ? t(key) : cmp.mode === 'toDay' || cmp.mode === 'usual' ? null : view.caption;
+  const forecast = devStatsHero === 'chip' && cmp.mode === 'toDay' && tl.forecast ? t('compare.byEnd', { value: money(roundLevel(tl.forecast.all), { currency: false }) }) : null;
   return (
-    <>
-      <View>
-        <Text style={[s.heroNumber, { color: view.color }]}>{view.big}</Text>
-        <Text style={s.heroCaption}>{view.caption}</Text>
-        {view.sub && <Text style={s.heroCaption}>{view.sub}</Text>}
-      </View>
-      <View>
-        <Text style={s.heroNumber}>{money(perDay)}</Text>
-        <Text style={s.heroCaption}>{expense ? t('stats.perDayEveryday') : t('stats.perDay')}</Text>
-      </View>
-    </>
+    <View>
+      <Text style={[s.heroNumber, { color: view.color }]}>{view.big}</Text>
+      {!!words && <Text style={s.heroCaption}>{words}</Text>}
+      {devStatsHero === 'chip' && view.sub && <Text style={s.heroCaption}>{view.sub}</Text>}
+      {forecast && <Text style={s.heroCaption}>{forecast}</Text>}
+    </View>
+  );
+}
+
+/**
+ * Under the donut: the month bar (in the «bar» look), and behind «Подробнее» the numbers in plain lines — usually by
+ * today, the month and where it ends up, fixed and everyday, per day, what is left.
+ */
+function HeroMore({ tl, period, kind, other }: { tl: Timeline; period: Period; kind: Kind; other: number }) {
+  const { t } = useTranslation();
+  const loc = useLocale();
+  const s = useStyles();
+  const c = usePalette();
+  const money = useStatMoney();
+  const { devStatsHero } = useSettings();
+  const [open, setOpen] = useState(false);
+  const view = useCompareView(tl.compare, period, kind);
+  const expense = kind === 'expense';
+  const cmp = tl.compare;
+  const amount = (v: number) => money(v, { currency: false });
+  const level = (v: number) => money(roundLevel(v), { currency: false });
+  const track = devStatsHero === 'bar' ? trackOf(tl) : null;
+  const dayText =
+    cmp.mode === 'toDay' ? (period.kind === 'week' ? t('compare.weekdaysTo').split(',')[cmp.day - 1] : t('compare.dayOfMonth', { day: cmp.day })) : '';
+  const lines: string[] = [];
+  if (cmp.mode === 'toDay') {
+    lines.push(t('compare.lineToDay', { day: dayText, usual: level(cmp.level), fact: amount(tl.total) }));
+    if (tl.usual && tl.forecast) lines.push(t('compare.lineForecast', { usual: level(tl.usual.total), forecast: level(tl.forecast.all) }));
+  } else if (cmp.mode === 'usual') lines.push(t('compare.lineUsual', { usual: level(cmp.level), fact: amount(tl.total) }));
+  else if (cmp.mode === 'incomeNow' && cmp.level != null) lines.push(t('compare.lineIncome', { usual: level(cmp.level), fact: amount(cmp.fact) }));
+  else if (cmp.mode === 'prev' && cmp.prevTotal != null) lines.push(t('compare.linePrev', { prev: amount(cmp.prevTotal), fact: amount(tl.total) }));
+  else if (cmp.mode === 'year')
+    lines.push(
+      cmp.to
+        ? t('compare.inYearBy', { year: cmp.prevYear, date: formatDate(parseDay(cmp.to), { day: 'numeric', month: 'long' }, loc), value: amount(cmp.level) })
+        : t('compare.inYear', { year: cmp.prevYear, value: amount(cmp.level) }),
+    );
+  else if (view.caption && cmp.mode !== 'none') lines.push(view.caption);
+  const perDay = (expense ? tl.everyday : tl.total) / tl.elapsed;
+  const fill = view.color === c.text ? c.faint : view.color;
+  return (
+    <View style={{ gap: 10 }}>
+      {track && <Track track={track} color={fill} />}
+      <Tap onPress={() => setOpen((o) => !o)} hitSlop={8} style={s.moreRow} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={s.moreText}>{t(open ? 'compare.less' : 'compare.more')}</Text>
+        <Icon name={open ? 'collapse' : 'expand'} size={16} color={c.muted} />
+      </Tap>
+      {open && (
+        <Animated.View entering={FadeIn.duration(150)} style={{ gap: 8 }}>
+          {lines.map((line) => (
+            <Text key={line} style={s.moreLine}>
+              {line}
+            </Text>
+          ))}
+          {expense && tl.total > 0 && (
+            <View style={{ gap: 6 }}>
+              <SplitBar
+                parts={[
+                  { key: 'fixed', value: tl.fixed, color: c.faint },
+                  { key: 'everyday', value: tl.everyday, color: c.expense },
+                ]}
+              />
+              <View style={s.splitLabels}>
+                <Text style={s.splitText}>
+                  {t('stats.fixed')} <Text style={s.splitSum}>{money(tl.fixed)}</Text>
+                </Text>
+                <Text style={s.splitText}>
+                  {t('stats.everyday')} <Text style={s.splitSum}>{money(tl.everyday)}</Text>
+                </Text>
+              </View>
+            </View>
+          )}
+          <Text style={s.leftLine}>
+            {expense ? t('stats.perDayEveryday') : t('stats.perDay')} <Text style={s.splitSum}>{money(perDay)}</Text>
+          </Text>
+          <LeftLine kind={kind} total={tl.total} other={other} />
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
@@ -715,6 +865,15 @@ const useStyles = makeStyles((c, t) =>
     splitSum: { color: c.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.border },
     leftLine: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
+    // the month bar of the top block
+    monthBar: { height: 12, borderRadius: 6, overflow: 'hidden', justifyContent: 'center' },
+    monthUsual: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: c.surfaceAlt },
+    monthFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6 },
+    monthEnd: { position: 'absolute', top: 0, bottom: 0, borderWidth: 1.5, borderStyle: 'dashed', borderLeftWidth: 0, borderTopRightRadius: 6, borderBottomRightRadius: 6 },
+    monthTick: { position: 'absolute', top: -2, bottom: -2, width: 2, marginLeft: -1, borderRadius: 1 },
+    moreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'center', paddingVertical: 2 },
+    moreText: { ...t.footnote, color: c.muted },
+    moreLine: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
     empty: { ...t.subhead, color: c.muted, textAlign: 'center', marginVertical: 24 },
     listCard: { padding: 0, overflow: 'hidden' },
     cardTitle: { ...t.headline, color: c.text },
