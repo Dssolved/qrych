@@ -32,6 +32,7 @@ describe('guessCategoryKey', () => {
 
   it('recognizes the carrier bag but not tea bags', () => {
     expect(guessCategoryKey('ПАКЕТ-МАЙКА 30Х60')).toBe('household.bags');
+    expect(guessCategoryKey('MAGNUM ПАКЕТІ АҚЫЛЫ ЛОГО')).toBe('household.bags');
     expect(guessCategoryKey('Чай Greenfield 25 пакетиков')).toBe('food.tea');
     expect(guessCategoryKey('Сок в пакете 1л')).toBe('food.drinks');
   });

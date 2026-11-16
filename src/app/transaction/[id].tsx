@@ -145,7 +145,8 @@ export default function TransactionScreen() {
   const isReceipt = tx.source === 'qr';
   // an operation of several items comes only from an import now (manual entry is one item, «Разделить» is gone):
   // the entry screen would fold it into one, so it is shown, not edited
-  const editable = !isReceipt && items.length <= 1;
+  // money given back for a purchase is not an entry of its own to edit: it goes with undo or a delete
+  const editable = !isReceipt && items.length <= 1 && tx.refundOf == null;
   const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
@@ -602,8 +603,8 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
   return (
     <>
       <Card style={{ gap: 2 }}>
-        <Text style={[s.total, { marginTop: 0, color: tx.kind === 'income' ? c.income : c.expense }]}>
-          {formatMoney(tx.total)}
+        <Text style={[s.total, { marginTop: 0, color: tx.kind === 'income' || tx.total < 0 ? c.income : c.expense }]}>
+          {formatMoney(Math.abs(tx.total), { sign: tx.total < 0 })}
         </Text>
         {tx.storeName && <Text style={s.store}>{tx.storeName}</Text>}
         {tx.counterparty && <Text style={s.store}>{t('tx.from', { name: tx.counterparty })}</Text>}

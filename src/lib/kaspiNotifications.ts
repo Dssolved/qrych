@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 // Native side: modules/kaspi-notifications (Android NotificationListenerService). On iOS there is no
 // way to read another app's notifications, so everything here is a no-op there.
 
-type Native = { isEnabled(): boolean; openSettings(): boolean; drain(): string[] };
+type Native = { isEnabled(): boolean; openSettings(): boolean; drain(): string[]; ack?(): void };
 
 const native = Platform.OS === 'android' ? requireOptionalNativeModule<Native>('KaspiNotifications') : null;
 
@@ -28,7 +28,10 @@ export const collectorEnabled = () => native?.isEnabled() ?? false;
 /** Opens the system screen where notification access is granted. */
 export const openCollectorSettings = () => native?.openSettings();
 
-/** Notifications collected since the last call; the native queue is emptied. */
+/**
+ * Notifications collected and not yet acknowledged. They stay on the native side until
+ * {@link ackCollected}: a write to the database that fails gets them again next time.
+ */
 export function drainCollected(): RawNotification[] {
   return (native?.drain() ?? []).flatMap((line) => {
     try {
@@ -38,3 +41,6 @@ export function drainCollected(): RawNotification[] {
     }
   });
 }
+
+/** What {@link drainCollected} gave is saved: the native side forgets it. (A build older than this module's ack keeps the old one-step drain.) */
+export const ackCollected = () => native?.ack?.();

@@ -127,6 +127,20 @@
       "when": 1794754754560,
       "tag": "0017_item_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1794818199580,
+      "tag": "0018_kaspi_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1794818202767,
+      "tag": "0019_kaspi_inbox_old",
+      "breakpoints": true
     }
   ]
 }

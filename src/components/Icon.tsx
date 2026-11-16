@@ -39,6 +39,14 @@ const ICONS = {
   person: { md: 'person', sf: 'person' },
   price: { md: 'payments', sf: 'banknote' },
   emoji: { md: 'add_reaction', sf: 'face.smiling' },
+  inbox: { md: 'inbox', sf: 'tray' },
+  // the Inbox's kinds of Kaspi pushes
+  pushPurchase: { md: 'shopping_bag', sf: 'bag' },
+  pushCancel: { md: 'undo', sf: 'arrow.uturn.backward' },
+  pushBank: { md: 'account_balance', sf: 'building.columns' },
+  pushTransit: { md: 'directions_bus', sf: 'bus' },
+  pushDeposit: { md: 'savings', sf: 'banknote' },
+  pushOther: { md: 'notifications', sf: 'bell' },
   keyboard: { md: 'keyboard', sf: 'keyboard' },
   keyboardHide: { md: 'keyboard_hide', sf: 'keyboard.chevron.compact.down' },
   // the Stats tab's tiles: usually by today, where it ends up, everyday, balance

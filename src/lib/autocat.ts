@@ -78,8 +78,9 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
     'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'шаурм', 'донер', 'сэндвич', 'сендвич', 'бургер', 'воппер', 'whopper', 'sandwich', 'burger', 'хот-дог', 'хот дог',
     'ролл', 'суши', 'пицц', 'самса', 'лагман', 'бешбармак', 'готовые блюд', 'вторые блюд', 'первые блюд',
   ],
-  // the store's carrier bag; whole word only, so "чай 25 пакетиков" or "сок в пакете" stay where they belong
-  bags: ['пакет ', 'пакет-', 'пакет.', 'пакет майка', 'пакет-майка', 'полиэтилен', 'сумка-пакет'],
+  // the store's carrier bag; whole word only, so "чай 25 пакетиков" or "сок в пакете" stay where they belong;
+  // "пакеті" is Kazakh ("Magnum пакеті ақылы лого" at Magnum), its "і" keeps "пакетиков" out
+  bags: ['пакет ', 'пакет-', 'пакет.', 'пакет майка', 'пакет-майка', 'полиэтилен', 'сумка-пакет', 'пакеті'],
   cleaning: [
     'порошок', 'стирал', 'стирк', 'моющ', 'средство для', 'fairy', 'domestos', 'ariel', 'tide', 'persil', 'losk',
     'освежит', 'чистящ', 'отбелив', 'кондиционер для белья',
@@ -122,7 +123,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 11;
+export const DICTIONARY_VERSION = 12;
 
 const STRONG_BONUS = 100;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>
