@@ -418,6 +418,7 @@ export const en: Resources = {
     bank: 'Top-up',
     fromBank: 'From another bank',
     transit: 'Transit',
+    interest: 'Interest',
     onay: 'Onay ride',
     fare: 'the fare',
     category: 'Category',

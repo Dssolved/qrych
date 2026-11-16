@@ -416,6 +416,7 @@ export const ru = {
     bank: 'Пополнение',
     fromBank: 'С другого банка',
     transit: 'Проезд',
+    interest: 'Проценты',
     onay: 'Проезд Onay',
     fare: 'цена поездки',
     category: 'Категория',

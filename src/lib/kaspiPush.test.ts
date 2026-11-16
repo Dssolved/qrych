@@ -65,6 +65,15 @@ describe('parseKaspiPush', () => {
     expect(parseKaspiPush('Kaspi Gold', null)).toEqual({ kind: 'ignored' });
   });
 
+  it('deposit interest: the amount on its own line, the deposit and its balance', () => {
+    expect(parseKaspiPush('Kaspi Депозит D-007', 'Проценты за март: \n 4 321,09 ₸\nНа Депозите: 654 321,98 ₸')).toEqual({
+      kind: 'interest',
+      amount: 432109,
+      account: 'D-007',
+      balance: 65432198,
+    });
+  });
+
   it('a money push of an unknown shape is shown as is', () => {
     expect(parseKaspiPush('Kaspi Депозит', 'Вознаграждение: 1 234 ₸\nДоступно: 500 000 ₸')).toEqual({
       kind: 'unknown',

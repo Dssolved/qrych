@@ -19,6 +19,7 @@ import { importCollectedNotifications, recleanReceiptItemNames, reparseUnreadRec
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
+import { autoRecordPushes } from '@/db/inbox';
 import { useSettings } from '@/lib/settings';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
 import { perfMark, perfReport } from '@/lib/perf';
@@ -110,9 +111,14 @@ export default function RootLayout() {
   // notifications collected while the app was closed move into the database when it comes to the front
   useEffect(() => {
     if (!success || !collectorAvailable) return;
-    importCollectedNotifications();
+    const collect = () => {
+      importCollectedNotifications();
+      // deposit interest needs no question: written as it comes (DECISIONS «Проценты по депозиту — сами»)
+      autoRecordPushes();
+    };
+    collect();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') importCollectedNotifications();
+      if (state === 'active') collect();
     });
     return () => sub.remove();
   }, [success]);

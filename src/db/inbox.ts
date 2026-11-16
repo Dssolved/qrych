@@ -9,7 +9,7 @@ import { toLocalIso } from '@/lib/dates';
 import { type KaspiPush, parseKaspiPush } from '@/lib/kaspiPush';
 
 import { db } from './client';
-import { bankNotifications, categoryRules, items, transactions } from './schema';
+import { bankNotifications, categories, categoryRules, items, transactions } from './schema';
 
 export type InboxEntry = {
   id: number;
@@ -49,6 +49,8 @@ function ruleKey(push: KaspiPush): string | null {
       return 'kaspi:bank';
     case 'transit':
       return 'kaspi:onay';
+    case 'interest':
+      return 'kaspi:interest';
     default:
       return null;
   }
@@ -76,11 +78,11 @@ export function recordPush(id: number, categoryId: number, opts: { amount?: numb
   const found = pushOf(id);
   if (!found || found.push.kind === 'ignored' || found.push.kind === 'cancel') return null;
   const { row, push } = found;
-  const kind = opts.kind ?? (push.kind === 'transfer' || push.kind === 'bank' ? ('income' as const) : ('expense' as const));
+  const kind = opts.kind ?? (push.kind === 'transfer' || push.kind === 'bank' || push.kind === 'interest' ? ('income' as const) : ('expense' as const));
   const sum = opts.amount ?? push.amount;
   const store = push.kind === 'purchase' ? push.merchant || null : push.kind === 'transit' ? 'Onay' : null;
   const counterparty = push.kind === 'transfer' ? push.from : null;
-  const note = push.kind === 'purchase' ? push.foreign : push.kind === 'unknown' ? push.text : null;
+  const note = push.kind === 'purchase' ? push.foreign : push.kind === 'unknown' ? push.text : push.kind === 'interest' ? push.account : null;
   return db.transaction((t) => {
     const txId = t
       .insert(transactions)
@@ -211,6 +213,26 @@ export function refundPush(id: number, purchaseId: number): number | null {
     t.update(bankNotifications).set({ state: 'done', transactionId: txId }).where(eq(bankNotifications.id, id)).run();
     return txId;
   });
+}
+
+/**
+ * Writes what needs no question (DECISIONS «Проценты по депозиту — сами»): deposit interest, always
+ * income, goes to the category picked for it before or the built-in «Депозит». With neither (the
+ * category archived or deleted) it waits in the Inbox like the rest. Returns how many were written.
+ */
+export function autoRecordPushes(): number {
+  const deposit = db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.key, 'income.deposit'), eq(categories.archived, false), eq(categories.deleted, false)))
+    .get()?.id;
+  let written = 0;
+  for (const entry of inboxEntries()) {
+    if (entry.push.kind !== 'interest') continue;
+    const category = entry.suggested ?? deposit;
+    if (category != null && recordPush(entry.id, category) != null) written++;
+  }
+  return written;
 }
 
 /** How many entries wait: the home card's number. */

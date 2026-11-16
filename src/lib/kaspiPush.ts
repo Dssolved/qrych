@@ -14,6 +14,11 @@ export type KaspiPush =
   | { kind: 'transfer'; amount: Money; from: string; balance: Money | null }
   /** «Пополнение: 350 000 ₸ / С другого банка / Доступно: …» */
   | { kind: 'bank'; amount: Money; balance: Money | null }
+  /**
+   * «Kaspi Депозит D-003» · «Проценты за октябрь: / 12 129,41 ₸ / На Депозите: 1 009 581,99 ₸» — the amount
+   * on its own line; always income, the one kind written without asking (DECISIONS, 2026-11-16)
+   */
+  | { kind: 'interest'; amount: Money; account: string | null; balance: Money | null }
   /** «Билет Onay. Оплата проезда» — no amount: the fare is put in, to be changed if it differs */
   | { kind: 'transit'; amount: Money }
   /** a money line no template knows: shown as is */
@@ -68,6 +73,16 @@ export function parseKaspiPush(title: string | null | undefined, text: string | 
     if (read) {
       const kind = /^Отмена/i.test(purchase[1]) ? 'cancel' : 'purchase';
       return { kind, amount: read.amount, merchant, foreign: read.foreign, balance: balanceOf(lines) };
+    }
+  }
+
+  // no \b: in JS it knows only Latin letters, so «Проценты\b» never matches
+  if (/^Проценты(\s|:|$)/i.test(first) && /депозит/i.test(title ?? '')) {
+    // the amount is on the first line or the next one; the balance line comes after it
+    const amount = readTenge(lines.slice(0, 2).join(' '));
+    const balanceLine = lines.find((l) => /^На Депозите:/i.test(l));
+    if (amount != null) {
+      return { kind: 'interest', amount, account: /\bD-\d+/i.exec(title ?? '')?.[0] ?? null, balance: balanceLine ? readTenge(balanceLine) : null };
     }
   }
 

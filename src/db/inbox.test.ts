@@ -171,6 +171,24 @@ describe('Inbox', () => {
     expect((sqlite.prepare('SELECT count(*) n FROM transactions').get() as { n: number }).n).toBe(1);
   });
 
+  it('deposit interest is written by itself into «Депозит»; with that category archived it waits', () => {
+    const deposit = (sqlite.prepare("SELECT id FROM categories WHERE key = 'income.deposit'").get() as { id: number }).id;
+    const id = push('Проценты за март: \n 4 321,09 ₸\nНа Депозите: 654 321,98 ₸', '2026-11-01T09:00:00', 'Kaspi Депозит D-007');
+    const other = push('Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 1 ₸');
+    expect(inbox.autoRecordPushes()).toBe(1);
+    const row = sqlite.prepare('SELECT transaction_id FROM bank_notifications WHERE id = ?').get(id) as { transaction_id: number };
+    expect(tx(row.transaction_id)).toMatchObject({ kind: 'income', source: 'kaspi', total: 432109, note: 'D-007' });
+    expect(itemsOf(row.transaction_id)).toEqual([{ sum: 432109, category_id: deposit }]);
+    expect(inbox.inboxEntries().map((e) => e.id)).toEqual([other]);
+
+    sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(deposit);
+    const waiting = push('Проценты за апрель: \n 1 000,00 ₸\nНа Депозите: 1 ₸', '2026-12-01T09:00:00', 'Kaspi Депозит D-008');
+    sqlite.exec('DELETE FROM category_rules');
+    expect(inbox.autoRecordPushes()).toBe(0);
+    expect(inbox.inboxEntries().map((e) => e.id)).toContain(waiting);
+    sqlite.prepare('UPDATE categories SET archived = 0 WHERE id = ?').run(deposit);
+  });
+
   it('the old-pushes migration hides what was collected before the Inbox', () => {
     const id = push('Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 1 ₸');
     sqlite.exec(readFileSync('drizzle/0019_kaspi_inbox_old.sql', 'utf8'));

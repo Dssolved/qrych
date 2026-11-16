@@ -289,7 +289,9 @@ export function addDemoKaspiPushes() {
     { title: 'Kaspi Gold', text: 'Отмена покупки: 5 $ (2 300 ₸)\nSome Software Inc\nДоступно: 8 750 ₸', ago: 45 },
     { title: 'Kaspi Gold', text: 'Пополнение: 100 000 ₸\nС другого банка\nДоступно: 108 750 ₸', ago: 30 },
     { title: 'Платежи', text: 'Билет Onay. Оплата проезда', ago: 20 },
-    { title: 'Kaspi Депозит', text: 'Вознаграждение: 1 234 ₸\nДоступно: 500 000 ₸', ago: 10 },
+    // interest is written by itself (into «Депозит»), the other deposit push waits without «Расход»
+    { title: 'Kaspi Депозит D-007', text: 'Проценты за октябрь: \n 4 321,09 ₸\nНа Депозите: 654 321,98 ₸', ago: 15 },
+    { title: 'Kaspi Депозит D-007', text: 'Пополнение Депозита: 50 000 ₸\nНа Депозите: 704 321,98 ₸', ago: 10 },
     { title: 'Огромные скидки', text: 'До -50% от крутых брендов', ago: 5 },
   ];
   db.transaction((t) => {

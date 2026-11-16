@@ -114,6 +114,8 @@ function useLook(entry: InboxEntry, categoryId: number | null): { icon: IconName
       return { icon: 'person', color: tint('income.salary'), label: t('inbox.transfer') };
     case 'bank':
       return { icon: 'pushBank', color: tint('income.salary'), label: t('inbox.bank') };
+    case 'interest':
+      return { icon: 'pushDeposit', color: tint('income.deposit'), label: t('inbox.interest') };
     default:
       // the notification's own title is the card's title; the word under it says no template read it
       return /депозит/i.test(entry.title ?? '')
@@ -136,7 +138,9 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
   const look = useLook(entry, categoryId);
 
   // money in: a transfer, a top-up, a cancel (the purchase's money back); an unknown push is the user's answer
-  const moneyIn = push.kind === 'transfer' || push.kind === 'bank' || push.kind === 'cancel';
+  const moneyIn = push.kind === 'transfer' || push.kind === 'bank' || push.kind === 'cancel' || push.kind === 'interest';
+  // a deposit's money only comes in or moves between one's own accounts: no «Расход» for it
+  const deposit = /депозит/i.test(entry.title ?? '');
   const neutral = push.kind === 'unknown';
   const title =
     push.kind === 'purchase' || push.kind === 'cancel'
@@ -239,6 +243,11 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
             <Action title={t('inbox.skip')} quiet onPress={() => skip()} />
             <Action title={t('inbox.income')} onPress={() => onPick('income', (id) => record(id))} />
             <Action title={t('inbox.gaveBack')} primary onPress={onRefund} />
+          </>
+        ) : push.kind === 'interest' || (push.kind === 'unknown' && deposit) ? (
+          <>
+            <Action title={push.kind === 'interest' ? t('inbox.skip') : t('inbox.ownTransfer')} quiet onPress={() => skip()} />
+            <Action title={t('inbox.income')} primary onPress={() => onPick('income', (id) => record(id, 'income'))} />
           </>
         ) : push.kind === 'bank' ? (
           <>
