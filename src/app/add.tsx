@@ -11,6 +11,7 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -353,7 +354,11 @@ export default function AddScreen() {
       <View
         style={s.main}
         onLayout={(e) => {
-          if (!Keyboard.isVisible()) mainHeight.set(e.nativeEvent.layout.height);
+          if (Keyboard.isVisible()) return;
+          const h = e.nativeEvent.layout.height;
+          // the panel below grew or shrank (the emoji of a new category opened): the amount glides to its new place
+          // instead of a jump; the first measure is taken as it is
+          mainHeight.set(mainHeight.get() > 0 ? withTiming(h, { duration: 220 }) : h);
         }}>
         <Animated.View
           layout={LinearTransition.duration(220)}
