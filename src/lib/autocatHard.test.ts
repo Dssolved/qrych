@@ -8,7 +8,7 @@ import { guessItem } from './itemGuess';
 import type { ProductType } from './productTypes';
 
 const typeOf = (nameRaw: string) =>
-  guessItem({ rules: new Map(), categoryOf: () => undefined, cardTypes: new Map(), storeBin: null }, { ntin: null, nameRaw }).type;
+  guessItem({ rules: new Map(), categoryOf: () => undefined, cardTypes: new Map(), storeBin: null, venue: null }, { ntin: null, nameRaw }).type;
 
 type Case = [name: string, type: ProductType | null, miss?: true];
 

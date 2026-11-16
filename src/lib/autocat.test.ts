@@ -26,7 +26,7 @@ describe('guessCategoryKey', () => {
 
   it('knows fast food named in English (WOFD, 2026-11-10)', () => {
     expect(guessCategoryKey('Chicken Sandwich Deluxe Spicy')).toBe('cafe.ready');
-    expect(guessCategoryKey('Double Cheese Burger')).toBe('cafe.ready');
+    expect(guessCategoryKey('Double Cheese Burger')).toBe('cafe.fastfood');
     expect(guessCategoryKey('Coca Cola Zero 250 ML')).toBe('food.drinks');
   });
 

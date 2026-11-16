@@ -52,6 +52,7 @@ export const PRODUCT_TYPES = {
   protein: 'food.nosugar',
   semis: 'food.semis',
   ready_meal: 'cafe.ready',
+  fast_food: 'cafe.fastfood',
   // home
   bags: 'household.bags',
   cleaning: 'household.chemicals',

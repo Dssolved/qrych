@@ -374,7 +374,7 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
   delete json?.ticket?.payload;
   delete json?.ticket?.requestPayload;
 
-  const guess = makeGuesser(parsed.storeBin);
+  const guess = makeGuesser(parsed.storeBin, {}, parsed.items);
   const alias = parsed.storeBin
     ? db.select().from(merchants).where(eq(merchants.bin, parsed.storeBin)).get()
     : undefined;

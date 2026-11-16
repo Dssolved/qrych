@@ -76,9 +76,17 @@ const MODES = {
 };
 const autoProducts = products.filter((p) => p.status === 'found');
 const contexts = new Map();
+// the lines of all of a place's receipts: what the place is (a café?) is told by them, as in the app
+const jsonOf = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+const linesOf = (bin) =>
+  bin
+    ? (backup.items ?? [])
+        .filter((i) => txById.get(i.transactionId)?.source === 'qr' && txById.get(i.transactionId)?.storeBin === bin)
+        .map((i) => ({ ntin: i.ntin ?? null, nameRaw: i.nameRaw ?? i.name, markup: !!jsonOf(i.adjustments)?.some((a) => a.kind === 'markup') }))
+    : [];
 const guess = (mode, tx, item) => {
   const k = `${mode}|${tx.storeBin}`;
-  if (!contexts.has(k)) contexts.set(k, buildGuessContext({ categories, rules: MODES[mode].rules, products: autoProducts, storeBin: tx.storeBin ?? null }));
+  if (!contexts.has(k)) contexts.set(k, buildGuessContext({ categories, rules: MODES[mode].rules, products: autoProducts, storeBin: tx.storeBin ?? null, storeLines: linesOf(tx.storeBin) }));
   return guessItem(contexts.get(k), { ntin: item.ntin ?? null, nameRaw: item.nameRaw ?? item.name });
 };
 

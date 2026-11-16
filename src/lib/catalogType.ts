@@ -90,4 +90,4 @@ export function catalogType(card: CatalogCard): ProductType | null {
   return tnvedType(card.tnved) ?? named?.type ?? null;
 }
 
-const PREPARED = new Set<ProductType>(['bread', 'cakes', 'ready_meal', 'semis']);
+const PREPARED = new Set<ProductType>(['bread', 'cakes', 'ready_meal', 'fast_food', 'semis']);

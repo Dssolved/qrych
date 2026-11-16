@@ -11,6 +11,7 @@ import { catalogType } from '@/lib/catalogType';
 import { buildGuessContext, guessItem, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
 import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
+import type { Adjustment } from '@/lib/adjust';
 import type { ParsedItem } from '@/lib/ofd';
 
 import { db } from './client';
@@ -29,8 +30,29 @@ const ruleKeys = productRuleKeys;
 
 type Guess = ItemGuess;
 
-/** The app side of guessItem: its context from the database (src/lib/itemGuess.ts). */
-export function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
+const hasMarkup = (adjustments: Adjustment[] | null | undefined) => !!adjustments?.some((a) => a.kind === 'markup');
+
+/** The lines of a place's saved receipts: what the place is (a café?) is told by them. */
+function storeLines(storeBin: string | null) {
+  if (!storeBin) return [];
+  return db
+    .select({ ntin: items.ntin, nameRaw: items.nameRaw, name: items.name, adjustments: items.adjustments })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(eq(transactions.source, 'qr'), eq(transactions.storeBin, storeBin)))
+    .all()
+    .map((r) => ({ ntin: r.ntin, nameRaw: r.nameRaw ?? r.name, markup: hasMarkup(r.adjustments) }));
+}
+
+/**
+ * The app side of guessItem: its context from the database (src/lib/itemGuess.ts). receipt: the lines
+ * being saved, which tell what a place is before any of its receipts is in the database.
+ */
+export function makeGuesser(
+  storeBin: string | null,
+  extraRules: Record<string, number> = {},
+  receipt: Pick<ParsedItem, 'ntin' | 'nameRaw' | 'adjustments'>[] = [],
+) {
   const rules = [
     ...db.select({ key: categoryRules.key, categoryId: categoryRules.categoryId }).from(categoryRules).all(),
     ...Object.entries(extraRules).map(([key, categoryId]) => ({ key, categoryId })),
@@ -48,6 +70,7 @@ export function makeGuesser(storeBin: string | null, extraRules: Record<string, 
       .where(and(inArray(products.status, ['found', 'user']), isNotNull(products.type)))
       .all(),
     storeBin,
+    storeLines: [...storeLines(storeBin), ...receipt.map((r) => ({ ntin: r.ntin, nameRaw: r.nameRaw, markup: hasMarkup(r.adjustments) }))],
   });
   return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => guessItem(ctx, item);
 }
