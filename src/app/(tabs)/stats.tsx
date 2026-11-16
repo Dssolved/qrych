@@ -934,8 +934,9 @@ const useStyles = makeStyles((c, t) =>
     tileLabel: { ...t.caption, color: c.muted },
     tileBar: { flexDirection: 'row', height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: c.border, marginVertical: 3 },
     hintCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surfaceAlt, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
-    hintTitle: { ...t.subhead, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
-    hintBody: { ...t.footnote, color: c.muted, fontVariant: ['tabular-nums'] },
+    // prose, not a column: tabular digits made «1» as wide as «8» and «141 079» read as «1 4 1  0 7 9»
+    hintTitle: { ...t.subhead, fontWeight: '600', color: c.text },
+    hintBody: { ...t.footnote, color: c.muted },
     empty: { ...t.subhead, color: c.muted, textAlign: 'center', marginVertical: 24 },
     listCard: { padding: 0, overflow: 'hidden' },
     cardTitle: { ...t.headline, color: c.text },
