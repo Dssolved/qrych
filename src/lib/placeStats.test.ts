@@ -29,6 +29,12 @@ describe('place habits', () => {
     expect(placeHabits(rows, today)).toEqual({ visits: 2, average: 1000, every: null, sinceLast: 6 });
   });
 
+  it('the last visit is over all time, the rest over the period', () => {
+    const period = [row(2, '01', 1000)];
+    const ever = [row(5, '14', 500), ...period];
+    expect(placeHabits(period, today, ever)).toEqual({ visits: 1, average: 1000, every: null, sinceLast: 2 });
+  });
+
   it('nothing there: no numbers', () => {
     expect(placeHabits([], today)).toEqual({ visits: 0, average: null, every: null, sinceLast: null });
   });

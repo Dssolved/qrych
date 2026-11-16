@@ -36,8 +36,6 @@ type Settings = {
   tagColors: Record<string, string>;
   /** the Stats tab's blocks, in the order shown */
   statsBlocks: StatsBlock[];
-  /** QRych Dev: which look of a place's page is shown (wave 6, step 3 — until Artyom picks one) */
-  devPlaceLook: 'tiles' | 'line' | 'rows';
 };
 
 const DEFAULTS: Settings = {
@@ -56,7 +54,6 @@ const DEFAULTS: Settings = {
   backupFailedAt: null,
   devBackupAlert: 'real',
   devFailMigration: false,
-  devPlaceLook: 'tiles',
 };
 const listeners = new Set<() => void>();
 

@@ -17,16 +17,15 @@ import { openScreen } from '@/lib/nav';
 import { openSlice } from '@/lib/openSlice';
 import { customPeriod, dayKey, monthOf, parseDay, type Period, periodAt, type PeriodKind } from '@/lib/period';
 import { percent, rollUp } from '@/lib/stats';
-import { updateSettings, useSettings } from '@/lib/settings';
 import { shortStoreName } from '@/lib/stores';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { OperationRow } from './OperationRow';
 import { PeriodBar } from './PeriodBar';
-import { type PlaceLook, PlaceHabits, PlaceProducts } from './PlaceParts';
+import { PlaceProducts, SliceHero } from './SliceParts';
 import { LongTrendCard, TrendCard, useStatMoney } from './StatsParts';
 import { Tap } from './Tap';
-import { Card, EmojiTile, Segmented } from './ui';
+import { Card, EmojiTile } from './ui';
 
 const TABLES: ('transactions' | 'items')[] = ['transactions', 'items'];
 const OPERATIONS_PREVIEW = 10;
@@ -64,7 +63,6 @@ function byPlace(rows: SliceItem[]) {
   return [...places].map(([name, v]) => ({ name, sum: v.sum, times: v.visits.size })).sort((a, b) => b.sum - a.sum);
 }
 
-const visitsOf = (rows: SliceItem[]) => new Set(rows.filter((r) => r.refundOf == null).map((r) => r.transactionId)).size;
 
 export function SliceScreen({ slice, title, params }: { slice: Slice; title: string; params: SliceParams }) {
   const { t } = useTranslation();
@@ -75,8 +73,6 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
   const money = useStatMoney();
   const [today] = useState(() => new Date());
   const [allShown, setAllShown] = useState(false);
-  const { devPlaceLook } = useSettings();
-  const look: PlaceLook = devPlaceLook;
   const place = slice.by === 'place';
 
   const kind = params.kind ?? 'expense';
@@ -90,16 +86,11 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
   );
   const key = `${period.start}|${period.end}|${kind}`;
   const inPeriod = useMemo(() => all.filter((row) => row.occurredAt >= period.start && row.occurredAt < period.end), [all, period]);
-  const allTotal = all.reduce((sum, row) => sum + row.sum, 0);
   const total = inPeriod.reduce((sum, row) => sum + row.sum, 0);
   const ops = useMemo(() => byOperation(inPeriod), [inPeriod]);
   const places = useMemo(() => (slice.by === 'place' ? [] : byPlace(inPeriod)), [inPeriod, slice.by]);
   const buckets = useMemo(() => rollUp(inPeriod, cats), [inPeriod, cats]);
   const periodAll = useDbQuery(() => periodTotal(period, kind), TABLES, key);
-
-  // a tag counts operations; a place and a product — visits, money given back is none
-  const timesOf = (rows: SliceItem[]) =>
-    slice.by === 'tag' ? t('stats.operationsCount', { count: new Set(rows.map((r) => r.transactionId)).size }) : t('stats.visits', { count: visitsOf(rows) });
 
   const plan = useMemo(() => timelinePlan(period, today, first), [period, today, first]);
   const trend = useMemo(() => {
@@ -142,30 +133,8 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
       <Stack.Screen options={{ title: place ? shortStoreName(title) : title }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         <PeriodBar period={period} onChange={setPeriod} firstDay={first} today={today} />
-        {__DEV__ && place && (
-          <Segmented<PlaceLook>
-            value={look}
-            onChange={(devPlaceLook) => updateSettings({ devPlaceLook })}
-            options={[
-              { value: 'tiles', label: 'A · tiles' },
-              { value: 'line', label: 'B · line' },
-              { value: 'rows', label: 'C · rows' },
-            ]}
-          />
-        )}
 
-        <Card style={s.hero}>
-          <Text style={[s.total, { color }]}>{money(total)}</Text>
-          <Text style={s.caption}>
-            {t('tags.shareLine', {
-              share: t(kind === 'income' ? 'stats.shareOfIncome' : 'stats.shareOfExpenses', { percent: percent(total, periodAll) }),
-              times: timesOf(inPeriod),
-            })}
-          </Text>
-          {place && look === 'line' && <PlaceHabits rows={inPeriod} today={today} look={look} />}
-          <Text style={s.caption}>{t('tags.allTime', { sum: money(allTotal), times: timesOf(all) })}</Text>
-          {place && look !== 'line' && <PlaceHabits rows={inPeriod} today={today} look={look} />}
-        </Card>
+        <SliceHero by={slice.by} rows={inPeriod} ever={all} total={total} periodAll={periodAll} kind={kind} today={today} />
 
         {place && <PlaceProducts rows={inPeriod} period={period} kind={kind} />}
 
@@ -259,8 +228,6 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     content: { padding: 16, gap: 12, paddingBottom: 40 },
-    hero: { gap: 2 },
-    total: { ...t.display, fontVariant: ['tabular-nums'] },
     caption: { ...t.footnote, color: c.muted },
     list: { padding: 0, overflow: 'hidden' },
     cardTitle: { ...t.headline, color: c.text, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },

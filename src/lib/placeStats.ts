@@ -24,10 +24,11 @@ export function visitsOf(rows: PlaceRow[]): { id: number; at: string }[] {
 }
 
 /**
- * How a place is gone to: visits, the average receipt (what was paid there, money given back included, per
- * visit), the days between visits on average (null with fewer than two), and the days since the last one.
+ * How a place is gone to (or a product bought): visits, the average receipt (what was paid, money given back
+ * included, per visit), the days between visits on average (null with fewer than two) — over the rows of a
+ * period; and the days since the last visit — over all of them (`ever`, the period's rows when not given).
  */
-export function placeHabits(rows: PlaceRow[], today: Date) {
+export function placeHabits(rows: PlaceRow[], today: Date, ever: PlaceRow[] = rows) {
   const visits = visitsOf(rows);
   const total = rows.reduce((sum, r) => sum + r.sum, 0);
   const average = visits.length ? Math.round(total / visits.length) : null;
@@ -36,7 +37,8 @@ export function placeHabits(rows: PlaceRow[], today: Date) {
   const span = visits.length ? (dayStart(visits[0].at) - dayStart(visits[visits.length - 1].at)) / DAY_MS : 0;
   const every = days.size >= 2 ? Math.max(1, Math.round(span / (days.size - 1))) : null;
   const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const sinceLast = visits.length ? Math.max(0, Math.round((todayStart - dayStart(visits[0].at)) / DAY_MS)) : null;
+  const latest = visitsOf(ever)[0];
+  const sinceLast = latest ? Math.max(0, Math.round((todayStart - dayStart(latest.at)) / DAY_MS)) : null;
   return { visits: visits.length, average, every, sinceLast };
 }
 
