@@ -85,3 +85,8 @@ export function formatExpression(expr: string): string {
 
 /** Amount in tenge -> expression to edit, e.g. 1250.5 -> "1250,5" */
 export const toExpression = (tenge: number) => String(tenge).replace('.', ',');
+
+/** The first key on a prefilled amount: a digit or "," starts a new number, an operator or ⌫ goes on from the old one. */
+export function firstKeyOn(old: string, key: CalcKey): string {
+  return /^[0-9,]/.test(key) ? pressKey('', key) : pressKey(old, key);
+}

@@ -186,27 +186,6 @@ export default function BackupScreen() {
           onPress={chooseMm}
         />
       </View>
-      {snapshot && (
-        <Tap highlight onPress={() => setUndoAsk(true)} style={[s.navRow, s.navDivider]}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={s.h}>{t('settings.undoRestore')}</Text>
-            <Text style={s.muted}>{t('settings.undoRestoreHint', { date: backupDate(snapshot.exportedAt, loc), tx: snapshot.transactions })}</Text>
-          </View>
-          <Icon name="chevronRight" size={22} color={c.faint} />
-        </Tap>
-      )}
-      {imported > 0 && (
-        <Tap highlight onPress={() => setMmDeleteAsk(true)} style={[s.navRow, s.navDivider]}>
-          <Text style={[s.h, { flex: 1 }]}>{t('settings.mmDelete', { n: imported })}</Text>
-          <Icon name="chevronRight" size={22} color={c.faint} />
-        </Tap>
-      )}
-      {importedCsv > 0 && (
-        <Tap highlight onPress={() => setCsvDeleteAsk(true)} style={[s.navRow, s.navDivider]}>
-          <Text style={[s.h, { flex: 1 }]}>{t('settings.csvDelete', { n: importedCsv })}</Text>
-          <Icon name="chevronRight" size={22} color={c.faint} />
-        </Tap>
-      )}
       <Tap
         highlight
         onPress={toggleAuto}
@@ -324,6 +303,29 @@ export default function BackupScreen() {
         }}
       />
     </Card>
+    {/* what replaces or deletes data stands apart at the bottom, in red, so it is not hit on the way to the buttons above */}
+    {(snapshot || imported > 0 || importedCsv > 0) && (
+      <Card style={s.dangerCard}>
+        {snapshot && (
+          <Tap highlight onPress={() => setUndoAsk(true)} style={s.navRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.danger}>{t('settings.undoRestore')}</Text>
+              <Text style={s.muted}>{t('settings.undoRestoreHint', { date: backupDate(snapshot.exportedAt, loc), tx: snapshot.transactions })}</Text>
+            </View>
+          </Tap>
+        )}
+        {imported > 0 && (
+          <Tap highlight onPress={() => setMmDeleteAsk(true)} style={[s.navRow, snapshot && s.navDivider]}>
+            <Text style={[s.danger, { flex: 1 }]}>{t('settings.mmDelete', { n: imported })}</Text>
+          </Tap>
+        )}
+        {importedCsv > 0 && (
+          <Tap highlight onPress={() => setCsvDeleteAsk(true)} style={[s.navRow, (snapshot || imported > 0) && s.navDivider]}>
+            <Text style={[s.danger, { flex: 1 }]}>{t('settings.csvDelete', { n: importedCsv })}</Text>
+          </Tap>
+        )}
+      </Card>
+    )}
     <ConfirmSheet visible={!!error} title={t('settings.error')} lines={error ? [error] : []} onClose={() => setError(undefined)} />
     </ScrollView>
   );
@@ -333,6 +335,8 @@ const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     h: { ...t.headline, color: c.text },
     muted: { ...t.subhead, color: c.muted },
+    danger: { ...t.callout, fontWeight: '500', color: c.danger },
+    dangerCard: { padding: 0, overflow: 'hidden', marginTop: 32 },
     cardBody: { padding: 16, gap: 10 },
     mmIcon: { width: 22, height: 22, borderRadius: 5 },
     navRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },

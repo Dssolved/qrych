@@ -17,6 +17,7 @@ import { Icon } from '@/components/Icon';
 import { RunningCorners } from '@/components/RunningCorners';
 import { TagPills } from '@/components/TagPills';
 import { Tap } from '@/components/Tap';
+import { ItemSumSheet } from '@/components/ItemSumSheet';
 import { TextDialog } from '@/components/TextDialog';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import { canEnterManually, checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
@@ -51,7 +52,7 @@ import { adjustmentLines } from '@/lib/adjust';
 import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { unionTags } from '@/lib/notes';
-import { formatMoney, toTiyn } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 import { cleanAddress, needsPage, parseQrUrl } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -500,24 +501,13 @@ export default function TransactionScreen() {
         }}
       />
 
-      {pricing && (
-        <TextDialog
-          title={t('tx.itemPriceTitle')}
-          hint={pricing.quantity !== 1 ? t('tx.itemPriceHintQty', { qty: `${pricing.quantity} ${pricing.unit ?? ''}`.trim() }) : t('tx.itemPriceHint')}
-          initial={String(pricing.sum / 100)}
-          keyboardType="decimal-pad"
-          onClose={() => setPricing(undefined)}
-          onSave={(value) => {
-            // an empty field or something that is not an amount changes nothing
-            if (!value.trim()) return;
-            try {
-              setItemSum(pricing.id, toTiyn(value));
-            } catch {
-              // not a number: the price stays
-            }
-          }}
-        />
-      )}
+      <ItemSumSheet
+        item={pricing}
+        onClose={() => setPricing(undefined)}
+        onSave={(sum) => {
+          if (pricing) setItemSum(pricing.id, sum);
+        }}
+      />
 
       {renaming && tx.storeBin && (
         <TextDialog
