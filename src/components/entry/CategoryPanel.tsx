@@ -179,17 +179,10 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
         {/* a button, not a field: it opens the ready emoji and «Свой эмодзи» under the name; nothing picked stays 📁 */}
         <Tap
           onPress={() => {
-            if (choosing || !Keyboard.isVisible()) return setChoosing((x) => !x);
-            // the grid needs the room the keyboard takes (the form rides above it on entry and would cover the
-            // header): it opens once the keyboard is gone — at once, the panel grew while the amount above was still
-            // measured for the keyboard, and the line cut it in half (Artyom, 2026-11-16)
-            const sub = Keyboard.addListener('keyboardDidHide', () => {
-              sub.remove();
-              setChoosing(true);
-            });
+            // the grid needs the room the keyboard takes: the form rides above it on entry and would cover the header
             Keyboard.dismiss();
-          }}
-          scaleTo={0.92} accessibilityRole="button" accessibilityLabel={t('categories.icon')} style={s.emojiBox}>
+            setChoosing((x) => !x);
+          }} scaleTo={0.92} accessibilityRole="button" accessibilityLabel={t('categories.icon')} style={s.emojiBox}>
           <View style={[s.emojiButton, choosing && s.emojiOpen]}>
             <Text style={s.emojiGlyph}>{icon ?? NO_ICON}</Text>
           </View>
