@@ -5,7 +5,7 @@
 // read it, and the receipt screen shows it on tap (DECISIONS «Названия позиций из чека»).
 
 /** Bump when the rules change: saved receipt items get their names again from name_raw on the next start. */
-export const ITEM_NAME_VERSION = 4;
+export const ITEM_NAME_VERSION = 5;
 
 /** "Kazakh name - Short russian name - BRAND" */
 export function splitItemName(raw: string): { name: string; brand: string | null; kazakh?: string } {
@@ -21,7 +21,7 @@ export function splitItemName(raw: string): { name: string; brand: string | null
 
 // what the product is: moved to the front, words before it are the brand ("MILEO СҮТІ" → "Молоко Mileo")
 const HEADS: Record<string, string> = {
-  сүт: 'молоко', сүті: 'молоко', сүтті: 'молоко',
+  сүт: 'молоко', сүті: 'молоко',
   сүзбе: 'творог', сүзбесі: 'творог',
   шырын: 'сок', шырыны: 'сок',
   ірімшік: 'сыр', ірімшігі: 'сыр',
@@ -50,7 +50,11 @@ const FLAVORS: Record<string, string> = {
   аскөк: 'укроп', ақжелкен: 'петрушка', қауын: 'дыня', қарбыз: 'арбуз', лимон: 'лимон',
 };
 // words translated in place, never joined: "SNICKERS БАТОНЧИГІ СУПЕРНӘРЛІ" → "Батончик Snickers супер"
-const WORDS: Record<string, string> = { супернәрлі: 'супер' };
+// «with X» adjectives stay adjectives: «СҮТТІ ШОКОЛАД» is milk chocolate, not milk
+const WORDS: Record<string, string> = {
+  супернәрлі: 'супер',
+  сүтті: 'молочный', шоколадты: 'шоколадный', ванильді: 'ванильный', карамельді: 'карамельный', тұзды: 'солёный',
+};
 // a head that says only "a drink": gives way to one that says which ("сусын … қуаттандырғыш" → "Энергетик …")
 const GENERIC_HEADS = new Set(['напиток']);
 // cashier abbreviations, matched at the start of a word, case-insensitive

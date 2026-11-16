@@ -10,31 +10,47 @@ import type { ProductType } from './productTypes';
 const typeOf = (nameRaw: string) =>
   guessItem({ rules: new Map(), categoryOf: () => undefined, cardTypes: new Map(), storeBin: null }, { ntin: null, nameRaw }).type;
 
-type Case = [name: string, type: ProductType, miss?: true];
+type Case = [name: string, type: ProductType | null, miss?: true];
 
 const CASES: Record<string, Case[]> = {
   'the dish, not its filling': [
-    ['Ватрушка с творогом', 'bread', true],
-    ['Сосиска в тесте', 'bread', true],
-    ['Пирожок с капустой', 'bread', true],
-    ['Пицца с курицей', 'ready_meal', true],
-    ['Самса с говядиной', 'ready_meal', true],
+    ['Ватрушка с творогом', 'bread'],
+    ['Сосиска в тесте', 'bread'],
+    ['Пирожок с капустой', 'bread'],
+    ['Пицца с курицей', 'ready_meal'],
+    ['Самса с говядиной', 'ready_meal'],
     ['Сэндвич с курицей', 'ready_meal'],
-    ['Чай с лимоном', 'tea', true],
-    ['Кофе с молоком', 'coffee', true],
+    ['Чай с лимоном', 'tea'],
+    ['Кофе с молоком', 'coffee'],
     ['Молочный шоколад', 'chocolate'],
     ['Блинчики с мясом', 'semis'],
     ['Круассан с ветчиной', 'cakes'],
+    ['Йогурт с клубникой', 'fermented'],
+    ['Пирог мясной', 'bread'],
+    ['Мясо по-тайски', 'ready_meal'],
+    ['Мясо по тайски', 'ready_meal'],
+    ['Ягодное лукошко с вишней', 'cakes'],
+    ['Корзинка ягодная', 'cakes'],
+    ['Шұжық-нан (Сосиска в тесте)', 'bread'],
+    ['Шоколадты эклер', 'cakes'],
+    ['Шоколадный эклер', 'cakes'],
+    ['Сметана по-деревенски', 'sour_cream'],
+    ['Тұзды карамель қосылған синнабон 170г - Синнабон солёная карамель 170г - ДЕМО', 'cakes'],
+    ['Тауық еті мен картоп қос-н расстегай 100 г - Расстегай курица-картофель 100г - ДЕМО', 'bread'],
+  ],
+  'add-on lines of a café': [
+    ['-Без сиропа', null],
+    ['+Сироп ванильный', null],
   ],
   'café drinks': [
     ['Латте 0,4', 'coffee'],
     ['Капучино', 'coffee'],
-    ['Флэт уайт', 'coffee', true],
-    ['Раф ванильный', 'coffee', true],
-    ['Американо', 'coffee', true],
-    ['Эспрессо', 'coffee', true],
-    ['Сенча', 'tea', true],
-    ['Матча латте', 'coffee'],
+    ['Флэт уайт', 'coffee'],
+    ['Раф ванильный', 'coffee'],
+    ['Американо', 'coffee'],
+    ['Эспрессо', 'coffee'],
+    ['Сенча', 'tea'],
+    ['Матча латте', 'tea'],
   ],
   'Kazakh word forms': [
     ['АЙРАН 1Л', 'fermented'],
@@ -43,10 +59,10 @@ const CASES: Record<string, Case[]> = {
     ['СИЫР ЕТІ КГ', 'meat'],
     ['ҚЫЗЫЛ АЛМА КГ', 'fruit'],
     ['ҚАЗАҚСТАН НАНЫ', 'bread'],
-    ['BONDUELLE ҚЫЗЫЛ ҮРМЕБҰРШАҚ 425 МЛ', 'legumes', true],
+    ['BONDUELLE ҚЫЗЫЛ ҮРМЕБҰРШАҚ 425 МЛ', 'legumes'],
     ['АЛМА ШЫРЫНЫ 1Л', 'juice'],
     ['ҚАРА ШАЙ 100 ПАК', 'tea'],
-    ['СҮТТІ ШОКОЛАД 90Г', 'chocolate', true],
+    ['СҮТТІ ШОКОЛАД 90Г', 'chocolate'],
   ],
 };
 

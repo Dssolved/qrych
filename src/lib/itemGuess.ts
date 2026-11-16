@@ -3,7 +3,7 @@
 // (scripts/eval-autocat.mjs), so both run the same rules (DECISIONS «Автокатегории: Нацкаталог и типы
 // товара», «Раскладка: пока без внешней модели»). Relative imports only: the script loads it without Metro.
 
-import { guessType } from './autocat';
+import { scoreType } from './autocat';
 import { cleanItemName } from './itemName';
 import { type ProductType, typeCategory } from './productTypes';
 
@@ -62,6 +62,21 @@ export function productRuleKeys(item: { ntin: string | null; nameRaw: string | n
 export const productKey = (item: { ntin: string | null; nameRaw: string | null }) =>
   item.ntin ? item.ntin : `name:${normalizeName(item.nameRaw ?? '')}`;
 
+// a café's add-on line under a drink: «-Без сиропа», «+Сироп ваниль» — not a product of its own
+const ADD_ON = /^\s*[-+]/;
+
+/**
+ * The dictionary's type of a receipt line: the raw line and the cleaned name are read apart, each with its
+ * own head and filling, and the surer one wins — the cleaned name has Kazakh words in Russian ("шырын" →
+ * "сок"); glued together, the second name would read as the filling of the first.
+ */
+export function dictionaryType(raw: string): ProductType | null {
+  if (ADD_ON.test(raw)) return null;
+  const a = scoreType(raw);
+  const b = scoreType(cleanItemName(raw).name);
+  return (b && (!a || b.score >= a.score) ? b : a)?.type ?? null;
+}
+
 /**
  * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
  * default category. The type comes from the national catalog's card or, without one, from the
@@ -69,9 +84,8 @@ export const productKey = (item: { ntin: string | null; nameRaw: string | null }
  */
 export function guessItem(ctx: GuessContext, item: { ntin: string | null; nameRaw: string | null }): ItemGuess {
   const fromCard = (item.ntin ? ctx.cardTypes.get(item.ntin) : undefined) ?? ctx.cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
-  // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
   const raw = item.nameRaw ?? '';
-  const type = fromCard ?? guessType(`${raw} ${cleanItemName(raw).name}`);
+  const type = fromCard ?? dictionaryType(raw);
   const auto: GuessSource = fromCard ? 'catalog' : 'dict';
   for (const key of productRuleKeys(item)) {
     const id = ctx.rules.get(key);
