@@ -99,8 +99,8 @@ export default function ScanScreen() {
   const lastForeign = useRef<string | null>(null);
   // that code was refused: its message stays until another code is read or the user asks to try it again
   const [rejected, setRejected] = useState(false);
-  // no code read for a while (crumpled or faint print): 1 — a hint, 2 — also a way out to manual entry
-  const [stuck, setStuck] = useState<0 | 1 | 2>(0);
+  // no code read for a while (crumpled or faint print): a hint, and the torch asks to be tried
+  const [stuck, setStuck] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   // timings of this visit for the scan log; a visit without a receipt is logged on close
   const visit = useRef({ start: 0, cameraAt: 0, foreign: 0, torch: false, logged: false });
@@ -171,12 +171,8 @@ export default function ScanScreen() {
 
   useEffect(() => {
     if (phase !== 'scanning') return;
-    const hint = setTimeout(() => setStuck((v) => (v < 1 ? 1 : v)), 5000);
-    const manual = setTimeout(() => setStuck(2), 15000);
-    return () => {
-      clearTimeout(hint);
-      clearTimeout(manual);
-    };
+    const hint = setTimeout(() => setStuck(true), 5000);
+    return () => clearTimeout(hint);
   }, [phase]);
 
   const handle = async (data: string, demoKind?: DemoScan) => {
@@ -341,16 +337,11 @@ export default function ScanScreen() {
         <RoundButton onPress={() => router.back()} label={t('scan.close')}>
           <Icon name="close" size={24} color={CAMERA.fg} />
         </RoundButton>
-        {permission?.granted && (
-          <RoundButton onPress={() => setTorch((v) => !v)} label={t('scan.torch')} active={torch} nudge={stuck > 0 && !torch}>
-            <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? CAMERA.onLight : CAMERA.fg} />
-          </RoundButton>
-        )}
       </View>
 
       <Animated.View
         entering={FadeInDown.delay(200).duration(350)}
-        style={[s.bottom, { paddingBottom: insets.bottom + 32 }]}>
+        style={[s.bottom, { paddingBottom: insets.bottom + 56 }]}>
         <View style={s.pill}>
           {phase === 'success' && <Icon name={partly ? 'warning' : 'check'} size={20} color={partly ? c.warning : c.income} />}
           <Text style={[s.text, showRejected && { color: c.warning }]}>
@@ -375,13 +366,17 @@ export default function ScanScreen() {
             </Tap>
           </Animated.View>
         )}
-        {stuck === 2 && scanning && !rejected && (
-          <Animated.View entering={FadeInDown.duration(300)}>
-            <Tap onPress={() => router.replace('/add')} hitSlop={8} style={[s.pill, s.manual]}>
-              <Text style={s.text}>{t('scan.manual')}</Text>
-            </Tap>
-          </Animated.View>
-        )}
+        {/* one dark bar of icon buttons, as in the system scanners; the words are for screen readers */}
+        <View style={s.bar}>
+          {permission?.granted && (
+            <RoundButton onPress={() => setTorch((v) => !v)} label={t('scan.torch')} active={torch} nudge={stuck && !torch} flat>
+              <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? CAMERA.onLight : CAMERA.fg} />
+            </RoundButton>
+          )}
+          <RoundButton onPress={() => router.replace('/add')} label={t('scan.manual')} flat>
+            <Icon name="keyboard" size={24} color={CAMERA.fg} />
+          </RoundButton>
+        </View>
       </Animated.View>
     </View>
   );
@@ -409,6 +404,7 @@ function RoundButton({
   label,
   active,
   nudge,
+  flat,
 }: {
   children: React.ReactNode;
   onPress: () => void;
@@ -416,9 +412,11 @@ function RoundButton({
   active?: boolean;
   /** draws attention: the torch while a code is not found */
   nudge?: boolean;
+  /** in the bottom bar: no circle of its own, the bar is the background */
+  flat?: boolean;
 }) {
   return (
-    <Tap onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} style={[s.round, active && { backgroundColor: CAMERA.fg }, nudge && s.nudge]}>
+    <Tap onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} style={[s.round, flat && s.flat, active && { backgroundColor: CAMERA.fg }, nudge && s.nudge]}>
       {children}
     </Tap>
   );
@@ -440,7 +438,9 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   nudge: { borderWidth: 2, borderColor: CAMERA.fg },
+  flat: { backgroundColor: 'transparent', width: 52, height: 52, borderRadius: 26 },
   bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center', gap: 12 },
+  bar: { flexDirection: 'row', gap: 8, padding: 6, borderRadius: 30, backgroundColor: CAMERA.pill, marginTop: 8 },
   manual: { backgroundColor: CAMERA.ghost },
   pill: {
     flexDirection: 'row',
