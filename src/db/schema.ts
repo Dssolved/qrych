@@ -27,7 +27,8 @@ export type TxStatus = 'ok' | 'pending' | 'error';
 /** catalog: the type the national catalog gave, through its default category or the user's type rule */
 // 'receipt': the whole receipt was put into one category («Всё в одну категорию»); nothing is learned from it,
 // and «Разложить по товарам» gives its items back to the guessing
-export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import' | 'catalog' | 'receipt';
+// similar: like a product the person taught (src/lib/similar.ts)
+export type CategorySource = 'user' | 'rule' | 'store' | 'dict' | 'import' | 'catalog' | 'receipt' | 'similar';
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),

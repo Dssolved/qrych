@@ -8,9 +8,13 @@
 import { type ProductType, typeCategory } from './productTypes';
 
 const DICTIONARY: Partial<Record<ProductType, string[]>> = {
-  bread: ['хлеб', 'батон', 'лаваш', 'багет', 'булк', 'булочк', 'лепешк', 'лепёшк', 'тандыр', 'бородинск', 'нан ', 'сухари ', 'хлебц'],
+  bread: ['хлеб', 'батон', 'лаваш', 'багет', 'булк', 'булочк', 'лепешк', 'лепёшк', 'тандыр', 'бородинск', ' нан ', 'сухари ', 'хлебц',
+    // pastry of bakeries and cafés: a dish, whatever its filling
+    'ватрушк', 'пирожок', 'пирожк', 'пирог', 'расстега', 'беляш', 'слойк', 'кулебяк', 'хачапури', 'калач', 'бублик', 'бейгл',
+    'чиабатт', 'фокачч', 'шұжық-нан', 'бәліш', 'бауырсақ', 'баурсак',
+  ],
   milk: ['!молок', 'молоч', 'сүт', 'сливк'],
-  fermented: ['!кефир', 'йогурт', 'ряженк', 'айран', 'катык', 'шубат', 'кумыс', 'простокваш', 'тан ', 'снежок', 'варенец'],
+  fermented: ['!кефир', 'йогурт', 'ряженк', 'айран', 'катык', 'шубат', 'кумыс', 'простокваш', ' тан ', 'снежок', 'варенец'],
   cottage_cheese: ['творог', 'творож', 'сүзбе', 'сырок'],
   sour_cream: ['сметан', 'қаймақ'],
   cheese: ['сыр ', 'сыр.', 'ірімшік', 'курт', 'моцарел', 'пармезан', 'брынз'],
@@ -25,7 +29,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   seafood: ['кревет', 'краб', 'кальмар', 'икра', 'мидии'],
   groats: ['греч', 'рис ', 'рис.', 'овсян', 'хлопь', 'пшен', 'булгур', 'крупа', 'перлов', 'манк', 'кускус', 'киноа', 'мюсли', 'гранол', 'күріш'],
   pasta: ['макарон', 'спагетти', 'вермишел', 'лапш', 'паста ', 'рожки', 'перья'],
-  legumes: ['нут', 'фасол', 'чечевиц', 'горох', 'маш '],
+  legumes: ['нут', 'фасол', 'чечевиц', 'горох', 'маш ', 'бұршақ'],
   vegetables: [
     'картоф', 'картош', 'морков', 'лук ', 'лук-', 'помидор', 'томат', 'огур', 'капуст', 'перец', 'свекл', 'свёкл',
     'чеснок', 'кабач', 'баклажан', 'зелень', 'укроп', 'петрушк', 'кинза', 'салат', 'редис', 'тыкв', 'гриб', 'шампиньон',
@@ -52,8 +56,13 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   flour: ['мука', 'дрожж', 'крахмал', 'ұн '],
   honey: ['мед ', 'мед.', 'мёд'],
   canned: ['консерв', 'горошек', 'оливк', 'маслин', 'томатная паста', 'паста томат', 'кукуруза консерв'],
-  tea: ['чай', 'tea', 'greenfield', 'lipton', 'пиала', 'piala', 'тess', 'tess', 'ахмад', 'ahmad', 'шай'],
-  coffee: ['кофе', 'coffee', 'nescafe', 'какао', 'капучино', 'латте'],
+  tea: ['чай', 'tea', 'greenfield', 'lipton', 'пиала', 'piala', 'тess', 'tess', 'ахмад', 'ahmad', 'шай', 'сенча', 'улун', 'пуэр', 'матча', 'matcha', 'масала'],
+  coffee: ['кофе', 'coffee', 'nescafe', 'какао', 'капучино', 'латте',
+    // café drinks
+    'флэт уайт', 'флет уайт', 'flat white', 'раф ', 'раф-', 'американо', 'americano', 'эспрессо', 'espresso', 'макиато',
+    'macchiato', 'мокко', 'мокка', 'mocha', 'глясе', 'фраппе', 'frappe', 'колд брю', 'cold brew', 'лунго', 'ристретто',
+    'кортадо', 'cappuccino', 'latte',
+  ],
   water: ['!вода', 'минерал', 'borjomi', 'боржоми'],
   // "соки": the catalog's category "Соки фруктовые восстановленные"
   juice: ['!сок ', '!сок.', '!соки', '!сокосодерж', '!нектар', '!морс', '!шырын'],
@@ -69,15 +78,19 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   candy: ['конфет', 'мармелад', 'зефир', 'халва', 'леденц', 'chupa', 'карамел', 'пастил'],
   gum: ['!жвач', '!жеват', '!dirol', '!orbit', '!eclipse'],
   ice_cream: ['мороженое', 'пломбир', 'эскимо'],
-  cakes: ['торт', 'пирожн', 'круассан', 'кекс', 'рулет', 'чизкейк', 'эклер'],
+  cakes: ['торт', 'пирожн', 'круассан', 'кекс', 'рулет', 'чизкейк', 'эклер', 'синнабон', 'корзинк', 'лукошк', 'штрудел', 'маффин', 'капкейк', 'донат',
+    'пончик', 'тирамису', 'медовик', 'брауни',
+  ],
   snacks: ['чипс', 'сухарик', 'попкорн', 'кириешк'],
   jam: ['сгущ', 'варенье', 'джем', 'нутелл', 'nutella', 'повидл'],
   protein: ['без сахар', 'протеинов', 'protein', 'bombbar', 'fitkit', 'fit kit', 'snaq'],
   semis: ['пельмен', 'вареник', 'манты', 'хинкал', 'наггетс', 'полуфабрикат', 'блинчик', 'чебурек', 'замороженн', 'зам.'],
   ready_meal: [
-    'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'шаурм', 'донер', 'сэндвич', 'сендвич', 'бургер', 'воппер', 'whopper', 'sandwich', 'burger', 'хот-дог', 'хот дог',
+    'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'сэндвич', 'сендвич', 'sandwich',
     'ролл', 'суши', 'пицц', 'самса', 'лагман', 'бешбармак', 'готовые блюд', 'вторые блюд', 'первые блюд',
   ],
+  // what fast-food places sell: «Еда вне дома › Фастфуд» (Воппер at Burger King, 2026-11-17)
+  fast_food: ['шаурм', 'донер', 'бургер', 'воппер', 'whopper', 'burger', 'хот-дог', 'хот дог', 'hot dog', 'картофель фри', 'картошка фри', 'фри '],
   // the store's carrier bag; whole word only, so "чай 25 пакетиков" or "сок в пакете" stay where they belong;
   // "пакеті" is Kazakh ("Magnum пакеті ақылы лого" at Magnum), its "і" keeps "пакетиков" out
   bags: ['пакет ', 'пакет-', 'пакет.', 'пакет майка', 'пакет-майка', 'полиэтилен', 'сумка-пакет', 'пакеті'],
@@ -123,9 +136,28 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 12;
+export const DICTIONARY_VERSION = 13;
 
+// What decides, strongest first (DECISIONS «Раскладка: пока без внешней модели»):
+// 1. a dish form — «… в тесте» is pastry whatever is inside, «… по-тайски» a dish;
+// 2. a word in the head of the name, before its filling: in «Ватрушка с творогом» the filling starts at
+//    «с», so it is pastry, not cottage cheese; a Kazakh name puts the filling first («тұзды карамель
+//    қосылған синнабон», «сүтті шоколад»), up to «қосылған» or in a «with X» adjective;
+// 3. in the head, a flavour adjective gives way to the noun: «Шоколадный эклер» is an éclair;
+// 4. inside each piece, the "!" words, then the longest keyword.
+/** The score of a word in the head of a name: what the item is, not its filling or flavour. */
+export const HEAD_SCORE = 1000;
+const HEAD = HEAD_SCORE;
+const ADJECTIVE = 500;
 const STRONG_BONUS = 100;
+// «в тесте» beats everything; «по-…ски» only a name with no known noun in its head («Мясо по-тайски»):
+// «Сметана по-деревенски» stays sour cream
+const DISH_FORMS: [RegExp, ProductType, number][] = [
+  [/ в тесте(?= |$)/, 'bread', 5000],
+  [/ по[- ][а-я]+ск(и|ому)(?= |$)/, 'ready_meal', HEAD + 3],
+];
+// flavour adjectives: what an item tastes of, not what it is
+const FLAVOUR = /^(?:шоколад|ванил|карамел|творож|мясн|ягодн|фруктов|клубнич|яблоч|апельсин|банан|вишнев|лимон|медов|орехов|курин|сырн|малин|черничн|кокос|мятн)[а-я]*(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ого|ую)$/;
 const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>
   words.map((w) => {
     const strong = w.startsWith('!');
@@ -134,16 +166,60 @@ const ENTRIES = Object.entries(DICTIONARY).flatMap(([type, words]) =>
   }),
 );
 
-/** The product type a text names, or null if nothing matches. */
-export function guessType(text: string): ProductType | null {
-  // trailing space lets short stems like "рис " match only whole words at the end of a name too
-  const name = text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ') + ' ';
-  let best: (typeof ENTRIES)[number] | null = null;
-  for (const e of ENTRIES) {
-    if (e.score > (best?.score ?? 0) && name.includes(e.word)) best = e;
+// a name is parts — «Казахское - Русское - БРЕНД» at Small, «Шұжық-нан (Сосиска в тесте)» — and each has
+// its own head; the filling of a Russian part starts at its first preposition
+const PARTS = /\s[-–—]\s|[(),;]/;
+const FILLING = / (?:с|со|в|во|из|на|по|под) /;
+// Kazakh: «… қосылған X» (X with … added) and «with X» adjectives seen on receipts
+const KZ_ADDED = /^(.*?)(?:^| )(?:қосылған|қос-н)\s/;
+const KZ_WITH = /(?:^| )(?:сүтті|шоколадты|ванильді|карамельді|етті|ірімшікті|жемісті|жидекті|тауықты|сарымсақты|қаймақты|балды|жаңғақты|кокосты|бананды|құлпынайлы|таңқурайлы|алмалы|өрікті|мейізді|тұзды)(?= |$)/g;
+
+/** A part of a name as pieces, the surest first: its head, the head's flavour adjectives, its filling. */
+function split(part: string): [piece: string, bonus: number][] {
+  let head: string;
+  let filling: string;
+  const added = part.match(KZ_ADDED);
+  if (added) {
+    head = part.slice(added[0].length);
+    filling = added[1];
+  } else {
+    const withWords = part.match(KZ_WITH);
+    const rest = withWords ? part.replace(KZ_WITH, ' ') : part;
+    const at = ` ${rest}`.search(FILLING);
+    head = at < 0 ? rest : rest.slice(0, at);
+    filling = (at < 0 ? '' : rest.slice(at)) + (withWords ? ` ${withWords.join(' ')}` : '');
   }
-  return best?.type ?? null;
+  const words = head.split(' ');
+  const nouns = words.filter((w) => !FLAVOUR.test(w)).join(' ');
+  const flavours = words.filter((w) => FLAVOUR.test(w)).join(' ');
+  return [
+    [nouns, HEAD],
+    [flavours, ADJECTIVE],
+    [filling, 0],
+  ];
 }
+
+/** The product type a text names and how sure the dictionary is (higher wins), or null if nothing matches. */
+export function scoreType(text: string): { type: ProductType; score: number } | null {
+  // trailing space lets short stems like "рис " match only whole words at the end of a name too
+  const name = text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  let best: { type: ProductType; score: number } | null = null;
+  for (const [form, type, score] of DISH_FORMS) if (score > (best?.score ?? 0) && form.test(` ${name} `)) best = { type, score };
+  for (const part of name.split(PARTS)) {
+    for (const [text, bonus] of split(part.trim())) {
+      const piece = ` ${text.trim()} `;
+      if (!piece.trim()) continue;
+      for (const e of ENTRIES) {
+        const score = e.score + bonus;
+        if (score > (best?.score ?? 0) && piece.includes(e.word)) best = { type: e.type, score };
+      }
+    }
+  }
+  return best;
+}
+
+/** The product type a text names, or null if nothing matches. */
+export const guessType = (text: string): ProductType | null => scoreType(text)?.type ?? null;
 
 /** The built-in category key of the type a text names, or null: for imports, which have no catalog. */
 export const guessCategoryKey = (text: string): string | null => typeCategory(guessType(text));

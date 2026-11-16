@@ -2,13 +2,13 @@
 // something changes (planReguess / reguessItems), and what the person teaches it — a product, a type, a
 // store (DECISIONS «Автокатегории: Нацкаталог и типы товара», «Автокатегории: один список „можно угадать
 // заново“»). Moved out of repo.ts unchanged (A1); repo.ts re-exports what screens use.
-import { and, count, desc, eq, inArray, isNotNull, isNull, like, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { catalogType } from '@/lib/catalogType';
-import { cleanItemName } from '@/lib/itemName';
+import { addOnGuess, buildGuessContext, guessItem, isAddOn, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
 import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
 import type { ParsedItem } from '@/lib/ofd';
@@ -25,71 +25,46 @@ function activeCategoryIds(): Set<number> {
   return new Set(all.filter((c) => !archived.has(c.id) && !(c.parentId != null && archived.has(c.parentId))).map((c) => c.id));
 }
 
+const ruleKeys = productRuleKeys;
 
-const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+type Guess = ItemGuess;
 
-function ruleKeys(item: Pick<Item, 'ntin' | 'nameRaw'>): string[] {
-  const keys: string[] = [];
-  if (item.ntin) keys.push(`ntin:${item.ntin}`);
-  if (item.nameRaw) keys.push(`name:${normalize(item.nameRaw)}`);
-  return keys;
+/** Receipt lines with a product rule (by NTIN or by the raw line): what «похожие из истории» learn from. */
+function taughtLines(rules: { key: string }[]) {
+  const keys = new Set(rules.map((r) => r.key).filter((k) => k.startsWith('ntin:') || k.startsWith('name:')));
+  if (!keys.size) return [];
+  return db
+    .selectDistinct({ ntin: items.ntin, nameRaw: items.nameRaw, name: items.name })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(eq(transactions.source, 'qr'))
+    .all()
+    .map((r) => ({ ntin: r.ntin, nameRaw: r.nameRaw ?? r.name }))
+    .filter((line) => ruleKeys(line).some((k) => keys.has(k)));
 }
 
-type Guess = { categoryId: number | null; categorySource: CategorySource | null; type: ProductType | null };
-
-/** A product's key in the products table: its NTIN, or its raw receipt line for items without one. */
-const productKey = (item: { ntin: string | null; nameRaw: string | null }) => (item.ntin ? item.ntin : `name:${normalize(item.nameRaw ?? '')}`);
-
-/**
- * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
- * default category. The type comes from the national catalog's card (products table) or, without one,
- * from the dictionary over the raw and the cleaned name (DECISIONS «Автокатегории: Нацкаталог и типы товара»).
- */
+/** The app side of guessItem: its context from the database (src/lib/itemGuess.ts). */
 export function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
-  // archived categories are never guessed: neither by a learned rule nor by a type
-  const active = activeCategoryIds();
-  const rules = new Map(
-    [...db.select().from(categoryRules).all().map((r) => [r.key, r.categoryId] as const), ...Object.entries(extraRules)].filter(([, id]) =>
-      active.has(id),
-    ),
-  );
-  const byKey = new Map(
-    db
-      .select({ id: categories.id, key: categories.key })
+  const rules = [
+    ...db.select({ key: categoryRules.key, categoryId: categoryRules.categoryId }).from(categoryRules).all(),
+    ...Object.entries(extraRules).map(([key, categoryId]) => ({ key, categoryId })),
+  ];
+  const ctx = buildGuessContext({
+    categories: db
+      .select({ id: categories.id, key: categories.key, parentId: categories.parentId, archived: categories.archived, deleted: categories.deleted })
       .from(categories)
-      .all()
-      .filter((c) => c.key && active.has(c.id))
-      .map((c) => [c.key!, c.id]),
-  );
-  // a type's subcategory archived by the user: its section takes the item
-  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0])) : undefined);
-  // catalog cards and types the user picked (status 'user', keyed by NTIN or by `name:<raw line>`)
-  const cardTypes = new Map(
-    db
-      .select({ ntin: products.ntin, type: products.type })
+      .all(),
+    // later entries win, as in a Map: a pretended rule replaces a stored one with the same key
+    rules,
+    products: db
+      .select({ ntin: products.ntin, type: products.type, status: products.status })
       .from(products)
       .where(and(inArray(products.status, ['found', 'user']), isNotNull(products.type)))
-      .all()
-      .map((r) => [r.ntin, r.type!]),
-  );
-  const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
-
-  return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => {
-    const fromCard = (item.ntin ? cardTypes.get(item.ntin) : undefined) ?? cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
-    // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
-    const type = fromCard ?? guessType(`${item.nameRaw} ${cleanItemName(item.nameRaw).name}`);
-    const auto: CategorySource = fromCard ? 'catalog' : 'dict';
-    for (const key of ruleKeys(item)) {
-      const id = rules.get(key);
-      if (id) return { categoryId: id, categorySource: 'rule', type };
-    }
-    if (storeCategory) return { categoryId: storeCategory, categorySource: 'store', type };
-    if (!type) return { categoryId: null, categorySource: null, type: null };
-    const byType = rules.get(`type:${type}`);
-    if (byType) return { categoryId: byType, categorySource: 'rule', type };
-    const id = categoryOf(typeCategory(type));
-    return id ? { categoryId: id, categorySource: auto, type } : { categoryId: null, categorySource: null, type };
-  };
+      .all(),
+    storeBin,
+    taughtLines: taughtLines(rules),
+  });
+  return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => guessItem(ctx, item);
 }
 
 /**
@@ -100,7 +75,7 @@ export function makeGuesser(storeBin: string | null, extraRules: Record<string, 
  * this item), `receipt` («всё в одну категорию»), `import`. Guessing a `rule` item again is safe: a
  * product's own rule comes first in makeGuesser, so a remembered product stays put.
  */
-const OVERRIDABLE: CategorySource[] = ['dict', 'catalog', 'store', 'rule'];
+const OVERRIDABLE: CategorySource[] = ['dict', 'catalog', 'store', 'rule', 'similar'];
 const overridable = (source: CategorySource | null) => source == null || OVERRIDABLE.includes(source);
 
 type ItemChange = { id: number; set: Partial<Guess>; moves: boolean };
@@ -114,6 +89,8 @@ function planReguess(where: SQL, extraRules: Record<string, number> = {}): ItemC
   const rows = db
     .select({
       id: items.id,
+      transactionId: items.transactionId,
+      position: items.position,
       nameRaw: items.nameRaw,
       name: items.name,
       ntin: items.ntin,
@@ -125,15 +102,32 @@ function planReguess(where: SQL, extraRules: Record<string, number> = {}): ItemC
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(eq(transactions.source, 'qr'), where))
+    .orderBy(items.transactionId, items.position)
     .all();
+  // an add-on line follows the line above it: as guessed now when that line is in this run, else as saved
+  const placed = new Map<string, { categoryId: number | null; categorySource: string | null }>();
+  const above = (txId: number, position: number) => {
+    const planned = placed.get(`${txId}:${position - 1}`);
+    if (planned) return planned;
+    const saved = db
+      .select({ categoryId: items.categoryId, categorySource: items.categorySource })
+      .from(items)
+      .where(and(eq(items.transactionId, txId), lt(items.position, position)))
+      .orderBy(desc(items.position))
+      .limit(1)
+      .get();
+    return saved ?? null;
+  };
   const guessers = new Map<string | null, ReturnType<typeof makeGuesser>>();
   const deleted = new Set(db.select({ id: categories.id }).from(categories).where(eq(categories.deleted, true)).all().map((c) => c.id));
   const changes: ItemChange[] = [];
   for (const row of rows) {
     let guess = guessers.get(row.storeBin);
     if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin, extraRules)));
-    const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });
+    const raw = row.nameRaw ?? row.name;
+    const g = isAddOn(raw) ? addOnGuess(above(row.transactionId, row.position)) : guess({ ntin: row.ntin, nameRaw: raw });
     const keep = !overridable(row.categorySource) || (row.categoryId != null && deleted.has(row.categoryId));
+    placed.set(`${row.transactionId}:${row.position}`, keep ? { categoryId: row.categoryId, categorySource: row.categorySource } : g);
     if (keep) {
       if (g.type !== row.type) changes.push({ id: row.id, set: { type: g.type }, moves: false });
     } else if (g.categoryId !== row.categoryId || g.categorySource !== row.categorySource || g.type !== row.type) {
@@ -212,6 +206,13 @@ export function setItemCategory(itemId: number, categoryId: number, remember = t
     t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.id, itemId)).run();
     if (remember) learn(t, item, categoryId);
   });
+  // its add-on lines («-Без сиропа») go with it; a remembered product teaches «похожие» at once: lines
+  // with no category, guessed by the dictionary or by another similar one are guessed again
+  reguessItems(
+    remember
+      ? or(eq(items.transactionId, item.transactionId), isNull(items.categorySource), inArray(items.categorySource, ['dict', 'similar']))!
+      : eq(items.transactionId, item.transactionId),
+  );
 }
 
 /** The item is a product something can be remembered for (a receipt line, not a manual entry). */

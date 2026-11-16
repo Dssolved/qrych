@@ -1,7 +1,7 @@
 // The product type of a national catalog card: by its catalog category (ОКТРУ), its customs code
 // (ТН ВЭД ЕАЭС), then the dictionary over its full name. Pure, tested on synthetic cards.
 
-import { guessType } from './autocat';
+import { guessType, HEAD_SCORE, scoreType } from './autocat';
 import type { ProductType } from './productTypes';
 
 /** What the catalog tells about a product (src/lib/nkt.ts reads it from the site). */
@@ -82,5 +82,12 @@ export function catalogType(card: CatalogCard): ProductType | null {
     const type = CATEGORIES[key] ?? guessType(key);
     if (type) return type;
   }
-  return tnvedType(card.tnved) ?? (card.name ? guessType(card.name) : null);
+  // a bakery or a café codes its pastry and dishes as it likes («Сосиска в тесте», «Эклер ванильный» —
+  // 1806, chocolate, at a bakery 2026-11-17): a name whose head names prepared food wins over the code.
+  // Only prepared food: elsewhere the code knows better («ФАСОЛЬ … Ж/Б» is canned, not dry beans)
+  const named = card.name ? scoreType(card.name) : null;
+  if (named && named.score >= HEAD_SCORE && PREPARED.has(named.type)) return named.type;
+  return tnvedType(card.tnved) ?? named?.type ?? null;
 }
+
+const PREPARED = new Set<ProductType>(['bread', 'cakes', 'ready_meal', 'fast_food', 'semis']);

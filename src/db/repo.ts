@@ -5,6 +5,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { adjustOf, paidOf, settleReceipt, settleTotal } from '@/lib/adjust';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
+import { addOnGuess, isAddOn, type ItemGuess } from '@/lib/itemGuess';
 import { toLocalIso } from '@/lib/dates';
 import { ackCollected, drainCollected } from '@/lib/kaspiNotifications';
 import { type NoteUse, unionTags } from '@/lib/notes';
@@ -383,7 +384,11 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
     // a receipt entered by hand meanwhile may have tags: they go on what OFD gives
     const kept = unionTags(t.select({ tags: items.tags }).from(items).where(eq(items.transactionId, id)).all().map((r) => r.tags));
     t.delete(items).where(eq(items.transactionId, id)).run();
-    parsed.items.forEach((it, position) =>
+    // an add-on line («-Без сиропа») goes where the line above it went
+    let above: ItemGuess | null = null;
+    parsed.items.forEach((it, position) => {
+      const g = isAddOn(it.nameRaw) ? addOnGuess(above) : guess(it);
+      above = g;
       t
         .insert(items)
         .values({
@@ -392,11 +397,11 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
           adjustments: it.adjustments?.length ? it.adjustments : null,
           transactionId: id,
           position,
-          ...guess(it),
+          ...g,
           tags: kept.length ? kept : null,
         })
-        .run(),
-    );
+        .run();
+    });
     t.update(transactions)
       .set({
         // also a receipt entered by hand meanwhile: OFD's items replace the manual guess, the note stays

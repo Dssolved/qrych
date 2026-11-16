@@ -32,6 +32,14 @@ describe('catalog type', () => {
     expect(tnvedType(null)).toBeNull();
   });
 
+  it('a name of pastry or a dish beats a bakery\'s customs code, other names do not', () => {
+    expect(catalogType(card({ name: 'Сосиска в тесте', tnved: '1806905009' }))).toBe('bread');
+    expect(catalogType(card({ name: 'Эклер ванильный', tnved: '1806905009' }))).toBe('cakes');
+    expect(catalogType(card({ name: 'Эклер шоколадный', tnved: '1806905009' }))).toBe('cakes');
+    expect(catalogType(card({ name: 'ФАСОЛЬ ДЕМО КРАСНАЯ 400ГР Ж/Б', tnved: '2005510000' }))).toBe('canned');
+    expect(catalogType(card({ name: 'ШОКОЛАД МОЛОЧНЫЙ 90Г', tnved: '1806905009' }))).toBe('chocolate');
+  });
+
   it('then the full name: broad codes and cards without a category', () => {
     // 2106 holds gum and protein bars alike
     expect(catalogType(card({ name: 'РЕЗИНКА ЖЕВАТЕЛЬНАЯ МЯТА 14Г', tnved: '2106909801' }))).toBe('gum');
