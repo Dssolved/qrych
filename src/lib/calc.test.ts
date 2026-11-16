@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { type CalcKey, evaluate, formatExpression, hasOperator, pressKey } from './calc';
+import { type CalcKey, evaluate, firstKeyOn, formatExpression, hasOperator, pressKey } from './calc';
 
 const type = (keys: string) => [...keys].reduce((e, k) => pressKey(e, k as CalcKey), '');
+
+describe('firstKeyOn (a prefilled sum)', () => {
+  const on = firstKeyOn;
+  it('a digit replaces the old sum', () => expect(on('1200', '5')).toBe('5'));
+  it('"00" and "," start a new number too', () => {
+    expect(on('1200', '00')).toBe('0');
+    expect(on('1200', ',')).toBe('0,');
+  });
+  it('an operator goes on from the old sum', () => {
+    expect(on('1200', '−')).toBe('1200−');
+    expect(evaluate(type('1200−150'))).toBe(1050);
+  });
+  it('⌫ edits the old sum', () => expect(on('1200', '⌫')).toBe('120'));
+  it('a sum with kopecks at the limit still gets replaced', () => expect(on('12,55', '7')).toBe('7'));
+});
 
 describe('pressKey', () => {
   it('builds numbers and expressions', () => {

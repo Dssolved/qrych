@@ -29,7 +29,8 @@ export function Keypad({
   onEnter,
 }: {
   value: string;
-  onChange: (v: string) => void;
+  /** the new expression and the key that made it (a long press on ⌫ clears with no key) */
+  onChange: (v: string, key?: CalcKey) => void;
   onEnter: () => void;
 }) {
   const s = useStyles();
@@ -37,7 +38,7 @@ export function Keypad({
 
   const press = (key: CalcKey) => {
     Haptics.selectionAsync();
-    onChange(pressKey(value, key));
+    onChange(pressKey(value, key), key);
   };
 
   return (
