@@ -9,7 +9,7 @@ import { parseQrUrl, parseReceipt } from '@/lib/ofd';
 import { db } from './client';
 import { checkPending, devOfd } from './receiptChecks';
 import { addReceiptFromQr, saveManual, saveParsedReceipt, saveReceiptFromQr } from './repo';
-import { categories, items, type Kind, transactions } from './schema';
+import { bankNotifications, categories, items, type Kind, transactions } from './schema';
 
 const MANUAL: [kind: Kind, key: string, tenge: number, daysAgo: number, note?: string][] = [
   ['expense', 'cafe.fastfood', 2490, 0, 'Шаурма'],
@@ -271,6 +271,32 @@ export function seedThreeYears() {
           t.insert(items).values({ transactionId: tx.id, name: '', price: total, sum: total, categoryId: byKey.get(key) ?? null, categorySource: 'user' }).run();
         }
       }
+    }
+  });
+}
+
+/**
+ * Kaspi pushes of every kind the Inbox knows, made up in the shapes of real ones (SOURCES «Уведомления
+ * Kaspi»), posted over the last hours: to try the Inbox in QRych Dev without waiting for real ones.
+ */
+export function addDemoKaspiPushes() {
+  const now = Date.now();
+  const at = (minutesAgo: number) => toLocalIso(new Date(now - minutesAgo * 60_000));
+  const pushes: { title: string; text: string; ago: number }[] = [
+    { title: 'Kaspi Gold', text: 'Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 8 750 ₸', ago: 90 },
+    { title: 'Kaspi Gold', text: 'Пополнение: 1 250 ₸\nИван И.', ago: 60 },
+    { title: 'Kaspi Gold', text: 'Покупка: 5 $ (2 300 ₸)\nSome Software Inc\nДоступно: 6 450 ₸', ago: 50 },
+    { title: 'Kaspi Gold', text: 'Отмена покупки: 5 $ (2 300 ₸)\nSome Software Inc\nДоступно: 8 750 ₸', ago: 45 },
+    { title: 'Kaspi Gold', text: 'Пополнение: 100 000 ₸\nС другого банка\nДоступно: 108 750 ₸', ago: 30 },
+    { title: 'Платежи', text: 'Билет Onay. Оплата проезда', ago: 20 },
+    { title: 'Kaspi Депозит', text: 'Вознаграждение: 1 234 ₸\nДоступно: 500 000 ₸', ago: 10 },
+    { title: 'Огромные скидки', text: 'До -50% от крутых брендов', ago: 5 },
+  ];
+  db.transaction((t) => {
+    for (const p of pushes) {
+      t.insert(bankNotifications)
+        .values({ uid: `demo|${now}|${p.ago}`, package: 'kz.kaspi.mobile', postedAt: at(p.ago), title: p.title, text: p.text, bigText: p.text })
+        .run();
     }
   });
 }

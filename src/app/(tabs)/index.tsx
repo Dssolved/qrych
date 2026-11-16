@@ -7,6 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackupAlert } from '@/components/BackupAlert';
+import { InboxCard } from '@/components/InboxCard';
 import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
@@ -115,6 +116,7 @@ export default function TransactionsScreen() {
       />
       {/* outside the month layers: it does not slide with the month */}
       <BackupAlert />
+      <InboxCard />
       {/* the month on screen stays until the new one is laid out, then they swap with a slide + fade */}
       <PeriodSwap
         periodKey={shown.month}
@@ -317,8 +319,9 @@ function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boole
       tags={tx.tags}
       subtitleColor={pending && !checking ? c.warning : undefined}
       // a pending receipt counts in the totals, so its amount looks like any other; only a failed one is muted
-      amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' })}
-      amountColor={!countsInTotals(tx) ? c.muted : tx.kind === 'income' ? c.income : c.expense}
+      // money given back for a purchase is a minus-expense: it reads as money in, "+", in green
+      amount={formatMoney(tx.kind === 'income' ? tx.total : -tx.total, { sign: tx.kind === 'income' || tx.total < 0 })}
+      amountColor={!countsInTotals(tx) ? c.muted : tx.kind === 'income' || tx.total < 0 ? c.income : c.expense}
     />
   );
   // only a row whose status changed on screen gets the animated wrapper

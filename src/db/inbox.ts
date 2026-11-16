@@ -15,6 +15,8 @@ export type InboxEntry = {
   id: number;
   postedAt: string;
   push: Exclude<KaspiPush, { kind: 'ignored' }>;
+  /** the notification's own title («Kaspi Gold», «Kaspi Депозит»): what an unknown one is called */
+  title: string | null;
   /** the category picked for the same shop or sender last time */
   suggested: number | null;
 };
@@ -31,7 +33,7 @@ export function inboxEntries(): InboxEntry[] {
   for (const row of rows) {
     const push = parseKaspiPush(row.title, row.text);
     if (push.kind === 'ignored') continue;
-    out.push({ id: row.id, postedAt: row.postedAt, push, suggested: suggestedCategory(push) });
+    out.push({ id: row.id, postedAt: row.postedAt, push, title: row.title, suggested: suggestedCategory(push) });
   }
   return out;
 }

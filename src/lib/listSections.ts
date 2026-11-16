@@ -59,6 +59,10 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
     } else if (names.length > 1) {
       title = tx.storeName ?? categoriesLine;
       details = [tx.storeName ? categoriesLine : null];
+    } else if (tx.refundOf != null) {
+      // money given back for a purchase: who gave it and for which shop
+      title = top !== undefined ? cats.fullName(top) : (tx.storeName ?? '');
+      details = [tx.counterparty, tx.storeName];
     } else {
       title = top !== undefined ? cats.fullName(top) : (tx.storeName ?? tx.note ?? '');
       details = [tx.kind === 'income' ? tx.counterparty : top !== undefined ? tx.storeName : null];

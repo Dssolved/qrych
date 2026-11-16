@@ -158,6 +158,7 @@ export default function RootLayout() {
         <Stack.Screen name="places" options={{ title: t('places.title') }} />
         <Stack.Screen name="tag" options={{ title: '' }} />
         <Stack.Screen name="stats-blocks" options={{ title: t('statsBlocks.title') }} />
+        <Stack.Screen name="inbox" options={{ title: t('inbox.title') }} />
         <Stack.Screen name="bank-notifications" options={{ title: t('bank.title') }} />
         <Stack.Screen name="scan-log" options={{ title: t('scanLog.title') }} />
       </Stack>
