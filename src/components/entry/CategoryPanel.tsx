@@ -1,8 +1,9 @@
-import { type ComponentRef, useEffect, useReducer, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { EmojiChooser } from '@/components/EmojiChooser';
 import { Icon, type IconName } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { Button } from '@/components/ui';
@@ -140,14 +141,6 @@ export function CategoryPanel({
   );
 }
 
-/** Pictographs and symbols, not letters or digits: every emoji lies above the letters of any script we meet (U+2190 on). */
-const isEmoji = (text: string) =>
-  [...text].every((ch) => {
-    const cp = ch.codePointAt(0) ?? 0;
-    // the joiner and the "draw as emoji" selector glue an emoji's parts together
-    return cp >= 0x2190 || cp === 0x200d || cp === 0xfe0f;
-  });
-
 /** Name and, if wanted, an emoji: the rest (color, "fixed") is in Settings → Categories. */
 function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; parentId: number | null; onCancel: () => void; onCreated: (id: number) => void }) {
   const { t } = useTranslation();
@@ -156,8 +149,9 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
   const s = useStyles();
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<string | null>(null);
-  const [emojiFocused, setEmojiFocused] = useState(false);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  // the emoji is chosen as on a category's screen: the ready ones and one's own, opened in place (a sheet over
+  // this one — the picker on a receipt is a sheet itself — is not reliable on Android)
+  const [choosing, setChoosing] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // a focus in the same frame as the form appears is lost in a sheet on Android
   useEffect(() => {
@@ -182,33 +176,25 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
         {parentId != null ? `${t('categories.newSub')} · ${cats.icon(parentId)} ${cats.name(parentId)}` : t('categories.new')}
       </Text>
       <View style={s.nameRow}>
-        {/* the emoji is typed, any one from the keyboard's own emoji: no list of ours to scroll; empty stays 📁 */}
-        <View style={s.emojiBox}>
-          <TextInput
-            value={icon ?? ''}
-            onChangeText={(v) => {
-              // a second emoji replaces the first; letters and digits are not taken: a render puts the old one back
-              const added = (icon && v.startsWith(icon) ? v.slice(icon.length) : v).trim();
-              if (added && !isEmoji(added)) return redraw();
-              setIcon(added.slice(0, 16) || null);
-            }}
-            onFocus={() => setEmojiFocused(true)}
-            onBlur={() => setEmojiFocused(false)}
-            caretHidden
-            placeholder={NO_ICON}
-            accessibilityLabel={t('categories.ownIcon')}
-            style={[s.emojiInput, emojiFocused && s.emojiFocused]}
-            textAlign="center"
-            contextMenuHidden
-          />
+        {/* a button, not a field: it opens the ready emoji and «Свой эмодзи» under the name; nothing picked stays 📁 */}
+        <Tap
+          onPress={() => {
+            // the grid needs the room the keyboard takes: the form rides above it on entry and would cover the header
+            Keyboard.dismiss();
+            setChoosing((x) => !x);
+          }} scaleTo={0.92} accessibilityRole="button" accessibilityLabel={t('categories.icon')} style={s.emojiBox}>
+          <View style={[s.emojiButton, choosing && s.emojiOpen]}>
+            <Text style={s.emojiGlyph}>{icon ?? NO_ICON}</Text>
+          </View>
           <View style={s.emojiBadge} pointerEvents="none">
             <Icon name="emoji" size={14} color={c.muted} />
           </View>
-        </View>
+        </Tap>
         <TextInput
           ref={input}
           value={name}
           onChangeText={setName}
+          onFocus={() => setChoosing(false)}
           onSubmitEditing={create}
           placeholder={t('categories.namePlaceholder')}
           placeholderTextColor={c.faint}
@@ -216,6 +202,20 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
           style={s.nameInput}
         />
       </View>
+      {choosing && (
+        <Animated.View entering={FadeIn.duration(140)} style={s.chooser}>
+          <EmojiChooser
+            gridWhileTyping={false}
+            kind={kind}
+            value={icon}
+            onPick={(value, own) => {
+              setIcon(value);
+              // a tap on the grid is the choice; typing one's own goes on
+              if (!own) setChoosing(false);
+            }}
+          />
+        </Animated.View>
+      )}
       <View style={s.formButtons}>
         <Button title={t('common.cancel')} onPress={onCancel} style={{ flex: 1 }} />
         <Button title={t('categories.create')} variant="primary" disabled={!name.trim()} onPress={create} style={{ flex: 1 }} />
@@ -282,8 +282,10 @@ const useStyles = makeStyles((c, t) =>
     form: { gap: 8, paddingBottom: 4 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 14, padding: 6, paddingRight: 12 },
     emojiBox: { width: 48, height: 48 },
-    emojiInput: { flex: 1, borderRadius: 12, backgroundColor: c.surfaceAlt, fontSize: EMOJI.big, padding: 0, color: c.text },
-    emojiFocused: { borderWidth: 1.5, borderColor: c.accent },
+    emojiButton: { flex: 1, borderRadius: 12, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
+    emojiOpen: { borderColor: c.accent },
+    emojiGlyph: { fontSize: EMOJI.big },
+    chooser: { backgroundColor: c.surface, borderRadius: 14, padding: 10 },
     emojiBadge: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
     nameInput: { ...t.body, flex: 1, color: c.text, padding: 0 },
     formButtons: { flexDirection: 'row', gap: 10, marginTop: 4 },

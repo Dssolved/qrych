@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -24,8 +24,8 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
-import { EMOJI as EMOJI_SIZE } from '@/lib/typography';
 import { CATEGORY_EMOJI as EMOJI, colorChoices, freeColor } from '@/lib/categoryLooks';
+import { EmojiChooser, Grid } from '@/components/EmojiChooser';
 import { openScreen } from '@/lib/nav';
 
 
@@ -62,7 +62,6 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   const [name, setName] = useState(id != null ? cats.name(id) : '');
   const [icon, setIcon] = useState(cat?.icon ?? EMOJI[kind][0]);
   const [color, setColor] = useState<string | null>(() => cat?.color ?? cat?.key ?? (isRoot ? freeColor(c, kind, cats.roots(kind).map((r) => cats.colorKey(r.id))) : null));
-  const [ownEmoji, setOwnEmoji] = useState('');
   const [problem, setProblem] = useState<string>();
   const [deleteAsk, setDeleteAsk] = useState(false);
   const [deleteOperations, setDeleteOperations] = useState(false);
@@ -173,26 +172,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
 
         <Text style={s.section}>{t('categories.icon')}</Text>
         <Card style={s.emojiCard}>
-          <Grid
-            items={EMOJI[kind]}
-            columns={8}
-            render={(e) => (
-              <Tap highlight onPress={() => pickIcon(e)} style={[s.emoji, icon === e && s.emojiActive]}>
-                <Text style={s.emojiText}>{e}</Text>
-              </Tap>
-            )}
-          />
-          <TextInput
-            value={ownEmoji}
-            onChangeText={(v) => {
-              setOwnEmoji(v);
-              const value = v.trim().slice(0, 16);
-              if (value) pickIcon(value);
-            }}
-            placeholder={t('categories.ownIcon')}
-            placeholderTextColor={c.faint}
-            style={s.ownEmoji}
-          />
+          <EmojiChooser kind={kind} value={icon} onPick={(value) => pickIcon(value)} />
         </Card>
 
         {isRoot && (
@@ -377,9 +357,10 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
         kind={kind}
         value={iconFor != null ? subDrafts[iconFor]?.icon : undefined}
         onClose={() => setIconFor(null)}
-        onPick={(value) => {
+        onPick={(value, own) => {
           setSubDrafts((list) => list.map((sub, i) => (i === iconFor ? { ...sub, icon: value } : sub)));
-          setIconFor(null);
+          // a tap on the grid is the choice; typing one's own goes on until the sheet is closed
+          if (!own) setIconFor(null);
         }}
       />
       <KeyboardHideButton />
@@ -387,52 +368,17 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   );
 }
 
-/** The icon of a subcategory that does not exist yet, so it has no screen of its own to open. */
-function IconSheet({ visible, kind, value, onPick, onClose }: { visible: boolean; kind: Kind; value?: string; onPick: (icon: string) => void; onClose: () => void }) {
+/** The icon of a subcategory that does not exist yet, so it has no screen of its own to open: the ready ones and one's own. */
+function IconSheet({ visible, kind, value, onPick, onClose }: { visible: boolean; kind: Kind; value?: string; onPick: (icon: string, own: boolean) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const s = useStyles();
   return (
     <BottomSheet visible={visible} onClose={onClose} title={<Text style={s.section}>{t('categories.icon')}</Text>}>
-        <Grid
-          items={EMOJI[kind]}
-          columns={8}
-          render={(e) => (
-            <Tap highlight onPress={() => onPick(e)} style={[s.emoji, value === e && s.emojiActive]}>
-              <Text style={s.emojiText}>{e}</Text>
-            </Tap>
-          )}
-        />
+      <EmojiChooser kind={kind} value={value} onPick={onPick} />
     </BottomSheet>
   );
 }
 
-/** Equal cells sized from the measured width (percent widths with aspectRatio leave gaps on Android). */
-function Grid({
-  items,
-  columns,
-  cellHeight,
-  render,
-}: {
-  items: string[];
-  columns: number;
-  cellHeight?: number;
-  render: (item: string) => ReactNode;
-}) {
-  const [width, setWidth] = useState(0);
-  // a share of the width, not a rounded-down size: the remainder (up to 7 dp) piled up on the right,
-  // and the whole grid looked shifted left in its card
-  const cell = { width: `${100 / columns}%` as const, height: cellHeight ?? width / columns };
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {width > 0 &&
-        items.map((item) => (
-          <View key={item} style={[cell, { alignItems: 'center', justifyContent: 'center' }]}>
-            {render(item)}
-          </View>
-        ))}
-    </View>
-  );
-}
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
@@ -445,9 +391,6 @@ const useStyles = makeStyles((c, t) =>
     linkText: { ...t.subhead, color: c.muted, textDecorationLine: 'underline' },
     section: { ...t.headline, color: c.text, marginTop: 8 },
     emojiCard: { padding: 10, gap: 8 },
-    emoji: { width: '92%', height: '92%', alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden' },
-    emojiActive: { backgroundColor: c.surfaceAlt },
-    emojiText: { fontSize: EMOJI_SIZE.big },
     ownEmoji: { ...t.body, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
     colors: { padding: 10 },
     swatchRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
