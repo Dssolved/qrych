@@ -38,6 +38,7 @@ const ICONS = {
   remove: { md: 'do_not_disturb_on', sf: 'minus.circle.fill' },
   person: { md: 'person', sf: 'person' },
   price: { md: 'payments', sf: 'banknote' },
+  emoji: { md: 'add_reaction', sf: 'face.smiling' },
   keyboardHide: { md: 'keyboard_hide', sf: 'keyboard.chevron.compact.down' },
   // the Stats tab's tiles: usually by today, where it ends up, everyday, balance
   usualByDay: { md: 'event_upcoming', sf: 'calendar.badge.clock' },

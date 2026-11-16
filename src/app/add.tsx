@@ -287,7 +287,9 @@ export default function AddScreen() {
   // useAnimatedKeyboard beside it would listen to the same window insets. Its height is negative while open
   const keyboard = useReanimatedKeyboardAnimation();
   const bottomPad = insets.bottom + 8;
-  const typing = step === 'details';
+  // the category step types too while its "＋" form is up
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const typing = step === 'details' || (step === 'category' && creatingCategory);
   /** how far the bottom panel goes up: the keyboard's height minus the bottom padding it already had */
   const lift = useDerivedValue(() => {
     const kb = typing ? -keyboard.height.get() : 0;
@@ -397,7 +399,7 @@ export default function AddScreen() {
           />
         )}
         {step === 'category' && (
-          <CategoryPanel kind={kind} categoryId={categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} />
+          <CategoryPanel kind={kind} categoryId={categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} onCreating={setCreatingCategory} />
         )}
         {step === 'details' && (
           <DetailsPanel
@@ -423,8 +425,9 @@ export default function AddScreen() {
             {problem}
           </Animated.Text>
         )}
-        {/* always in place, also while a part is entered: the keypad must not jump under the thumb */}
-        <View style={s.saveRow}>
+        {/* always in place, also while a part is entered: the keypad must not jump under the thumb; the "＋" form
+            of the category step has its own buttons, so Save steps aside while it is up */}
+        <View style={[s.saveRow, typing && step === 'category' && s.hidden]}>
           {/* incomplete: they just don't respond — no message, no press animation */}
           <Button title={t('common.save')} variant="primary" onPress={save} disabled={!ready && !(groupMode && drafts.length > 0 && emptyEntry)} style={s.saveButton} />
           <Tap
@@ -484,6 +487,7 @@ const useStyles = makeStyles((c, t) =>
     bottomShrink: { flexShrink: 1 },
     problem: { ...t.subhead, color: c.danger, textAlign: 'center', marginTop: 6 },
     saveRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    hidden: { display: 'none' },
     saveButton: { flex: 1 },
     moreButton: {
       width: 52,

@@ -148,7 +148,7 @@ export const ru = {
     saved: 'Сохранено · {{amount}}',
     date: 'Дата',
   },
-  picker: { title: 'Категория', whole: 'Весь раздел', add: 'Новая', iconOptional: 'Эмодзи — можно не выбирать' },
+  picker: { title: 'Категория', whole: 'Весь раздел', add: 'Новая' },
   group: {
     entering: 'Группа · {{n}}',
     discardTitle: 'Выйти без сохранения?',

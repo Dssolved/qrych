@@ -150,7 +150,7 @@ export const en: Resources = {
     saved: 'Saved · {{amount}}',
     date: 'Date',
   },
-  picker: { title: 'Category', whole: 'Whole section', add: 'New', iconOptional: 'Emoji — optional' },
+  picker: { title: 'Category', whole: 'Whole section', add: 'New' },
   group: {
     entering: 'Group · {{n}}',
     discardTitle: 'Leave without saving?',

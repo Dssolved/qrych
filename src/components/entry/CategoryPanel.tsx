@@ -3,18 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { Icon, type IconName } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { Button } from '@/components/ui';
 import { createCategory, frequentCategories } from '@/db/repo';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
-import { CATEGORY_EMOJI, freeColor, NO_ICON } from '@/lib/categoryLooks';
+import { freeColor, NO_ICON } from '@/lib/categoryLooks';
 import { tileLines } from '@/lib/labels';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { EMOJI } from '@/lib/typography';
 
-type Tile = { key: string; id: number; icon: string; label: string; active: boolean; more: boolean; onPress: () => void };
+type Tile = { key: string; id: number; icon: string; glyph?: IconName; label: string; active: boolean; more: boolean; onPress: () => void };
 
 /** Frequent picks as a row of chips on top, then sections; a section with subcategories opens in place, "back" sits at the bottom. */
 export function CategoryPanel({
@@ -24,6 +25,7 @@ export function CategoryPanel({
   onOpen,
   onPick,
   fill = false,
+  onCreating,
 }: {
   kind: Kind;
   categoryId: number | null;
@@ -32,6 +34,8 @@ export function CategoryPanel({
   onPick: (id: number) => void;
   /** takes all the given height: the back button sits at the bottom, the room is above it (a sheet of fixed size) */
   fill?: boolean;
+  /** the "＋" form is up (its field takes the keyboard) */
+  onCreating?: (creating: boolean) => void;
 }) {
   const { t } = useTranslation();
   const cats = useCategories();
@@ -41,6 +45,14 @@ export function CategoryPanel({
   const selectedRoot = categoryId != null ? cats.rootOf(categoryId)?.id : undefined;
   // "＋" turns the grid into a short form in the same place: no second sheet over a sheet (iOS shows those only nested)
   const [creating, setCreating] = useState(false);
+  const onCreatingRef = useRef(onCreating);
+  useEffect(() => {
+    onCreatingRef.current = onCreating;
+  });
+  useEffect(() => {
+    onCreatingRef.current?.(creating);
+  }, [creating]);
+  useEffect(() => () => onCreatingRef.current?.(false), []);
   const [lastRoot, setLastRoot] = useState(openRoot);
   if (openRoot !== lastRoot) {
     setLastRoot(openRoot);
@@ -83,7 +95,7 @@ export function CategoryPanel({
             }),
           ),
         ];
-  tiles.push({ key: 'new', id: -1, icon: '＋', label: t('picker.add'), active: false, more: false, onPress: () => setCreating(true) });
+  tiles.push({ key: 'new', id: -1, icon: '', glyph: 'add', label: t('picker.add'), active: false, more: false, onPress: () => setCreating(true) });
 
   if (creating) {
     return (
@@ -160,7 +172,25 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
         {parentId != null ? `${t('categories.newSub')} · ${cats.icon(parentId)} ${cats.name(parentId)}` : t('categories.new')}
       </Text>
       <View style={s.nameRow}>
-        <Text style={s.nameIcon}>{icon ?? NO_ICON}</Text>
+        {/* the emoji is typed, any one from the keyboard's own emoji: no list of ours to scroll; empty stays 📁 */}
+        <View style={s.emojiBox}>
+          <TextInput
+            value={icon ?? ''}
+            onChangeText={(v) => {
+              // a second emoji replaces the first
+              const added = icon && v.startsWith(icon) ? v.slice(icon.length) : v;
+              setIcon(added.trim().slice(0, 16) || null);
+            }}
+            placeholder={NO_ICON}
+            accessibilityLabel={t('categories.ownIcon')}
+            style={s.emojiInput}
+            textAlign="center"
+            contextMenuHidden
+          />
+          <View style={s.emojiBadge} pointerEvents="none">
+            <Icon name="emoji" size={14} color={c.muted} />
+          </View>
+        </View>
         <TextInput
           ref={input}
           value={name}
@@ -172,14 +202,6 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
           style={s.nameInput}
         />
       </View>
-      <Text style={s.sectionLabel}>{t('picker.iconOptional')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.emojis}>
-        {CATEGORY_EMOJI[kind].map((e) => (
-          <Tap key={e} onPress={() => setIcon(icon === e ? null : e)} scaleTo={0.9} style={[s.emoji, icon === e && s.emojiActive]}>
-            <Text style={s.emojiText}>{e}</Text>
-          </Tap>
-        ))}
-      </ScrollView>
       <View style={s.formButtons}>
         <Button title={t('common.cancel')} onPress={onCancel} style={{ flex: 1 }} />
         <Button title={t('categories.create')} variant="primary" disabled={!name.trim()} onPress={create} style={{ flex: 1 }} />
@@ -196,7 +218,7 @@ function CategoryTile({ tile }: { tile: Tile }) {
   return (
     <View style={s.tileWrap}>
       <Tap onPress={tile.onPress} highlight style={[s.tile, tile.active && s.tileActive]}>
-        <Text style={s.tileIcon}>{tile.icon}</Text>
+        {tile.glyph ? <Icon name={tile.glyph} size={26} color={c.muted} /> : <Text style={s.tileIcon}>{tile.icon}</Text>}
         <Text
           style={[s.tileText, tile.active && { color: c.text }]}
           numberOfLines={Math.max(1, lines.length)}
@@ -244,13 +266,11 @@ const useStyles = makeStyles((c, t) =>
     tileIcon: { fontSize: EMOJI.tile },
     tileText: { ...t.micro, color: c.muted, textAlign: 'center', alignSelf: 'stretch' },
     form: { gap: 8, paddingBottom: 4 },
-    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
-    nameIcon: { fontSize: EMOJI.tile },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 14, padding: 6, paddingRight: 12 },
+    emojiBox: { width: 48, height: 48 },
+    emojiInput: { flex: 1, borderRadius: 12, backgroundColor: c.surfaceAlt, fontSize: EMOJI.big, padding: 0, color: c.text },
+    emojiBadge: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
     nameInput: { ...t.body, flex: 1, color: c.text, padding: 0 },
-    emojis: { gap: 4 },
-    emoji: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-    emojiActive: { backgroundColor: c.surfaceAlt, borderWidth: 1.5, borderColor: c.accent },
-    emojiText: { fontSize: EMOJI.tile },
     formButtons: { flexDirection: 'row', gap: 10, marginTop: 4 },
     moreDot: { position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: 3, backgroundColor: c.faint },
   }),

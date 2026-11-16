@@ -8,6 +8,7 @@ import { biggestOperations, placeSums, tagSums, unitCategorySums } from '@/db/an
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
+import { useTagColor } from '@/hooks/useTagColor';
 import { useLocale } from '@/i18n';
 import { formatDate, formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
@@ -43,11 +44,12 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 
 const TAGS_SHOWN = 5;
 
-/** What went on each tag, the five largest until "Show all"; a tap opens the tag. */
-export function TagsBlock({ period, kind, color }: BlockProps & { color: string }) {
+/** What went on each tag, the five largest until "Show all"; a bar in its pill's color; a tap opens the tag. */
+export function TagsBlock({ period, kind }: BlockProps) {
   const { t } = useTranslation();
   const s = useStyles();
   const money = useStatMoney();
+  const colorOf = useTagColor();
   const tags = useDbQuery(() => tagSums(period, kind), TABLES, keyOf(period, kind));
   const [allShown, setAllShown] = useState(false);
   if (tags.length === 0) return null;
@@ -68,7 +70,7 @@ export function TagsBlock({ period, kind, color }: BlockProps & { color: string 
               <Text style={s.sum}>{money(x.sum)}</Text>
             </View>
             <View style={s.track}>
-              <View style={[s.fill, { width: `${(x.sum / tags[0].sum) * 100}%`, backgroundColor: color }]} />
+              <View style={[s.fill, { width: `${(x.sum / tags[0].sum) * 100}%`, backgroundColor: colorOf(x.tag) }]} />
             </View>
           </View>
         </Tap>

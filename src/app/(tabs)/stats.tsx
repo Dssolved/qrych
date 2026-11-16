@@ -461,8 +461,8 @@ const PeriodStats = memo(function PeriodStats({
         </Animated.View>
       )
     ),
-    // a calm bar: red is spent money, a row of red bars reads as an alarm (Artyom, 2026-11-15)
-    tags: restReady && <TagsBlock period={period} kind={kind} color={c.faint} />,
+    // each bar in its tag's color, not red: red is spent money, a row of red bars reads as an alarm (Artyom, 2026-11-15/16)
+    tags: restReady && <TagsBlock period={period} kind={kind} />,
     places: restReady && <PlacesBlock period={period} kind={kind} />,
     biggest: restReady && <BiggestBlock period={period} kind={kind} />,
     weekdays: restReady && <WeekdaysBlock period={period} kind={kind} color={moneyColor} today={today} />,
