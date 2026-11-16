@@ -34,10 +34,16 @@ class KaspiNotificationsModule : Module() {
       true
     }
 
-    /** Collected notifications as JSON strings; the native queue is emptied. */
+    /** Collected notifications not yet acknowledged, as JSON strings (see NotificationQueue). */
     Function("drain") {
       val context = appContext.reactContext ?: return@Function emptyList<String>()
       NotificationQueue.drain(context)
+    }
+
+    /** What the last drain gave is saved: the native side forgets it. */
+    Function("ack") {
+      val context = appContext.reactContext ?: return@Function Unit
+      NotificationQueue.ack(context)
     }
   }
 }

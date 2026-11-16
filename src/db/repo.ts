@@ -6,7 +6,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { adjustOf, paidOf, settleReceipt, settleTotal } from '@/lib/adjust';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { toLocalIso } from '@/lib/dates';
-import { drainCollected } from '@/lib/kaspiNotifications';
+import { ackCollected, drainCollected } from '@/lib/kaspiNotifications';
 import { type NoteUse, unionTags } from '@/lib/notes';
 import type { StoreUse } from '@/lib/stores';
 import {
@@ -1059,7 +1059,11 @@ export const getItems = (txId: number) =>
 
 // ---------- bank notifications (collector) ----------
 
-/** Moves notifications the native collector gathered into the database; returns how many were new. */
+/**
+ * Moves notifications the native collector gathered into the database; returns how many were new.
+ * The native side forgets them only after the transaction: a failed write gets them again next time,
+ * and the ones already saved are skipped by their uid.
+ */
 export function importCollectedNotifications(): number {
   const raw = drainCollected();
   if (!raw.length) return 0;
@@ -1085,6 +1089,7 @@ export function importCollectedNotifications(): number {
       added += res.changes;
     }
   });
+  ackCollected();
   return added;
 }
 
