@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Line } from 'react-native-svg';
+import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 import { sliceAt } from '@/lib/donut';
 import { groupLabel } from '@/lib/stats';
@@ -267,6 +267,39 @@ function GrowingBar({ ratio, height, color, opacity, radius }: { ratio: number; 
   }, [ratio, height, h]);
   const style = useAnimatedStyle(() => ({ height: h.get() }));
   return <Animated.View style={[{ width: '100%', borderRadius: radius, backgroundColor: color, opacity }, style]} />;
+}
+
+// ---------- price line ----------
+
+/**
+ * A price over purchases (ROADMAP wave 6, step 4): a line through a dot for each, evenly spaced, the axis from the
+ * lowest to the highest so a change of a few percent shows; the latest dot full, the rest hollow. Bars would grow
+ * from zero and make 500 and 550 look the same.
+ */
+export function PriceLine({ values, height = 90, color }: { values: number[]; height?: number; color: string }) {
+  const c = usePalette();
+  const [width, setWidth] = useState(0);
+  const pad = 6;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const x = (i: number) => (values.length === 1 ? width / 2 : pad + (i * (width - 2 * pad)) / (values.length - 1));
+  // one price throughout: a flat line in the middle
+  const y = (v: number) => (max === min ? height / 2 : pad + (1 - (v - min) / span) * (height - 2 * pad));
+  const points = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  return (
+    <View style={{ height }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 && (
+        <Svg width={width} height={height}>
+          <Polyline points={points} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {values.map((v, i) => {
+            const last = i === values.length - 1;
+            return <Circle key={i} cx={x(i)} cy={y(v)} r={last ? 5 : 3.5} fill={last ? color : c.surface} stroke={color} strokeWidth={2} />;
+          })}
+        </Svg>
+      )}
+    </View>
+  );
 }
 
 /** A horizontal bar of parts (fixed | everyday), each with its own color. */

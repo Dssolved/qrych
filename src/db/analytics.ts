@@ -391,6 +391,8 @@ export const sliceItems = (slice: Slice, kind: Kind) =>
     .orderBy(desc(transactions.occurredAt), desc(items.id))
     .all();
 
+export type SliceItem = ReturnType<typeof sliceItems>[number];
+
 /** How many purchases of a product there are (receipts: refunds have no items of their own lines). */
 export const productPurchases = (key: string) =>
   db

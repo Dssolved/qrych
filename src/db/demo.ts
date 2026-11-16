@@ -110,6 +110,37 @@ export function addDemoAdjustedReceipt(kind: 'discount' | 'markup') {
   saveParsedReceipt(tx, parseReceipt(json, { kkmId: 'demo', fiscalId: json.ticket.fiscalId }), json);
 }
 
+/**
+ * One product bought three times in two stores at different prices (wave 6, step 4): its page shows the price
+ * going up and the stores side by side. Receipts 20, 10 and 2 days ago; the same NTIN, so it is one product.
+ */
+export function addDemoPriceHistory() {
+  const buys: [number, string, number][] = [
+    [20, 'ТОО "Демо пекарня"', 480],
+    [10, 'ИП Демо кофейня', 560],
+    [2, 'ТОО "Демо пекарня"', 520],
+  ];
+  for (const [daysAgo, orgTitle, price] of buys) {
+    const at = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+    const json = {
+      orgTitle,
+      ticket: {
+        fiscalId: `demo-price-${daysAgo}-${at.getTime()}`,
+        transactionDate: toLocalIso(at),
+        operationType: 2,
+        totalSum: price,
+        items: [{ commodity: { name: 'Молоко Демо 2,5% 1 л', quantity: 1, price, sum: price, measureUnitCode: '796', ntin: '0200000000099' }, itemType: 1, discount: null, markup: null }],
+      },
+    };
+    const tx = db
+      .insert(transactions)
+      .values({ kind: 'expense', source: 'qr', status: 'pending', occurredAt: toLocalIso(at), total: price * 100, kkmId: 'demo', fiscalId: json.ticket.fiscalId })
+      .returning()
+      .get();
+    saveParsedReceipt(tx, parseReceipt(json, { kkmId: 'demo', fiscalId: json.ticket.fiscalId }), json);
+  }
+}
+
 /** A receipt OFD does not know (made-up fiscal number), so it stays pending: for testing the waiting states. */
 export async function addDemoPendingReceipt() {
   const now = new Date();

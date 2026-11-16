@@ -22,7 +22,7 @@ import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { OperationRow } from './OperationRow';
 import { PeriodBar } from './PeriodBar';
-import { PlaceProducts, SliceHero } from './SliceParts';
+import { PlaceProducts, ProductPrice, ProductStores, SliceHero } from './SliceParts';
 import { LongTrendCard, TrendCard, useStatMoney } from './StatsParts';
 import { Tap } from './Tap';
 import { Card, EmojiTile } from './ui';
@@ -88,7 +88,8 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
   const inPeriod = useMemo(() => all.filter((row) => row.occurredAt >= period.start && row.occurredAt < period.end), [all, period]);
   const total = inPeriod.reduce((sum, row) => sum + row.sum, 0);
   const ops = useMemo(() => byOperation(inPeriod), [inPeriod]);
-  const places = useMemo(() => (slice.by === 'place' ? [] : byPlace(inPeriod)), [inPeriod, slice.by]);
+  // a product shows its stores with their prices instead (ProductStores)
+  const places = useMemo(() => (slice.by === 'tag' ? byPlace(inPeriod) : []), [inPeriod, slice.by]);
   const buckets = useMemo(() => rollUp(inPeriod, cats), [inPeriod, cats]);
   const periodAll = useDbQuery(() => periodTotal(period, kind), TABLES, key);
 
@@ -137,6 +138,7 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
         <SliceHero by={slice.by} rows={inPeriod} ever={all} total={total} periodAll={periodAll} kind={kind} today={today} />
 
         {place && <PlaceProducts rows={inPeriod} period={period} kind={kind} />}
+        {slice.by === 'product' && <ProductPrice rows={inPeriod} />}
 
         {period.kind === 'custom' ? (
           <LongTrendCard start={period.start} end={period.end} data={trend} color={color} today={today} />
@@ -176,6 +178,7 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
           </Card>
         )}
 
+        {slice.by === 'product' && <ProductStores rows={inPeriod} period={period} kind={kind} />}
         {places.length > 0 && (
           <Card style={s.list}>
             <Text style={s.cardTitle}>{t('stats.where')}</Text>
