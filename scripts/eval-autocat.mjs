@@ -3,7 +3,7 @@
 // item, against what the person picked by hand. Runs the app's own code (src/lib/itemGuess.ts), so a
 // change to the dictionary shows up here as numbers. Prints to the console only; the backup stays
 // outside the repository and nothing is written.
-// Usage: node scripts/eval-autocat.mjs <path to qrych-backup-….json> [--all]
+// Usage: node scripts/eval-autocat.mjs <path to qrych-backup-….json> [--all] [--store <name>]
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -25,8 +25,10 @@ registerHooks({
 
 const file = process.argv[2];
 const showAll = process.argv.includes('--all');
+// --store <part of the name>: every item of the matching stores, right or wrong
+const storeFilter = process.argv.includes('--store') ? process.argv[process.argv.indexOf('--store') + 1].toLowerCase() : null;
 if (!file) {
-  console.error('Usage: node scripts/eval-autocat.mjs <backup.json> [--all]');
+  console.error('Usage: node scripts/eval-autocat.mjs <backup.json> [--all] [--store <name>]');
   process.exit(1);
 }
 
@@ -117,7 +119,9 @@ for (const mode of Object.keys(MODES)) {
     let verdict = null;
     if (answer != null) {
       s.answered++;
-      verdict = g.categoryId == null ? 'none' : g.categoryId === answer ? 'exact' : sectionOf(g.categoryId) === sectionOf(answer) ? 'section' : 'wrong';
+      // an answer that is a whole section («Продукты» from the old «всё в одну категорию») takes any of its categories
+      const inside = catById.get(answer)?.parentId == null && sectionOf(g.categoryId) === answer;
+      verdict = g.categoryId == null ? 'none' : g.categoryId === answer || inside ? 'exact' : sectionOf(g.categoryId) === sectionOf(answer) ? 'section' : 'wrong';
       verdicts[verdict]++;
       if (verdict === 'wrong' || verdict === 'section') s.wrong++;
     }
@@ -176,4 +180,15 @@ for (const m of list.slice(0, showAll ? undefined : 80)) {
   console.log(
     `${m.near ? '≈' : ' '} ×${m.n} ${m.store.slice(0, 20)} | ${m.raw}${m.ntin ? ' [NTIN]' : ''} → ${m.type ?? '?'} → ${m.guessed} ⇒ ${m.answered ? m.answer : `◦ ${m.answer}`}`,
   );
+}
+
+if (storeFilter) {
+  console.log(`
+Все позиции магазинов «${storeFilter}» (с правилами): строка → тип → угадано ⇒ размечено`);
+  for (const { item, tx } of receiptItems) {
+    if (!storeOf(tx).toLowerCase().includes(storeFilter)) continue;
+    const g = guess('rules', tx, item);
+    const answer = answerOf(item);
+    console.log(`  ${storeOf(tx).slice(0, 20)} | ${item.nameRaw ?? item.name}${item.ntin ? ' [NTIN]' : ''} → ${g.type ?? '?'} → ${catName(g.categoryId)}${answer != null ? ` ⇒ ${catName(answer)}` : ''}`);
+  }
 }
