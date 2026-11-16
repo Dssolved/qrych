@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ChangeBadge, LongTrendCard, TrendCard, useCompareView, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
-import { openSlice } from '@/components/SliceScreen';
 import { Tap } from '@/components/Tap';
 import { Card, EmojiTile } from '@/components/ui';
 import { categoryPurchases, periodTotal, placeSums, typeProducts, typeSums } from '@/db/analytics';
@@ -18,6 +17,7 @@ import { Icon } from '@/components/Icon';
 import type { ProductType } from '@/lib/productTypes';
 import { formatDay } from '@/lib/dates';
 import { openScreen } from '@/lib/nav';
+import { openSlice } from '@/lib/openSlice';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
 import { biggestMover, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';

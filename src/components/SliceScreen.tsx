@@ -14,15 +14,19 @@ import { useLocale } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { openScreen } from '@/lib/nav';
+import { openSlice } from '@/lib/openSlice';
 import { customPeriod, dayKey, monthOf, parseDay, type Period, periodAt, type PeriodKind } from '@/lib/period';
 import { percent, rollUp } from '@/lib/stats';
+import { updateSettings, useSettings } from '@/lib/settings';
+import { shortStoreName } from '@/lib/stores';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 import { OperationRow } from './OperationRow';
 import { PeriodBar } from './PeriodBar';
+import { type PlaceLook, PlaceHabits, PlaceProducts } from './PlaceParts';
 import { LongTrendCard, TrendCard, useStatMoney } from './StatsParts';
 import { Tap } from './Tap';
-import { Card, EmojiTile } from './ui';
+import { Card, EmojiTile, Segmented } from './ui';
 
 const TABLES: ('transactions' | 'items')[] = ['transactions', 'items'];
 const OPERATIONS_PREVIEW = 10;
@@ -31,14 +35,6 @@ type SliceItem = ReturnType<typeof sliceItems>[number];
 
 /** The period a slice screen is opened with: from Stats — its own; from an operation — all time. */
 export type SliceParams = { start?: string; end?: string; pk?: PeriodKind; kind?: Kind };
-
-/** Opens a slice screen; without a period it shows all time. */
-export function openSlice(slice: Slice, opts: { title?: string; period?: Period; kind?: Kind } = {}) {
-  const period = opts.period ? { start: opts.period.start, end: opts.period.end, pk: opts.period.kind } : {};
-  const kind = opts.kind ?? 'expense';
-  if (slice.by === 'product') openScreen({ pathname: '/product', params: { key: slice.value, name: opts.title ?? slice.value, kind, ...period } });
-  else openScreen({ pathname: slice.by === 'tag' ? '/tag' : '/place', params: { name: slice.value, kind, ...period } });
-}
 
 /** The items of one operation as a row: its part in the slice, under its biggest category there. */
 function byOperation(rows: SliceItem[]) {
@@ -79,6 +75,9 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
   const money = useStatMoney();
   const [today] = useState(() => new Date());
   const [allShown, setAllShown] = useState(false);
+  const { devPlaceLook } = useSettings();
+  const look: PlaceLook = devPlaceLook;
+  const place = slice.by === 'place';
 
   const kind = params.kind ?? 'expense';
   const first = useDbQuery(() => firstDay(), ['transactions']);
@@ -139,9 +138,21 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
 
   return (
     <>
-      <Stack.Screen options={{ title }} />
+      {/* a store's legal name is long: the header shows its short form, the stats and lists keep it whole */}
+      <Stack.Screen options={{ title: place ? shortStoreName(title) : title }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         <PeriodBar period={period} onChange={setPeriod} firstDay={first} today={today} />
+        {__DEV__ && place && (
+          <Segmented<PlaceLook>
+            value={look}
+            onChange={(devPlaceLook) => updateSettings({ devPlaceLook })}
+            options={[
+              { value: 'tiles', label: 'A · tiles' },
+              { value: 'line', label: 'B · line' },
+              { value: 'rows', label: 'C · rows' },
+            ]}
+          />
+        )}
 
         <Card style={s.hero}>
           <Text style={[s.total, { color }]}>{money(total)}</Text>
@@ -151,8 +162,12 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
               times: timesOf(inPeriod),
             })}
           </Text>
+          {place && look === 'line' && <PlaceHabits rows={inPeriod} today={today} look={look} />}
           <Text style={s.caption}>{t('tags.allTime', { sum: money(allTotal), times: timesOf(all) })}</Text>
+          {place && look !== 'line' && <PlaceHabits rows={inPeriod} today={today} look={look} />}
         </Card>
+
+        {place && <PlaceProducts rows={inPeriod} period={period} kind={kind} />}
 
         {period.kind === 'custom' ? (
           <LongTrendCard start={period.start} end={period.end} data={trend} color={color} today={today} />

@@ -11,7 +11,6 @@ import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
 import { ItemLinkRow, ItemTypeRow } from '@/components/ItemTypeRow';
-import { openSlice } from '@/components/SliceScreen';
 import { LearnSheet, type Learning } from '@/components/LearnSheet';
 import { TypeChooser } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
@@ -60,6 +59,7 @@ import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { showUndo } from '@/lib/undo';
 import { openScreen } from '@/lib/nav';
+import { openSlice } from '@/lib/openSlice';
 import { useLocale } from '@/i18n';
 
 type Picking = { mode: 'item'; itemId: number; sortOut: boolean } | { mode: 'all' };

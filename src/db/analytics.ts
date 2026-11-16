@@ -370,6 +370,9 @@ export const sliceItems = (slice: Slice, kind: Kind) =>
     .select({
       itemId: items.id,
       transactionId: items.transactionId,
+      name: items.name,
+      nameRaw: items.nameRaw,
+      ntin: items.ntin,
       sum: itemPaid,
       quantity: items.quantity,
       unit: items.unit,

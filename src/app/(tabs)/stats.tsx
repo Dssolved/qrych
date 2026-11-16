@@ -11,7 +11,6 @@ import { PeriodBar } from '@/components/PeriodBar';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ChangeBadge, LongTrendCard, percentText, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
 import { BiggestBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
-import { openSlice } from '@/components/SliceScreen';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, Segmented } from '@/components/ui';
 import { firstDay, pendingTotal, periodTotal, placeSums, receiptCount, topProducts } from '@/db/analytics';
@@ -25,6 +24,7 @@ import { useLocale } from '@/i18n';
 import { formatDate } from '@/lib/dates';
 import { direction } from '@/lib/motion';
 import { openScreen } from '@/lib/nav';
+import { openSlice } from '@/lib/openSlice';
 import {
   customPeriod,
   dayKey,
