@@ -5,10 +5,11 @@ import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
+import { Icon, type IconName } from '@/components/Icon';
 import { OperationRow } from '@/components/OperationRow';
 import { Tap } from '@/components/Tap';
 import { TextDialog } from '@/components/TextDialog';
-import { Button, Card } from '@/components/ui';
+import { Card } from '@/components/ui';
 import {
   cancelledPurchase,
   type InboxEntry,
@@ -24,36 +25,55 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useLocale } from '@/i18n';
-import { formatDateTime, formatDay } from '@/lib/dates';
+import { formatDay } from '@/lib/dates';
 import { formatMoney, toTiyn } from '@/lib/money';
-import { makeStyles, usePalette } from '@/lib/theme';
+import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { showUndo } from '@/lib/undo';
 
 const ease = LinearTransition.duration(220);
 
 /**
  * Kaspi pushes waiting for the user's word (DECISIONS «Пуши Kaspi: Входящие, всё с подтверждением»):
- * nothing is written without a press, every press can be undone from the banner.
+ * nothing is written without a press, every press can be undone from the banner. Grouped by day like
+ * the operations list; each kind of push has its own sign, so a purchase, a cancel and a transfer
+ * read apart at a glance.
  */
 export default function InboxScreen() {
   const { t } = useTranslation();
+  const loc = useLocale();
   const s = useStyles();
   const entries = useDbQuery(inboxEntries, ['bank_notifications', 'category_rules', 'transactions']);
   // what is being picked: a category for an entry (and then what to do with it), or the purchase money came back for
   const [picking, setPicking] = useState<{ entry: InboxEntry; kind: Kind; then: (categoryId: number) => void } | null>(null);
   const [refunding, setRefunding] = useState<InboxEntry | null>(null);
 
+  const days: { day: string; list: InboxEntry[] }[] = [];
+  for (const entry of entries) {
+    const day = entry.postedAt.slice(0, 10);
+    if (days.at(-1)?.day !== day) days.push({ day, list: [] });
+    days.at(-1)!.list.push(entry);
+  }
+  const dayTitle = (day: string) => {
+    const d = new Date();
+    const iso = () => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (day === iso()) return t('add.today');
+    d.setDate(d.getDate() - 1);
+    if (day === iso()) return t('add.yesterday');
+    return formatDay(day, loc);
+  };
+
   return (
     <>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
         {entries.length === 0 && <Text style={s.empty}>{t('inbox.empty')}</Text>}
-        {entries.map((entry) => (
-          <Animated.View key={entry.id} layout={ease} exiting={FadeOut.duration(180)}>
-            <EntryCard
-              entry={entry}
-              onPick={(kind, then) => setPicking({ entry, kind, then })}
-              onRefund={() => setRefunding(entry)}
-            />
+        {days.map(({ day, list }) => (
+          <Animated.View key={day} layout={ease} style={s.day}>
+            <Text style={s.dayTitle}>{dayTitle(day)}</Text>
+            {list.map((entry) => (
+              <Animated.View key={entry.id} layout={ease} exiting={FadeOut.duration(180)}>
+                <EntryCard entry={entry} onPick={(kind, then) => setPicking({ entry, kind, then })} onRefund={() => setRefunding(entry)} />
+              </Animated.View>
+            ))}
           </Animated.View>
         ))}
       </ScrollView>
@@ -75,6 +95,33 @@ export default function InboxScreen() {
 
 const done = (text: string, ...ids: number[]) => showUndo(text, () => ids.forEach(undoPush));
 
+/** How each kind of push looks: its sign, the tint behind it (from the category palette), its word. */
+function useLook(entry: InboxEntry, categoryId: number | null): { icon: IconName; color: { color: string; tint: string }; label: string } {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const cats = useCategories();
+  const tint = (key: string) => categoryColor(c, key);
+  const { push } = entry;
+  switch (push.kind) {
+    case 'purchase':
+      return { icon: 'pushPurchase', color: tint(cats.colorKey(categoryId) ?? 'other'), label: t('inbox.purchase') };
+    case 'transit':
+      return { icon: 'pushTransit', color: tint(cats.colorKey(categoryId) ?? 'transport'), label: t('inbox.transit') };
+    case 'cancel':
+      return { icon: 'pushCancel', color: tint('income.salary'), label: t('inbox.cancel') };
+    case 'transfer':
+      // money in is green, whatever brought it: the sign tells them apart
+      return { icon: 'person', color: tint('income.salary'), label: t('inbox.transfer') };
+    case 'bank':
+      return { icon: 'pushBank', color: tint('income.salary'), label: t('inbox.bank') };
+    default:
+      // the notification's own title is the card's title; the word under it says no template read it
+      return /депозит/i.test(entry.title ?? '')
+        ? { icon: 'pushDeposit', color: tint('income.deposit'), label: t('inbox.unknown') }
+        : { icon: 'pushOther', color: tint('other'), label: t('inbox.unknown') };
+  }
+}
+
 function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (kind: Kind, then: (categoryId: number) => void) => void; onRefund: () => void }) {
   const { t } = useTranslation();
   const loc = useLocale();
@@ -86,28 +133,23 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
   const [categoryId, setCategoryId] = useState<number | null>(entry.suggested);
   const [amount, setAmount] = useState(push.amount);
   const [editingAmount, setEditingAmount] = useState(false);
+  const look = useLook(entry, categoryId);
 
-  const income = push.kind === 'transfer' || push.kind === 'bank';
-  // an unknown push: which way the money went is the user's answer, so the amount has no sign or color yet
+  // money in: a transfer, a top-up, a cancel (the purchase's money back); an unknown push is the user's answer
+  const moneyIn = push.kind === 'transfer' || push.kind === 'bank' || push.kind === 'cancel';
   const neutral = push.kind === 'unknown';
-  const label = {
-    purchase: t('inbox.purchase'),
-    cancel: t('inbox.cancel'),
-    transfer: t('inbox.transfer'),
-    bank: t('inbox.bank'),
-    transit: t('inbox.transit'),
-    unknown: t('inbox.unknown'),
-  }[push.kind];
   const title =
     push.kind === 'purchase' || push.kind === 'cancel'
-      ? push.merchant || label
+      ? push.merchant || look.label
       : push.kind === 'transfer'
         ? push.from
         : push.kind === 'bank'
           ? t('inbox.fromBank')
           : push.kind === 'transit'
             ? t('inbox.onay')
-            : (entry.title ?? label);
+            : (entry.title ?? look.label);
+  const time = entry.postedAt.slice(11, 16);
+  const meta = push.kind === 'transit' ? `${look.label} · ${time} · ${t('inbox.fare')}` : `${look.label} · ${time}`;
 
   const record = (category: number, kind?: Kind) => {
     if (recordPush(entry.id, category, { amount, kind }) != null) done(t('inbox.recorded'), entry.id);
@@ -121,85 +163,94 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
   const found = push.kind === 'cancel' ? cancelledPurchase(push.merchant, push.amount, entry.postedAt) : null;
   const waiting = push.kind === 'cancel' && !found ? waitingPurchase(entry.id, push.merchant, push.amount) : null;
 
-  const detail =
-    push.kind === 'purchase' || push.kind === 'cancel'
-      ? push.foreign
-      : push.kind === 'transit'
-        ? t('inbox.transitHint')
-        : push.kind === 'unknown'
-          ? push.text
-          : null;
+  const amountText = formatMoney(neutral || moneyIn ? amount : -amount, { sign: moneyIn });
+  const amountColor = neutral ? c.text : moneyIn ? c.income : c.expense;
+  const foreign = (push.kind === 'purchase' || push.kind === 'cancel') && push.foreign ? push.foreign : null;
 
   return (
     <Card style={s.card}>
-      <Text style={s.meta}>{`${label} · ${formatDateTime(entry.postedAt, loc)}`}</Text>
-      <View style={s.top}>
-        <Text style={s.title} numberOfLines={2}>
-          {title}
-        </Text>
-        <Tap disabled={push.kind !== 'transit'} onPress={() => setEditingAmount(true)} hitSlop={8}>
-          <Text style={[s.amount, { color: neutral ? c.text : income || push.kind === 'cancel' ? c.income : c.expense }, push.kind === 'transit' && s.editable]}>
-            {formatMoney(neutral || income || push.kind === 'cancel' ? amount : -amount, { sign: !neutral && (income || push.kind === 'cancel') })}
+      <View style={s.head}>
+        <View style={[s.tile, { backgroundColor: look.color.tint }]}>
+          <Icon name={look.icon} size={22} color={look.color.color} />
+        </View>
+        <View style={s.headText}>
+          <Text style={s.title} numberOfLines={2}>
+            {title}
           </Text>
-        </Tap>
+          <Text style={s.meta} numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
+        <View style={s.amountBox}>
+          {push.kind === 'transit' ? (
+            <Tap onPress={() => setEditingAmount(true)} hitSlop={10} style={s.amountEdit} accessibilityLabel={t('inbox.amountTitle')}>
+              <Text style={[s.amount, { color: amountColor }]}>{amountText}</Text>
+              <Icon name="edit" size={14} color={c.faint} />
+            </Tap>
+          ) : (
+            <Text style={[s.amount, { color: amountColor }]}>{amountText}</Text>
+          )}
+          {foreign != null && <Text style={s.foreign}>{foreign}</Text>}
+        </View>
       </View>
-      {!!detail && <Text style={s.detail}>{detail}</Text>}
+
+      {push.kind === 'unknown' && <Text style={s.raw}>{push.text}</Text>}
 
       {push.kind === 'cancel' && (
-        <Text style={s.detail}>
-          {found ? t('inbox.foundPurchase', { date: formatDay(found.occurredAt, loc), sum: formatMoney(found.total) }) : waiting ? t('inbox.waitingPurchase') : t('inbox.noPurchase')}
-        </Text>
+        <View style={s.note}>
+          <Icon name={found ? 'pushPurchase' : 'pending'} size={16} color={c.muted} />
+          <Text style={s.noteText}>
+            {found ? t('inbox.foundPurchase', { date: formatDay(found.occurredAt, loc), sum: formatMoney(found.total) }) : waiting ? t('inbox.waitingPurchase') : t('inbox.noPurchase')}
+          </Text>
+        </View>
       )}
 
       {(push.kind === 'purchase' || push.kind === 'transit') && (
         <Tap highlight onPress={() => onPick('expense', setCategoryId)} style={s.category}>
-          <Text style={[s.categoryText, categoryId == null && { color: c.accent }]} numberOfLines={1}>
+          <Text style={s.categoryLabel}>{t('inbox.category')}</Text>
+          <Text style={[s.categoryValue, categoryId == null && { color: c.accent }]} numberOfLines={1}>
             {categoryId != null ? `${cats.icon(categoryId)} ${cats.fullName(categoryId)}` : t('inbox.pickCategory')}
           </Text>
+          <Icon name="chevronRight" size={18} color={c.faint} />
         </Tap>
       )}
 
-      <View style={s.buttons}>
+      <View style={s.actions}>
         {push.kind === 'purchase' || push.kind === 'transit' ? (
           <>
-            <Button title={t('inbox.skip')} onPress={() => skip()} style={s.button} />
-            <Button title={t('inbox.record')} variant="primary" disabled={categoryId == null} onPress={() => categoryId != null && record(categoryId)} style={s.button} />
+            <Action title={t('inbox.skip')} quiet onPress={() => skip()} />
+            <Action title={t('inbox.record')} primary disabled={categoryId == null} onPress={() => categoryId != null && record(categoryId)} />
           </>
         ) : push.kind === 'cancel' ? (
           <>
-            <Button title={waiting ? t('inbox.skipBoth') : t('inbox.skip')} onPress={() => (waiting ? skip(waiting) : skip())} style={s.button} />
+            <Action title={waiting ? t('inbox.skipBoth') : t('inbox.skip')} quiet={!!found} onPress={() => (waiting ? skip(waiting) : skip())} />
             {found && (
-              <Button
+              <Action
                 title={t('inbox.removePurchase')}
-                variant="primary"
+                primary
                 onPress={() => {
                   if (refundPush(entry.id, found.id) != null) done(t('inbox.refunded'), entry.id);
                 }}
-                style={s.button}
               />
             )}
           </>
         ) : push.kind === 'transfer' ? (
-          <View style={s.column}>
-            <Button title={t('inbox.gaveBack')} variant="primary" onPress={onRefund} />
-            <View style={s.buttons}>
-              <Button title={t('inbox.skip')} onPress={() => skip()} style={s.button} />
-              <Button title={t('inbox.income')} onPress={() => onPick('income', (id) => record(id))} style={s.button} />
-            </View>
-          </View>
+          <>
+            <Action title={t('inbox.skip')} quiet onPress={() => skip()} />
+            <Action title={t('inbox.income')} onPress={() => onPick('income', (id) => record(id))} />
+            <Action title={t('inbox.gaveBack')} primary onPress={onRefund} />
+          </>
         ) : push.kind === 'bank' ? (
           <>
-            <Button title={t('inbox.ownTransfer')} onPress={() => skip()} style={s.button} />
-            <Button title={t('inbox.income')} variant="primary" onPress={() => onPick('income', (id) => record(id))} style={s.button} />
+            <Action title={t('inbox.ownTransfer')} quiet onPress={() => skip()} />
+            <Action title={t('inbox.income')} primary onPress={() => onPick('income', (id) => record(id))} />
           </>
         ) : (
-          <View style={s.column}>
-            <View style={s.buttons}>
-              <Button title={t('inbox.expense')} onPress={() => onPick('expense', (id) => record(id, 'expense'))} style={s.button} />
-              <Button title={t('inbox.income')} onPress={() => onPick('income', (id) => record(id, 'income'))} style={s.button} />
-            </View>
-            <Button title={t('inbox.skip')} onPress={() => skip()} />
-          </View>
+          <>
+            <Action title={t('inbox.skip')} quiet onPress={() => skip()} />
+            <Action title={t('inbox.expense')} onPress={() => onPick('expense', (id) => record(id, 'expense'))} />
+            <Action title={t('inbox.income')} onPress={() => onPick('income', (id) => record(id, 'income'))} />
+          </>
         )}
       </View>
 
@@ -223,6 +274,24 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
   );
 }
 
+/** A compact card button: primary — the main answer, quiet — no fill (skipping is the least of the answers). */
+function Action({ title, primary, quiet, disabled, onPress }: { title: string; primary?: boolean; quiet?: boolean; disabled?: boolean; onPress: () => void }) {
+  const c = usePalette();
+  const s = useStyles();
+  return (
+    <Tap
+      onPress={onPress}
+      disabled={disabled}
+      scaleTo={0.96}
+      accessibilityRole="button"
+      style={[s.action, quiet ? s.actionQuiet : primary ? [s.actionFill, { backgroundColor: c.accent }] : [s.actionFill, s.actionPlain], disabled && s.disabled]}>
+      <Text style={[s.actionText, { color: primary ? c.onAccent : quiet ? c.muted : c.text }]} numberOfLines={1}>
+        {title}
+      </Text>
+    </Tap>
+  );
+}
+
 /** «За какую покупку вернули?»: purchases of at least the amount in the two weeks before, the closest sums first. */
 function RefundSheet({ entry, onClose }: { entry: InboxEntry | null; onClose: () => void }) {
   const { t } = useTranslation();
@@ -235,7 +304,7 @@ function RefundSheet({ entry, onClose }: { entry: InboxEntry | null; onClose: ()
     <BottomSheet visible={!!entry} onClose={onClose}>
       <Text style={s.sheetTitle}>{t('inbox.pickPurchase')}</Text>
       {push?.kind === 'transfer' && <Text style={s.sheetHint}>{t('inbox.pickPurchaseHint', { sum: formatMoney(push.amount), from: push.from })}</Text>}
-      {candidates.length === 0 && <Text style={s.detail}>{t('inbox.noCandidates')}</Text>}
+      {candidates.length === 0 && <Text style={s.noteText}>{t('inbox.noCandidates')}</Text>}
       {candidates.map((p, i) => (
         <OperationRow
           key={p.id}
@@ -259,20 +328,33 @@ function RefundSheet({ entry, onClose }: { entry: InboxEntry | null; onClose: ()
 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
-    content: { padding: 16, gap: 12, paddingBottom: 48 },
+    content: { padding: 16, gap: 20, paddingBottom: 48 },
     empty: { ...t.subhead, color: c.muted, textAlign: 'center', marginTop: 48, paddingHorizontal: 24 },
-    card: { gap: 8 },
-    meta: { ...t.footnote, color: c.muted },
-    top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    title: { ...t.headline, color: c.text, flex: 1 },
-    amount: { ...t.headline, fontVariant: ['tabular-nums'] },
-    editable: { textDecorationLine: 'underline' },
-    detail: { ...t.subhead, color: c.muted },
-    category: { alignSelf: 'flex-start', borderRadius: 999, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, paddingVertical: 7, overflow: 'hidden' },
-    categoryText: { ...t.subhead, color: c.text },
-    buttons: { flexDirection: 'row', gap: 10, marginTop: 4 },
-    button: { flex: 1 },
-    column: { flex: 1, gap: 10 },
+    day: { gap: 10 },
+    dayTitle: { ...t.footnote, fontWeight: '600', color: c.muted, marginLeft: 4 },
+    card: { gap: 12, padding: 14 },
+    head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    tile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    headText: { flex: 1, gap: 2 },
+    title: { ...t.callout, fontWeight: '600', color: c.text },
+    meta: { ...t.caption, color: c.muted },
+    amountBox: { alignItems: 'flex-end', gap: 2 },
+    amountEdit: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    amount: { ...t.callout, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    foreign: { ...t.caption, color: c.muted, fontVariant: ['tabular-nums'] },
+    raw: { ...t.footnote, color: c.muted, backgroundColor: c.surfaceAlt, borderRadius: 10, padding: 10 },
+    note: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+    noteText: { ...t.footnote, color: c.muted, flexShrink: 1 },
+    category: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, overflow: 'hidden' },
+    categoryLabel: { ...t.footnote, color: c.muted },
+    categoryValue: { ...t.subhead, color: c.text, flex: 1, textAlign: 'right' },
+    actions: { flexDirection: 'row', gap: 8 },
+    action: { height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
+    actionFill: { flex: 1 },
+    actionPlain: { backgroundColor: c.surfaceAlt },
+    actionQuiet: { paddingHorizontal: 10 },
+    actionText: { ...t.subhead, fontWeight: '600' },
+    disabled: { opacity: 0.45 },
     sheetTitle: { ...t.headline, color: c.text },
     sheetHint: { ...t.footnote, color: c.muted, marginBottom: 8 },
   }),
