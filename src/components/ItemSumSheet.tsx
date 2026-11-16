@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Item } from '@/db/schema';
+import { useLocale } from '@/i18n';
 import { type CalcKey, evaluate, firstKeyOn, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -27,6 +28,7 @@ function Calculator({ item, onSave, onClose }: { item: Item; onSave: (sum: numbe
   const { t } = useTranslation();
   const c = usePalette();
   const s = useStyles();
+  const loc = useLocale();
   const old = toExpression(item.sum / 100);
   const [expr, setExpr] = useState(old);
   const [fresh, setFresh] = useState(true);
@@ -48,7 +50,7 @@ function Calculator({ item, onSave, onClose }: { item: Item; onSave: (sum: numbe
   const unit = item.unit || t('tx.pcs');
   const was =
     item.quantity !== 1
-      ? t('tx.sumWasQty', { sum: formatMoney(item.sum), qty: `${item.quantity} ${unit}`, price: formatMoney(item.price) })
+      ? t('tx.sumWasQty', { sum: formatMoney(item.sum), qty: `${item.quantity.toLocaleString(loc, { maximumFractionDigits: 3 })} ${unit}`, price: formatMoney(item.price) })
       : t('tx.sumWas', { sum: formatMoney(item.sum) });
   const perUnit = item.quantity > 1 && sum != null ? t('tx.perUnit', { sum: formatMoney(Math.round(sum / item.quantity)), unit }) : null;
 
