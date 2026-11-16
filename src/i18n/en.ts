@@ -432,7 +432,7 @@ export const en: Resources = {
     ownTransfer: 'My own transfer',
     gaveBack: 'Paid back',
     removePurchase: 'Take the purchase back',
-    foundPurchase: 'Purchase on {{date}}, {{sum}}',
+    foundPurchase: 'Purchase of {{date}} · {{sum}}',
     waitingPurchase: 'The purchase is still here in the Inbox',
     noPurchase: 'No such purchase in QRych',
     pickPurchase: 'Which purchase was it for?',

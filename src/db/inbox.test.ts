@@ -119,7 +119,7 @@ describe('Inbox', () => {
   it('money given back for a purchase: minus that much in its category, gone with the purchase', () => {
     const purchase = inbox.recordPush(push('Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 1 ₸', '2026-11-15T10:00:00'), transport)!;
     const transfer = push('Пополнение: 1 250 ₸\nИван И.', '2026-11-15T11:00:00');
-    expect(inbox.refundCandidates(125000, '2026-11-15T11:00:00')[0].id).toBe(purchase);
+    expect(inbox.refundCandidates(125000, '2026-11-15T11:00:00')[0]).toMatchObject({ id: purchase, categoryId: transport, name: 'TAXI.CO' });
     const refund = inbox.refundPush(transfer, purchase)!;
     expect(tx(refund)).toMatchObject({ kind: 'expense', total: -125000, refund_of: purchase, counterparty: 'Иван И.' });
     expect(itemsOf(refund)).toEqual([{ sum: -125000, category_id: transport }]);

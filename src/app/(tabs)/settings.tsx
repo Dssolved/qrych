@@ -101,7 +101,8 @@ function SettingsScreen() {
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
             <Button title="Add a receipt · discount" onPress={() => run(async () => addDemoAdjustedReceipt('discount'))} disabled={busy} />
             <Button title="Add a receipt · service markup" onPress={() => run(async () => addDemoAdjustedReceipt('markup'))} disabled={busy} />
-            <Button title="Add Kaspi pushes (Inbox)" onPress={() => run(async () => addDemoKaspiPushes())} disabled={busy} />
+            {/* the Inbox is Android's: on iOS these would be rows nothing shows */}
+            {collectorAvailable && <Button title="Add Kaspi pushes (Inbox)" onPress={() => run(async () => addDemoKaspiPushes())} disabled={busy} />}
             {/* the whole scan path without a receipt in hand: the camera «reads» one by itself */}
             <Button title="Scan for pretend · OFD fast" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'fast' } })} />
             <Button title="Scan for pretend · OFD in 4 s" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'slow' } })} />

@@ -9,7 +9,7 @@ import { toLocalIso } from '@/lib/dates';
 import { type KaspiPush, parseKaspiPush } from '@/lib/kaspiPush';
 
 import { db } from './client';
-import { bankNotifications, categories, categoryRules, items, transactions } from './schema';
+import { bankNotifications, categories, categoryRules, items, transactions, type TxSource } from './schema';
 
 export type InboxEntry = {
   id: number;
@@ -117,7 +117,7 @@ export function undoPush(id: number) {
   });
 }
 
-export type PurchaseCandidate = { id: number; occurredAt: string; total: number; name: string | null; categoryId: number | null };
+export type PurchaseCandidate = { id: number; source: TxSource; occurredAt: string; total: number; name: string | null; categoryId: number | null };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysBefore = (iso: string, days: number) => toLocalIso(new Date(new Date(iso).getTime() - days * DAY_MS));
@@ -126,11 +126,14 @@ function purchasesBetween(from: string, to: string) {
   return db
     .select({
       id: transactions.id,
+      source: transactions.source,
       occurredAt: transactions.occurredAt,
       total: transactions.total,
       storeName: transactions.storeName,
       note: transactions.note,
-      categoryId: sql<number | null>`(SELECT ${items.categoryId} FROM ${items} WHERE ${items.transactionId} = ${transactions.id} ORDER BY ${items.position} LIMIT 1)`,
+      // spelled out: in a one-table select drizzle writes bare column names, and inside the subquery a bare
+      // "id" was the item's own id, not the operation's — no category was ever found
+      categoryId: sql<number | null>`(SELECT i.category_id FROM items i WHERE i.transaction_id = "transactions"."id" ORDER BY i.position LIMIT 1)`,
     })
     .from(transactions)
     .where(
@@ -155,14 +158,14 @@ export function refundCandidates(amount: number, postedAt: string, limit = 6): P
     .filter((p) => p.total >= amount)
     .sort((a, b) => a.total - amount - (b.total - amount) || b.occurredAt.localeCompare(a.occurredAt))
     .slice(0, limit)
-    .map((p) => ({ id: p.id, occurredAt: p.occurredAt, total: p.total, name: p.storeName ?? p.note, categoryId: p.categoryId }));
+    .map((p) => ({ id: p.id, source: p.source, occurredAt: p.occurredAt, total: p.total, name: p.storeName ?? p.note, categoryId: p.categoryId }));
 }
 
 /** The purchase a cancel takes back: the same shop and amount in the month before it, the latest. */
 export function cancelledPurchase(merchant: string, amount: number, postedAt: string): PurchaseCandidate | null {
   const shop = merchant.trim().toLowerCase();
   const p = purchasesBetween(daysBefore(postedAt, 30), postedAt).find((x) => x.total === amount && (x.storeName ?? '').trim().toLowerCase() === shop);
-  return p ? { id: p.id, occurredAt: p.occurredAt, total: p.total, name: p.storeName, categoryId: p.categoryId } : null;
+  return p ? { id: p.id, source: p.source, occurredAt: p.occurredAt, total: p.total, name: p.storeName, categoryId: p.categoryId } : null;
 }
 
 /** A purchase still waiting in the Inbox that a cancel undoes: the two can be skipped together. */

@@ -25,7 +25,7 @@ import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useLocale } from '@/i18n';
-import { formatDay } from '@/lib/dates';
+import { formatDate, formatDay, fromLocalIso } from '@/lib/dates';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { showUndo } from '@/lib/undo';
@@ -163,9 +163,18 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
     done(t('inbox.skipped'), entry.id, ...more);
   };
 
-  // a cancel: the purchase it takes back, or the purchase still waiting here
-  const found = push.kind === 'cancel' ? cancelledPurchase(push.merchant, push.amount, entry.postedAt) : null;
-  const waiting = push.kind === 'cancel' && !found ? waitingPurchase(entry.id, push.merchant, push.amount) : null;
+  // a cancel: the purchase it takes back, or the purchase still waiting here. Read through useDbQuery: the
+  // React Compiler keeps a plain call's answer while its arguments stay the same, and a purchase recorded
+  // a moment ago would not be seen
+  const { found, waiting } = useDbQuery(
+    () => {
+      if (push.kind !== 'cancel') return { found: null, waiting: null };
+      const purchase = cancelledPurchase(push.merchant, push.amount, entry.postedAt);
+      return { found: purchase, waiting: purchase ? null : waitingPurchase(entry.id, push.merchant, push.amount) };
+    },
+    ['transactions', 'bank_notifications'],
+    entry.id,
+  );
 
   const amountText = formatMoney(neutral || moneyIn ? amount : -amount, { sign: moneyIn });
   const amountColor = neutral ? c.text : moneyIn ? c.income : c.expense;
@@ -204,7 +213,7 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
         <View style={s.note}>
           <Icon name={found ? 'pushPurchase' : 'pending'} size={16} color={c.muted} />
           <Text style={s.noteText}>
-            {found ? t('inbox.foundPurchase', { date: formatDay(found.occurredAt, loc), sum: formatMoney(found.total) }) : waiting ? t('inbox.waitingPurchase') : t('inbox.noPurchase')}
+            {found ? t('inbox.foundPurchase', { date: formatDate(fromLocalIso(found.occurredAt), { day: 'numeric', month: 'long' }, loc), sum: formatMoney(found.total) }) : waiting ? t('inbox.waitingPurchase') : t('inbox.noPurchase')}
           </Text>
         </View>
       )}
@@ -304,6 +313,7 @@ function Action({ title, primary, quiet, disabled, onPress }: { title: string; p
 /** «За какую покупку вернули?»: purchases of at least the amount in the two weeks before, the closest sums first. */
 function RefundSheet({ entry, onClose }: { entry: InboxEntry | null; onClose: () => void }) {
   const { t } = useTranslation();
+  const cats = useCategories();
   const loc = useLocale();
   const s = useStyles();
   const push = entry?.push;
@@ -317,9 +327,9 @@ function RefundSheet({ entry, onClose }: { entry: InboxEntry | null; onClose: ()
       {candidates.map((p, i) => (
         <OperationRow
           key={p.id}
-          source="manual"
+          source={p.source}
           categoryId={p.categoryId}
-          name={p.name ?? ''}
+          name={p.name ?? cats.fullName(p.categoryId)}
           meta={formatDay(p.occurredAt, loc)}
           amount={formatMoney(-p.total)}
           divider={i > 0}

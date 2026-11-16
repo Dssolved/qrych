@@ -430,7 +430,7 @@ export const ru = {
     ownTransfer: 'Свой перевод',
     gaveBack: 'Вернули',
     removePurchase: 'Убрать покупку',
-    foundPurchase: 'Покупка {{date}} на {{sum}}',
+    foundPurchase: 'Покупка от {{date}} · {{sum}}',
     waitingPurchase: 'Покупка ещё здесь, во «Входящих»',
     noPurchase: 'Такой покупки в QRych нет',
     pickPurchase: 'За какую покупку вернули?',
