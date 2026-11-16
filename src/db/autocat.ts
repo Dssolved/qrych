@@ -2,16 +2,15 @@
 // something changes (planReguess / reguessItems), and what the person teaches it — a product, a type, a
 // store (DECISIONS «Автокатегории: Нацкаталог и типы товара», «Автокатегории: один список „можно угадать
 // заново“»). Moved out of repo.ts unchanged (A1); repo.ts re-exports what screens use.
-import { and, count, desc, eq, inArray, isNotNull, isNull, like, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { catalogType } from '@/lib/catalogType';
-import { buildGuessContext, guessItem, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
+import { addOnGuess, buildGuessContext, guessItem, isAddOn, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
 import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
-import type { Adjustment } from '@/lib/adjust';
 import type { ParsedItem } from '@/lib/ofd';
 
 import { db } from './client';
@@ -30,29 +29,8 @@ const ruleKeys = productRuleKeys;
 
 type Guess = ItemGuess;
 
-const hasMarkup = (adjustments: Adjustment[] | null | undefined) => !!adjustments?.some((a) => a.kind === 'markup');
-
-/** The lines of a place's saved receipts: what the place is (a café?) is told by them. */
-function storeLines(storeBin: string | null) {
-  if (!storeBin) return [];
-  return db
-    .select({ ntin: items.ntin, nameRaw: items.nameRaw, name: items.name, adjustments: items.adjustments })
-    .from(items)
-    .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(eq(transactions.source, 'qr'), eq(transactions.storeBin, storeBin)))
-    .all()
-    .map((r) => ({ ntin: r.ntin, nameRaw: r.nameRaw ?? r.name, markup: hasMarkup(r.adjustments) }));
-}
-
-/**
- * The app side of guessItem: its context from the database (src/lib/itemGuess.ts). receipt: the lines
- * being saved, which tell what a place is before any of its receipts is in the database.
- */
-export function makeGuesser(
-  storeBin: string | null,
-  extraRules: Record<string, number> = {},
-  receipt: Pick<ParsedItem, 'ntin' | 'nameRaw' | 'adjustments'>[] = [],
-) {
+/** The app side of guessItem: its context from the database (src/lib/itemGuess.ts). */
+export function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
   const rules = [
     ...db.select({ key: categoryRules.key, categoryId: categoryRules.categoryId }).from(categoryRules).all(),
     ...Object.entries(extraRules).map(([key, categoryId]) => ({ key, categoryId })),
@@ -70,7 +48,6 @@ export function makeGuesser(
       .where(and(inArray(products.status, ['found', 'user']), isNotNull(products.type)))
       .all(),
     storeBin,
-    storeLines: [...storeLines(storeBin), ...receipt.map((r) => ({ ntin: r.ntin, nameRaw: r.nameRaw, markup: hasMarkup(r.adjustments) }))],
   });
   return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => guessItem(ctx, item);
 }
@@ -97,6 +74,8 @@ function planReguess(where: SQL, extraRules: Record<string, number> = {}): ItemC
   const rows = db
     .select({
       id: items.id,
+      transactionId: items.transactionId,
+      position: items.position,
       nameRaw: items.nameRaw,
       name: items.name,
       ntin: items.ntin,
@@ -108,15 +87,32 @@ function planReguess(where: SQL, extraRules: Record<string, number> = {}): ItemC
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
     .where(and(eq(transactions.source, 'qr'), where))
+    .orderBy(items.transactionId, items.position)
     .all();
+  // an add-on line follows the line above it: as guessed now when that line is in this run, else as saved
+  const placed = new Map<string, { categoryId: number | null; categorySource: string | null }>();
+  const above = (txId: number, position: number) => {
+    const planned = placed.get(`${txId}:${position - 1}`);
+    if (planned) return planned;
+    const saved = db
+      .select({ categoryId: items.categoryId, categorySource: items.categorySource })
+      .from(items)
+      .where(and(eq(items.transactionId, txId), lt(items.position, position)))
+      .orderBy(desc(items.position))
+      .limit(1)
+      .get();
+    return saved ?? null;
+  };
   const guessers = new Map<string | null, ReturnType<typeof makeGuesser>>();
   const deleted = new Set(db.select({ id: categories.id }).from(categories).where(eq(categories.deleted, true)).all().map((c) => c.id));
   const changes: ItemChange[] = [];
   for (const row of rows) {
     let guess = guessers.get(row.storeBin);
     if (!guess) guessers.set(row.storeBin, (guess = makeGuesser(row.storeBin, extraRules)));
-    const g = guess({ ntin: row.ntin, nameRaw: row.nameRaw ?? row.name });
+    const raw = row.nameRaw ?? row.name;
+    const g = isAddOn(raw) ? addOnGuess(above(row.transactionId, row.position)) : guess({ ntin: row.ntin, nameRaw: raw });
     const keep = !overridable(row.categorySource) || (row.categoryId != null && deleted.has(row.categoryId));
+    placed.set(`${row.transactionId}:${row.position}`, keep ? { categoryId: row.categoryId, categorySource: row.categorySource } : g);
     if (keep) {
       if (g.type !== row.type) changes.push({ id: row.id, set: { type: g.type }, moves: false });
     } else if (g.categoryId !== row.categoryId || g.categorySource !== row.categorySource || g.type !== row.type) {
@@ -195,6 +191,8 @@ export function setItemCategory(itemId: number, categoryId: number, remember = t
     t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.id, itemId)).run();
     if (remember) learn(t, item, categoryId);
   });
+  // its add-on lines («-Без сиропа») go with it
+  reguessItems(eq(items.transactionId, item.transactionId));
 }
 
 /** The item is a product something can be remembered for (a receipt line, not a manual entry). */

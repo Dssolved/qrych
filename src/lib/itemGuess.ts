@@ -21,35 +21,7 @@ export type GuessContext = {
   cardTypes: Map<string, ProductType>;
   /** the receipt's store BIN */
   storeBin: string | null;
-  /** what the place is, by its receipts: a café or a fast-food place sends its food to «Еда вне дома» */
-  venue: Venue | null;
 };
-
-/** A place whose food goes to «Еда вне дома» whatever it is (DECISIONS «Раскладка: пока без внешней модели»). */
-export type Venue = 'cafe' | 'fastfood';
-
-const VENUE_CATEGORY: Record<Venue, string> = { cafe: 'cafe.restaurants', fastfood: 'cafe.fastfood' };
-
-// what a café's lines are: drinks made there, pastry, dishes
-const CAFE_TYPES = new Set<ProductType>(['coffee', 'tea', 'ready_meal', 'fast_food', 'bread', 'cakes']);
-
-/** A receipt line as the venue sees it: its code, its type, and whether a service markup came with it. */
-export type VenueItem = { ntin: string | null; type: ProductType | null; markup?: boolean };
-
-/**
- * What a place is, by the lines of its receipts. A shop puts product codes (NTIN) on almost every line;
- * a café has none, and most of what it sells is a drink, pastry or a dish — or it adds a service markup.
- * Fast food: a burger or a hot dog among them. null: a shop, or too little to tell; the person's own
- * store rule overrides either way.
- */
-export function venueOf(lines: VenueItem[]): Venue | null {
-  const uncoded = lines.filter((l) => !l.ntin);
-  if (!uncoded.length || uncoded.length * 2 < lines.length) return null;
-  const typed = uncoded.filter((l) => l.type);
-  const cafe = typed.filter((l) => CAFE_TYPES.has(l.type!)).length;
-  if (!uncoded.some((l) => l.markup) && (cafe === 0 || cafe * 2 < typed.length)) return null;
-  return typed.some((l) => l.type === 'fast_food') ? 'fastfood' : 'cafe';
-}
 
 type CategoryRow = { id: number; key: string | null; parentId: number | null; archived: boolean | null; deleted: boolean | null };
 type ProductRow = { ntin: string; type: ProductType | null; status: string };
@@ -63,8 +35,6 @@ export function buildGuessContext(rows: {
   rules: { key: string; categoryId: number }[];
   products: ProductRow[];
   storeBin: string | null;
-  /** the lines of this place's receipts — saved ones and the one being guessed — to tell what it is */
-  storeLines?: { ntin: string | null; nameRaw: string | null; markup?: boolean }[];
 }): GuessContext {
   const closed = new Set(rows.categories.filter((c) => c.archived || c.deleted).map((c) => c.id));
   const active = new Set(rows.categories.filter((c) => !closed.has(c.id) && !(c.parentId != null && closed.has(c.parentId))).map((c) => c.id));
@@ -75,11 +45,7 @@ export function buildGuessContext(rows: {
   const cardTypes = new Map(
     rows.products.filter((r) => (r.status === 'found' || r.status === 'user') && r.type).map((r) => [r.ntin, r.type!]),
   );
-  const ctx: GuessContext = { rules, categoryOf, cardTypes, storeBin: rows.storeBin, venue: null };
-  ctx.venue = rows.storeBin && rows.storeLines?.length
-    ? venueOf(rows.storeLines.map((l) => ({ ntin: l.ntin, type: typeOfLine(ctx, l), markup: l.markup })))
-    : null;
-  return ctx;
+  return { rules, categoryOf, cardTypes, storeBin: rows.storeBin };
 }
 
 export const normalizeName = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -99,6 +65,19 @@ export const productKey = (item: { ntin: string | null; nameRaw: string | null }
 // a café's add-on line under a drink: «-Без сиропа», «+Сироп ваниль» — not a product of its own
 const ADD_ON = /^\s*[-+]/;
 
+/** A café's add-on line: it goes where the line above it went, having no type of its own. */
+export const isAddOn = (raw: string | null) => ADD_ON.test(raw ?? '');
+
+/**
+ * The guess of an add-on line: the category of the line above it. A category picked by hand becomes a
+ * rule here, so the add-on still follows when that line is moved again.
+ */
+export function addOnGuess(above: { categoryId: number | null; categorySource: string | null } | null): ItemGuess {
+  if (above?.categoryId == null) return { categoryId: null, categorySource: null, type: null };
+  const source = (['dict', 'catalog', 'store'] as const).find((s) => s === above.categorySource) ?? 'rule';
+  return { categoryId: above.categoryId, categorySource: source, type: null };
+}
+
 /**
  * The dictionary's type of a receipt line: the raw line and the cleaned name are read apart, each with its
  * own head and filling, and the surer one wins — the cleaned name has Kazakh words in Russian ("шырын" →
@@ -111,25 +90,15 @@ export function dictionaryType(raw: string): ProductType | null {
   return (b && (!a || b.score >= a.score) ? b : a)?.type ?? null;
 }
 
-const cardType = (ctx: GuessContext, item: { ntin: string | null; nameRaw: string | null }) =>
-  (item.ntin ? ctx.cardTypes.get(item.ntin) : undefined) ?? ctx.cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
-
-/** A line's type: the catalog card's, else the dictionary's. */
-const typeOfLine = (ctx: GuessContext, item: { ntin: string | null; nameRaw: string | null }) =>
-  cardType(ctx, item) ?? dictionaryType(item.nameRaw ?? '');
-
-// what a café's own category takes: food and drinks, and lines the dictionary does not know; a carrier
-// bag or a souvenir keeps its type's category
-const goesToVenue = (type: ProductType | null) => !type || ['food', 'cafe'].includes(typeCategory(type)!.split('.')[0]);
-
 /**
- * Learned product rule → explicit store rule → the place's kind (a café) → the user's rule for the
- * product's type → the type's default category. The type comes from the national catalog's card or,
- * without one, from the dictionary over the raw and the cleaned name.
+ * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
+ * default category. The type comes from the national catalog's card or, without one, from the
+ * dictionary over the raw and the cleaned name.
  */
 export function guessItem(ctx: GuessContext, item: { ntin: string | null; nameRaw: string | null }): ItemGuess {
-  const fromCard = cardType(ctx, item);
-  const type = fromCard ?? dictionaryType(item.nameRaw ?? '');
+  const fromCard = (item.ntin ? ctx.cardTypes.get(item.ntin) : undefined) ?? ctx.cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
+  const raw = item.nameRaw ?? '';
+  const type = fromCard ?? dictionaryType(raw);
   const auto: GuessSource = fromCard ? 'catalog' : 'dict';
   for (const key of productRuleKeys(item)) {
     const id = ctx.rules.get(key);
@@ -137,8 +106,6 @@ export function guessItem(ctx: GuessContext, item: { ntin: string | null; nameRa
   }
   const storeCategory = ctx.storeBin ? ctx.rules.get(`bin:${ctx.storeBin}`) : undefined;
   if (storeCategory) return { categoryId: storeCategory, categorySource: 'store', type };
-  const venueCategory = ctx.venue && goesToVenue(type) ? ctx.categoryOf(VENUE_CATEGORY[ctx.venue]) : undefined;
-  if (venueCategory) return { categoryId: venueCategory, categorySource: 'store', type };
   if (!type) return { categoryId: null, categorySource: null, type: null };
   const byType = ctx.rules.get(`type:${type}`);
   if (byType) return { categoryId: byType, categorySource: 'rule', type };

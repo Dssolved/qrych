@@ -32,7 +32,7 @@ if (!file) {
   process.exit(1);
 }
 
-const { buildGuessContext, guessItem, productRuleKeys } = await import('../src/lib/itemGuess.ts');
+const { addOnGuess, buildGuessContext, guessItem, isAddOn, productRuleKeys } = await import('../src/lib/itemGuess.ts');
 const { catalogType } = await import('../src/lib/catalogType.ts');
 const { cleanItemName } = await import('../src/lib/itemName.ts');
 const { DICTIONARY_VERSION } = await import('../src/lib/autocat.ts');
@@ -76,17 +76,9 @@ const MODES = {
 };
 const autoProducts = products.filter((p) => p.status === 'found');
 const contexts = new Map();
-// the lines of all of a place's receipts: what the place is (a café?) is told by them, as in the app
-const jsonOf = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
-const linesOf = (bin) =>
-  bin
-    ? (backup.items ?? [])
-        .filter((i) => txById.get(i.transactionId)?.source === 'qr' && txById.get(i.transactionId)?.storeBin === bin)
-        .map((i) => ({ ntin: i.ntin ?? null, nameRaw: i.nameRaw ?? i.name, markup: !!jsonOf(i.adjustments)?.some((a) => a.kind === 'markup') }))
-    : [];
 const guess = (mode, tx, item) => {
   const k = `${mode}|${tx.storeBin}`;
-  if (!contexts.has(k)) contexts.set(k, buildGuessContext({ categories, rules: MODES[mode].rules, products: autoProducts, storeBin: tx.storeBin ?? null, storeLines: linesOf(tx.storeBin) }));
+  if (!contexts.has(k)) contexts.set(k, buildGuessContext({ categories, rules: MODES[mode].rules, products: autoProducts, storeBin: tx.storeBin ?? null }));
   return guessItem(contexts.get(k), { ntin: item.ntin ?? null, nameRaw: item.nameRaw ?? item.name });
 };
 
@@ -103,7 +95,9 @@ const answerOf = (item) => {
 
 const receiptItems = (backup.items ?? [])
   .map((item) => ({ item, tx: txById.get(item.transactionId) }))
-  .filter(({ tx }) => tx && tx.source === 'qr');
+  .filter(({ tx }) => tx && tx.source === 'qr')
+  // in receipt order: an add-on line («-Без сиропа») follows the line above it, as in the app
+  .sort((a, b) => a.item.transactionId - b.item.transactionId || (a.item.position ?? 0) - (b.item.position ?? 0));
 
 const pct = (n, of) => (of ? `${((100 * n) / of).toFixed(0)}%` : '—');
 const line = (label, n, of) => console.log(`  ${label.padEnd(34)} ${String(n).padStart(5)}  ${pct(n, of).padStart(4)}`);
@@ -116,8 +110,11 @@ for (const mode of Object.keys(MODES)) {
   const verdicts = { exact: 0, section: 0, wrong: 0, none: 0 };
   const byStore = new Map();
   const misses = new Map();
+  let above = null;
   for (const { item, tx } of receiptItems) {
-    const g = guess(mode, tx, item);
+    const raw = item.nameRaw ?? item.name;
+    const g = isAddOn(raw) && above?.tx === tx.id ? addOnGuess(above.g) : guess(mode, tx, item);
+    above = { tx: tx.id, g };
     sources[g.categorySource ?? 'none']++;
     const answer = answerOf(item);
     const store = storeOf(tx);

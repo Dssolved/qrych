@@ -161,3 +161,28 @@ describe('a rule for the type', () => {
     expect(promised).toBe(moved);
   });
 });
+
+describe('an add-on line of a café («-Без сиропа»)', () => {
+  /** A receipt of a coffee and its add-on, guessed as on a real scan; ids of both lines. */
+  function coffee(): [number, number] {
+    fiscal++;
+    const tx = sqlite
+      .prepare(
+        "INSERT INTO transactions (kind, source, status, occurred_at, total, store_bin, kkm_id, fiscal_id) VALUES ('expense', 'qr', 'ok', '2026-11-01T12:00:00', 900, ?, 'K', ?) RETURNING id",
+      )
+      .get(STORE, String(fiscal)) as { id: number };
+    const line = (position: number, name: string) =>
+      (sqlite.prepare('INSERT INTO items (transaction_id, position, name, name_raw, price, sum) VALUES (?, ?, ?, ?, 450, 450) RETURNING id').get(tx.id, position, name, name) as { id: number }).id;
+    const ids: [number, number] = [line(0, 'Флэт уайт 0,2'), line(1, '-Без сиропа')];
+    r.splitReceiptByItems(tx.id);
+    return ids;
+  }
+
+  it('goes where the line above it went, and follows it when that line is moved', () => {
+    const [drink, addOn] = coffee();
+    expect(item(drink)).toMatchObject({ c: catId('food.drinks'), type: 'coffee' });
+    expect(item(addOn)).toMatchObject({ c: catId('food.drinks'), s: 'dict', type: null });
+    r.setItemCategory(drink, A, false);
+    expect(item(addOn)).toMatchObject({ c: A, s: 'rule' });
+  });
+});
