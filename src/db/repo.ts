@@ -1065,8 +1065,11 @@ export const getItems = (txId: number) =>
  * and the ones already saved are skipped by their uid.
  */
 export function importCollectedNotifications(): number {
-  const raw = drainCollected();
-  if (!raw.length) return 0;
+  // codes kept before this filter existed go too (the collector stored them from 2026-11-01)
+  db.delete(bankNotifications).where(like(bankNotifications.text, '%Код:%')).run();
+  const collected = drainCollected();
+  if (!collected.length) return 0;
+  const raw = collected.filter((n) => !isOneTimeCode(n.text));
   let added = 0;
   db.transaction((t) => {
     for (const n of raw) {
@@ -1092,6 +1095,9 @@ export function importCollectedNotifications(): number {
   ackCollected();
   return added;
 }
+
+/** A one-time payment code ("Код: 123456"): never stored, nothing in it is about money spent. */
+export const isOneTimeCode = (text: string | undefined | null) => !!text && /Код:\s*\d{4,8}/.test(text);
 
 export const listBankNotifications = () =>
   db.select().from(bankNotifications).orderBy(desc(bankNotifications.postedAt), desc(bankNotifications.id)).all();
