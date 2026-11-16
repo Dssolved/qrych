@@ -341,7 +341,7 @@ export default function ScanScreen() {
 
       <Animated.View
         entering={FadeInDown.delay(200).duration(350)}
-        style={[s.bottom, { paddingBottom: insets.bottom + 24 }]}>
+        style={[s.bottom, { paddingBottom: insets.bottom + 56 }]}>
         <View style={s.pill}>
           {phase === 'success' && <Icon name={partly ? 'warning' : 'check'} size={20} color={partly ? c.warning : c.income} />}
           <Text style={[s.text, showRejected && { color: c.warning }]}>
