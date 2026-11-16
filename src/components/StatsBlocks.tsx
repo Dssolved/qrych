@@ -65,7 +65,7 @@ export function TagsBlock({ period, kind }: BlockProps) {
           style={[s.row, s.divider]}>
           <View style={s.tagBody}>
             <View style={s.top}>
-              <TagPills tags={[x.tag]} small />
+              <TagPills tags={[x.tag]} medium />
               <Text style={s.caption}>{t('stats.operationsCount', { count: x.times })}</Text>
               <Text style={s.sum}>{money(x.sum)}</Text>
             </View>

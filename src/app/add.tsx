@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, Keyboard, type LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  Easing,
   Extrapolation,
   FadeIn,
   interpolate,
@@ -11,6 +12,7 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -290,10 +292,14 @@ export default function AddScreen() {
   // the category step types too while its "＋" form is up
   const [creatingCategory, setCreatingCategory] = useState(false);
   const typing = step === 'details' || (step === 'category' && creatingCategory);
-  /** how far the bottom panel goes up: the keyboard's height minus the bottom padding it already had */
+  // the emoji grid of a new category comes up in the keyboard's place (CategoryPanel): the room it needs under
+  // the form, eased like the keyboard, so the two swap in one motion and the amount rides on it as on the keyboard
+  const emojiSpace = useSharedValue(0);
+  const onEmojiSpace = (h: number) => emojiSpace.set(withTiming(h, { duration: 250, easing: Easing.out(Easing.cubic) }));
+  /** how far the bottom panel goes up: the keyboard's height minus the bottom padding it already had, or the emoji grid's room */
   const lift = useDerivedValue(() => {
     const kb = typing ? -keyboard.height.get() : 0;
-    return kb > 0 ? Math.max(0, kb + 8 - bottomPad) : 0;
+    return Math.max(kb > 0 ? Math.max(0, kb + 8 - bottomPad) : 0, emojiSpace.get());
   });
   const panelLift = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }));
   // main area height and the hero's bottom, measured with the keyboard closed
@@ -399,7 +405,7 @@ export default function AddScreen() {
           />
         )}
         {step === 'category' && (
-          <CategoryPanel kind={kind} categoryId={categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} onCreating={setCreatingCategory} />
+          <CategoryPanel kind={kind} categoryId={categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} onCreating={setCreatingCategory} onEmojiSpace={onEmojiSpace} />
         )}
         {step === 'details' && (
           <DetailsPanel

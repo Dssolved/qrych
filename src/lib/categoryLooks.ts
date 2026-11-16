@@ -20,6 +20,14 @@ export const CATEGORY_EMOJI: Record<Kind, string[]> = {
 /** A category created without picking an icon (the quick "＋", a CSV import). */
 export const NO_ICON = '📁';
 
+/** Pictographs and symbols, not letters or digits: every emoji lies above the letters of any script we meet (U+2190 on). */
+export const isEmoji = (text: string) =>
+  [...text].every((ch) => {
+    const cp = ch.codePointAt(0) ?? 0;
+    // the joiner and the "draw as emoji" selector glue an emoji's parts together
+    return cp >= 0x2190 || cp === 0x200d || cp === 0xfe0f;
+  });
+
 /** Expense sections pick from the expense colors; income ones see their own colors first. */
 export function colorChoices(c: Palette, kind: Kind): string[] {
   const keys = Object.keys(c.categories);
