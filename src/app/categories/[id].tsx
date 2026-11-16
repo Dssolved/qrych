@@ -23,22 +23,11 @@ import {
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
-import { categoryColor, makeStyles, type Palette, usePalette } from '@/lib/theme';
+import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { EMOJI as EMOJI_SIZE } from '@/lib/typography';
+import { CATEGORY_EMOJI as EMOJI, colorChoices, freeColor } from '@/lib/categoryLooks';
 import { openScreen } from '@/lib/nav';
 
-const EMOJI: Record<Kind, string[]> = {
-  expense: [
-    '🛒', '🥩', '🍞', '🥛', '🍎', '🥦', '🍫', '☕', '🍔', '🍕', '🍣', '🍺',
-    '🚌', '🚕', '⛽', '🚗', '✈️', '🏠', '💡', '📱', '💻', '🎮', '🎬', '🎵',
-    '📚', '🎓', '💊', '🏥', '💪', '⚽', '👕', '👟', '💇', '🎁', '🐶', '👶',
-    '🧴', '🧹', '🔧', '🛍️', '📦', '🎉', '❤️', '🙏', '💳', '🏦', '💬', '🏷️',
-  ],
-  income: [
-    '💰', '💵', '💳', '🏦', '📈', '🎓', '💼', '🧾', '🎁', '🤝', '🏠', '🪙',
-    '💸', '🏆', '🛠️', '💻', '📦', '❤️', '🔁', '💬', '🏷️', '⭐', '🌱', '🎉',
-  ],
-};
 
 export default function CategoryEditScreen() {
   const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();
@@ -443,20 +432,6 @@ function Grid({
         ))}
     </View>
   );
-}
-
-/** Expense sections pick from the expense colors; income ones see their own colors first. */
-function colorChoices(c: Palette, kind: Kind): string[] {
-  const keys = Object.keys(c.categories);
-  const income = keys.filter((k) => k.startsWith('income.'));
-  const expense = keys.filter((k) => !k.startsWith('income.'));
-  return kind === 'income' ? [...income, ...expense.filter((k) => k !== 'other')] : expense;
-}
-
-/** First palette color no other section of this kind uses yet, so a new section stands out in charts. */
-function freeColor(c: Palette, kind: Kind, used: (string | null)[]): string {
-  const taken = new Set(used);
-  return colorChoices(c, kind).find((k) => k !== 'other' && !taken.has(k)) ?? 'other';
 }
 
 const useStyles = makeStyles((c, t) =>
