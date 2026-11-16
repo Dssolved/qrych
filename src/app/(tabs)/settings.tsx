@@ -11,7 +11,7 @@ import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
 import { Button, Card, Segmented } from '@/components/ui';
-import { addDemoAdjustedReceipt, addDemoKaspiPushes, addDemoLoadingReceipt, addDemoPendingReceipt, seedDemoData, seedThreeYears } from '@/db/demo';
+import { addDemoAdjustedReceipt, addDemoKaspiPushes, addDemoLoadingReceipt, addDemoPendingReceipt, addDemoPriceHistory, seedDemoData, seedThreeYears } from '@/db/demo';
 import { writeSnapshot } from '@/db/backupFiles';
 import { clearMonthCache } from '@/db/monthCache';
 import { checkPending, countRecheckable } from '@/db/receiptChecks';
@@ -101,6 +101,7 @@ function SettingsScreen() {
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
             <Button title="Add a receipt · discount" onPress={() => run(async () => addDemoAdjustedReceipt('discount'))} disabled={busy} />
             <Button title="Add a receipt · service markup" onPress={() => run(async () => addDemoAdjustedReceipt('markup'))} disabled={busy} />
+            <Button title="Add a product · price in two stores" onPress={() => run(async () => addDemoPriceHistory())} disabled={busy} />
             {/* the Inbox is Android's: on iOS these would be rows nothing shows */}
             {collectorAvailable && <Button title="Add Kaspi pushes (Inbox)" onPress={() => run(async () => addDemoKaspiPushes())} disabled={busy} />}
             {/* the whole scan path without a receipt in hand: the camera «reads» one by itself */}

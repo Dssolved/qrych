@@ -290,6 +290,47 @@ describe('stats blocks', () => {
     expect(a.biggestOperations(P, 'expense').map((x) => x.total)).toEqual([2000, 900]);
     expect(a.placeSums(P, undefined, 'expense').map((p) => [p.name, p.sum])).toEqual([['Новое', 2000]]);
   });
+
+  it('a place is one whatever brought it: a receipt, a push, a manual entry; money given back is no visit', () => {
+    const typed = r.saveManual(line(500, '10', 'Small'));
+    sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name, store_bin) VALUES ('expense', 'qr', 'ok', 700, '2026-05-12T10:00:00', 'Small', '123')").run();
+    const receipt = (sqlite.prepare('SELECT max(id) id FROM transactions').get() as { id: number }).id;
+    sqlite.prepare("INSERT INTO items (transaction_id, name, price, sum) VALUES (?, 'Хлеб', 700, 700)").run(receipt);
+    sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name, refund_of) VALUES ('expense', 'kaspi', 'ok', -100, '2026-05-13T10:00:00', 'Small', ?)").run(typed);
+    const refund = (sqlite.prepare('SELECT max(id) id FROM transactions').get() as { id: number }).id;
+    sqlite.prepare("INSERT INTO items (transaction_id, name, price, sum) VALUES (?, '', -100, -100)").run(refund);
+    expect(a.placeSums(P, undefined, 'expense')).toEqual([{ name: 'Small', sum: 1100, times: 2 }]);
+  });
+});
+
+describe('slices: a place, a product', () => {
+  const receipt = (store: string, day: string, lines: [string, string | null, number][]) => {
+    const id = Number(sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name) VALUES ('expense', 'qr', 'ok', 0, ?, ?)").run(`2026-05-${day}T10:00:00`, store).lastInsertRowid);
+    for (const [raw, ntin, sum] of lines) sqlite.prepare('INSERT INTO items (transaction_id, name, name_raw, ntin, price, sum, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, raw, raw, ntin, sum, sum, catB);
+    return id;
+  };
+
+  it('a place: every item bought there, whatever brought it', () => {
+    receipt('Small', '05', [['Молоко', '460001', 500], ['Хлеб', null, 200]]);
+    r.saveManual(line(300, '10', 'Small'));
+    receipt('Magnum', '06', [['Молоко', '460001', 520]]);
+    const rows = a.sliceItems({ by: 'place', value: 'Small' }, 'expense');
+    expect(rows.reduce((sum, x) => sum + x.sum, 0)).toBe(1000);
+    expect(new Set(rows.map((x) => x.transactionId)).size).toBe(2);
+  });
+
+  it('a product: by NTIN across stores, without one by the raw line; the key is the one «Чаще всего покупаешь» gives', () => {
+    receipt('Small', '05', [['Молоко', '460001', 500], ['Хлеб', null, 200]]);
+    receipt('Magnum', '06', [['Молоко 2.5%', '460001', 520], ['Хлеб', null, 210]]);
+    const top = a.topProducts(P);
+    const milk = top.find((x) => x.name.startsWith('Молоко'))!;
+    expect(milk.key).toBe('460001');
+    expect(a.sliceItems({ by: 'product', value: milk.key }, 'expense').map((x) => [x.storeName, x.sum])).toEqual([['Magnum', 520], ['Small', 500]]);
+    expect(a.productPurchases('460001')).toBe(2);
+    const bread = top.find((x) => x.name === 'Хлеб')!;
+    expect(bread.key).toBe(a.productKey({ ntin: null, nameRaw: 'Хлеб', name: 'Хлеб' }));
+    expect(a.productPurchases(bread.key)).toBe(2);
+  });
 });
 
 describe('places in suggestions', () => {

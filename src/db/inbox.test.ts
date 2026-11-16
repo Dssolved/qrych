@@ -152,6 +152,23 @@ describe('Inbox', () => {
     expect(inbox.inboxEntries()).toEqual([]);
   });
 
+  it('a shop goes under its place: renamed in «Места» — the next push follows, and a cancel still finds the purchase', () => {
+    const first = inbox.recordPush(push('Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 1 ₸', '2026-11-10T10:00:00'), transport)!;
+    sqlite.prepare("UPDATE transactions SET store_name = 'Такси' WHERE id = ?").run(first);
+    const second = inbox.recordPush(push('Покупка: 900 ₸\ntaxi.co\nДоступно: 1 ₸', '2026-11-11T10:00:00'), transport)!;
+    expect(tx(second).store_name).toBe('Такси');
+    expect(inbox.cancelledPurchase('TAXI.CO', 90000, '2026-11-11T10:05:00')?.id).toBe(second);
+  });
+
+  it('a shop known in another case takes that name; an Onay ride follows its renamed place', () => {
+    sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name) VALUES ('expense', 'manual', 'ok', 100, '2026-11-01T10:00:00', 'Small')").run();
+    expect(tx(inbox.recordPush(push('Покупка: 900 ₸\nSMALL\nДоступно: 1 ₸'), food)!).store_name).toBe('Small');
+    expect(tx(inbox.recordPush(push('Покупка: 900 ₸\nKIOSK\nДоступно: 1 ₸'), food)!).store_name).toBe('KIOSK');
+    const ride = inbox.recordPush(push('Билет Onay. Оплата проезда', '2026-11-15T09:00:00', 'Платежи'), transport, { amount: 15000 })!;
+    sqlite.prepare("UPDATE transactions SET store_name = 'Автобус' WHERE id = ?").run(ride);
+    expect(tx(inbox.recordPush(push('Билет Onay. Оплата проезда', '2026-11-16T09:00:00', 'Платежи'), transport, { amount: 15000 })!).store_name).toBe('Автобус');
+  });
+
   it('undo puts the push back and takes away what it made', () => {
     const id = push('Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 1 ₸');
     const txId = inbox.recordPush(id, transport)!;

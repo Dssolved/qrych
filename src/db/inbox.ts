@@ -2,7 +2,7 @@
 // «Пуши Kaspi: Входящие, всё с подтверждением»). Nothing is written without a press: a purchase is
 // recorded with the category the user confirms, a transfer becomes income or money given back for a
 // purchase, a cancel takes a purchase back. Every step can be undone.
-import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
 
 import { paidOf, spread } from '@/lib/adjust';
 import { toLocalIso } from '@/lib/dates';
@@ -62,6 +62,40 @@ function suggestedCategory(push: KaspiPush): number | null {
   return db.select({ id: categoryRules.categoryId }).from(categoryRules).where(eq(categoryRules.key, key)).get()?.id ?? null;
 }
 
+/** What an Onay ride is written under before the user names the place otherwise. */
+const ONAY = 'Onay';
+const sameShop = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The place a push's shop is written under (DECISIONS «Магазин и место — одно»): where the last purchase
+ * from it went — renamed in «Места» or put together with a receipt's store, the push follows; else a place
+ * already known under the same name in another case («SMALL» → «Small»); else the shop as the push says it.
+ */
+export function placeOfMerchant(merchant: string): string {
+  const shop = merchant.trim();
+  const before = db
+    .select({ title: bankNotifications.title, text: bankNotifications.text, place: transactions.storeName })
+    .from(bankNotifications)
+    .innerJoin(transactions, eq(transactions.id, bankNotifications.transactionId))
+    .where(and(eq(bankNotifications.state, 'done'), isNull(transactions.refundOf)))
+    .orderBy(desc(bankNotifications.postedAt), desc(bankNotifications.id))
+    .all()
+    .find((r) => {
+      const p = parseKaspiPush(r.title, r.text);
+      return (p.kind === 'purchase' && sameShop(p.merchant, shop)) || (p.kind === 'transit' && sameShop(ONAY, shop));
+    });
+  if (before?.place?.trim()) return before.place;
+  const known = db
+    .select({ name: transactions.storeName, n: sql<number>`count(*)` })
+    .from(transactions)
+    .where(and(isNotNull(transactions.storeName), ne(transactions.storeName, '')))
+    .groupBy(transactions.storeName)
+    .orderBy(desc(sql`count(*)`))
+    .all()
+    .find((r) => sameShop(r.name!, shop));
+  return known?.name ?? shop;
+}
+
 const pushOf = (id: number) => {
   const row = db.select().from(bankNotifications).where(eq(bankNotifications.id, id)).get();
   if (!row || row.state !== 'new') return null;
@@ -80,7 +114,7 @@ export function recordPush(id: number, categoryId: number, opts: { amount?: numb
   const { row, push } = found;
   const kind = opts.kind ?? (push.kind === 'transfer' || push.kind === 'bank' || push.kind === 'interest' ? ('income' as const) : ('expense' as const));
   const sum = opts.amount ?? push.amount;
-  const store = push.kind === 'purchase' ? push.merchant || null : push.kind === 'transit' ? 'Onay' : null;
+  const store = push.kind === 'purchase' ? (push.merchant ? placeOfMerchant(push.merchant) : null) : push.kind === 'transit' ? placeOfMerchant(ONAY) : null;
   const counterparty = push.kind === 'transfer' ? push.from : null;
   const note = push.kind === 'purchase' ? push.foreign : push.kind === 'unknown' ? push.text : push.kind === 'interest' ? push.account : null;
   return db.transaction((t) => {
@@ -161,17 +195,16 @@ export function refundCandidates(amount: number, postedAt: string, limit = 6): P
     .map((p) => ({ id: p.id, source: p.source, occurredAt: p.occurredAt, total: p.total, name: p.storeName ?? p.note, categoryId: p.categoryId }));
 }
 
-/** The purchase a cancel takes back: the same shop and amount in the month before it, the latest. */
+/** The purchase a cancel takes back: the same shop (as the push says it, or the place it is written under) and amount in the month before it, the latest. */
 export function cancelledPurchase(merchant: string, amount: number, postedAt: string): PurchaseCandidate | null {
-  const shop = merchant.trim().toLowerCase();
-  const p = purchasesBetween(daysBefore(postedAt, 30), postedAt).find((x) => x.total === amount && (x.storeName ?? '').trim().toLowerCase() === shop);
+  const place = placeOfMerchant(merchant);
+  const p = purchasesBetween(daysBefore(postedAt, 30), postedAt).find((x) => x.total === amount && (sameShop(x.storeName ?? '', merchant) || sameShop(x.storeName ?? '', place)));
   return p ? { id: p.id, source: p.source, occurredAt: p.occurredAt, total: p.total, name: p.storeName, categoryId: p.categoryId } : null;
 }
 
 /** A purchase still waiting in the Inbox that a cancel undoes: the two can be skipped together. */
 export function waitingPurchase(cancelId: number, merchant: string, amount: number): number | null {
-  const shop = merchant.trim().toLowerCase();
-  const entry = inboxEntries().find((e) => e.id !== cancelId && e.push.kind === 'purchase' && e.push.amount === amount && e.push.merchant.trim().toLowerCase() === shop);
+  const entry = inboxEntries().find((e) => e.id !== cancelId && e.push.kind === 'purchase' && e.push.amount === amount && sameShop(e.push.merchant, merchant));
   return entry?.id ?? null;
 }
 

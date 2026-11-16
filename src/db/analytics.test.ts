@@ -84,7 +84,7 @@ describe('period queries use the date index', () => {
     expectIndexed(plan(() => a.periodTotal(october, 'expense')));
     expectIndexed(plan(() => a.pendingTotal(october, 'expense')));
     expectIndexed(plan(() => a.categorySums(october, 'expense')));
-    expectIndexed(plan(() => a.merchantSums(october)));
+    expectIndexed(plan(() => a.placeSums(october, undefined, 'expense')));
     expectIndexed(plan(() => a.topProducts(october)));
     expectNoScan(plan(() => a.categoryPurchases(october, [1, 2], 'expense')));
     expectNoScan(plan(() => a.typeSums(october, [1, 2], 'expense')));
@@ -99,7 +99,7 @@ describe('period queries use the date index', () => {
     expectIndexed(plan(() => a.receiptCount(october)));
     expectNoScan(plan(() => a.placeSums(october, [1, 2], 'expense')));
     // the first operation: walks the date index from its start, no sort
-    for (const source of [undefined, 'qr'] as const) {
+    for (const source of [undefined, 'qr', 'place'] as const) {
       const details = plan(() => a.firstDay(source));
       expect(details.join(' | ')).toContain('transactions_occurred_at_idx');
       expect(details.join(' | ')).not.toContain('TEMP B-TREE');

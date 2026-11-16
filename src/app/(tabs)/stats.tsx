@@ -10,10 +10,10 @@ import { LazyTab } from '@/components/LazyTab';
 import { PeriodBar } from '@/components/PeriodBar';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ChangeBadge, LongTrendCard, percentText, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
-import { BiggestBlock, PlacesBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
+import { BiggestBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, Segmented } from '@/components/ui';
-import { firstDay, merchantSums, pendingTotal, periodTotal, receiptCount, topProducts } from '@/db/analytics';
+import { firstDay, pendingTotal, periodTotal, placeSums, receiptCount, topProducts } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useAfterFirstFrame } from '@/hooks/useAfterFirstFrame';
@@ -24,6 +24,7 @@ import { useLocale } from '@/i18n';
 import { formatDate } from '@/lib/dates';
 import { direction } from '@/lib/motion';
 import { openScreen } from '@/lib/nav';
+import { openSlice } from '@/lib/openSlice';
 import {
   customPeriod,
   dayKey,
@@ -99,6 +100,7 @@ function StatsScreen() {
   });
   const first = useDbQuery(() => firstDay(), ['transactions']);
   const firstQr = useDbQuery(() => firstDay('qr'), ['transactions']);
+  const firstPlace = useDbQuery(() => firstDay('place'), ['transactions']);
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
@@ -132,6 +134,7 @@ function StatsScreen() {
               onFocus={setFocus}
               onPeriod={setPeriod}
               firstQr={firstQr}
+              firstPlace={firstPlace}
               restReady={restReady}
             />
           )}
@@ -154,6 +157,7 @@ const PeriodStats = memo(function PeriodStats({
   onFocus,
   onPeriod,
   firstQr,
+  firstPlace,
   restReady,
 }: {
   period: Period;
@@ -163,6 +167,7 @@ const PeriodStats = memo(function PeriodStats({
   onFocus: (f: Focus) => void;
   onPeriod: (p: Period) => void;
   firstQr: string | null;
+  firstPlace: string | null;
   /** the blocks below the fold are drawn a frame after the tab opens */
   restReady: boolean;
 }) {
@@ -179,11 +184,11 @@ const PeriodStats = memo(function PeriodStats({
   const other = useDbQuery(() => periodTotal(period, kind === 'expense' ? 'income' : 'expense'), [...tables], key);
   const expense = kind === 'expense';
   const { statsBlocks } = useSettings();
-  const showStores = expense && statsBlocks.includes('stores');
+  const showStores = statsBlocks.includes('stores');
   const showProducts = expense && statsBlocks.includes('products');
-  const stores = useDbQuery(() => (showStores ? merchantSums(period) : []), [...tables], `${key}|${showStores}`);
+  const stores = useDbQuery(() => (showStores ? placeSums(period, undefined, kind) : []), [...tables], `${key}|${showStores}`);
   const products = useDbQuery(() => (showProducts ? topProducts(period) : []), [...tables], `${key}|${showProducts}`);
-  const receipts = useDbQuery(() => (showStores || showProducts ? receiptCount(period) : 0), [...tables], `${key}|${showStores}|${showProducts}`);
+  const receipts = useDbQuery(() => (showProducts ? receiptCount(period) : 0), [...tables], `${key}|${showProducts}`);
 
   const long = period.kind === 'custom';
   const total = tl.total;
@@ -274,30 +279,41 @@ const PeriodStats = memo(function PeriodStats({
     onPeriod(customPeriod(parseDay(r.start), last < today ? last : today));
   };
 
-  // receipts by QR cover only the end of a long history: stores and products would mislead
-  const qrSince = firstQr && firstQr > period.start ? firstQr : null;
+  // receipts by QR, and places at all, cover only the end of a long history (the Money Manager import has
+  // neither): places and products over it would mislead
   const tomorrow = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
   const periodEnd = period.end < tomorrow ? period.end : tomorrow;
-  const qrShare =
-    qrSince == null ? 1 : Math.max(0, lengthInDays({ ...period, start: qrSince, end: periodEnd }) / Math.max(1, lengthInDays({ ...period, end: periodEnd })));
-  // up to the period's last day, or to today when the period ended before the first receipt
+  // up to the period's last day, or to today when the period ended before the first one
   const lastDay = parseDay(periodEnd);
   lastDay.setDate(lastDay.getDate() - 1);
-  const qrUntil = qrSince && dayKey(lastDay) >= qrSince ? lastDay : today;
-  const qrSinceText = qrSince ? formatDate(parseDay(qrSince), { day: 'numeric', month: 'long', year: 'numeric' }, loc) : '';
-
-  const qrFew = !!qrSince && qrShare < 0.5;
-  const qrNote = restReady && expense && qrSince && (
-    <Animated.View entering={FadeIn} layout={ease}>
-      <Card style={{ gap: 10 }}>
-        <Text style={s.cardTitle}>{t('stats.stores')}</Text>
-        <Text style={s.note}>{t('stats.qrOnly', { since: qrSinceText })}</Text>
-        <Tap onPress={() => onPeriod(customPeriod(parseDay(qrSince), qrUntil))} style={s.link}>
-          <Text style={s.linkText}>{`${t('stats.showSince', { since: qrSinceText })} ›`}</Text>
-        </Tap>
-      </Card>
-    </Animated.View>
-  );
+  const coverage = (first: string | null) => {
+    const since = first && first > period.start ? first : null;
+    const share =
+      since == null ? 1 : Math.max(0, lengthInDays({ ...period, start: since, end: periodEnd }) / Math.max(1, lengthInDays({ ...period, end: periodEnd })));
+    return { since, few: !!since && share < 0.5, text: since ? formatDate(parseDay(since), { day: 'numeric', month: 'long', year: 'numeric' }, loc) : '' };
+  };
+  const qr = coverage(firstQr);
+  const place = coverage(firstPlace);
+  const sinceNote = (since: string | null, title: string, text: string, sinceText: string) =>
+    restReady &&
+    expense &&
+    since && (
+      <Animated.View entering={FadeIn} layout={ease}>
+        <Card style={{ gap: 10 }}>
+          <Text style={s.cardTitle}>{title}</Text>
+          <Text style={s.note}>{text}</Text>
+          <Tap onPress={() => onPeriod(customPeriod(parseDay(since), dayKey(lastDay) >= since ? lastDay : today))} style={s.link}>
+            <Text style={s.linkText}>{`${t('stats.showSince', { since: sinceText })} ›`}</Text>
+          </Tap>
+        </Card>
+      </Animated.View>
+    );
+  // both short: one note for the two blocks, with the later start (from there both have data)
+  const bothFew = place.few && qr.few && statsBlocks.includes('stores') && showProducts;
+  const placeNote = bothFew
+    ? sinceNote(qr.since, t('stats.stores'), place.since === qr.since ? t('stats.placesProductsSince', { since: qr.text }) : t('stats.placesAndProductsSince', { places: place.text, products: qr.text }), qr.text)
+    : sinceNote(place.since, t('stats.stores'), t('stats.placesSince', { since: place.text }), place.text);
+  const productsNote = sinceNote(qr.since, t('stats.topProducts'), t('stats.qrOnly', { since: qr.text }), qr.text);
 
   const blocks: Record<StatsBlock, ReactNode> = {
     overview: (
@@ -421,41 +437,56 @@ const PeriodStats = memo(function PeriodStats({
           </Card>
         </Animated.View>
       ),
-    // two blocks on few receipts would say the same thing: the note stands once
-    stores: qrFew ? qrNote : (
-      restReady && stores.length > 0 && (
-        <Animated.View entering={FadeIn} layout={ease}>
-          <Card style={s.listCard}>
-            <CardHeader title={t('stats.stores')} note={t('stats.byReceipts', { count: receipts })} />
-            {stores.map((m, i) => (
-              <View key={`${m.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.rowName} numberOfLines={1}>
-                    {m.name ?? '…'}
-                  </Text>
-                  <Text style={s.rowCaption}>{t('stats.receipts', { count: m.receipts })}</Text>
-                </View>
-                <Text style={s.rowSum}>{money(m.sum)}</Text>
-              </View>
-            ))}
-          </Card>
-        </Animated.View>
-      )
-    ),
-    products: qrFew ? (statsBlocks.includes('stores') ? null : qrNote) : (
+    // one block for every place: a receipt's store, a push's shop, "Где" of a manual entry
+    stores:
+      place.few && expense ? (
+        placeNote
+      ) : (
+        restReady &&
+        stores.length > 0 && (
+          <Animated.View entering={FadeIn} layout={ease}>
+            <Card style={s.listCard}>
+              <CardHeader title={t('stats.stores')} />
+              {stores.map((m, i) => (
+                <Tap
+                  key={`${m.name}${i}`}
+                  highlight
+                  scaleTo={1}
+                  onPress={() => m.name && openSlice({ by: 'place', value: m.name }, { period, kind })}
+                  style={[s.simpleRow, s.rowBorder]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.rowName} numberOfLines={1}>
+                      {m.name}
+                    </Text>
+                    <Text style={s.rowCaption}>{t('stats.visits', { count: m.times })}</Text>
+                  </View>
+                  <Text style={s.rowSum}>{money(m.sum)}</Text>
+                </Tap>
+              ))}
+            </Card>
+          </Animated.View>
+        )
+      ),
+    // two notes on a short history would say the same thing: with both short the places' note stands for both
+    products: qr.few ? (bothFew ? null : productsNote) : (
       restReady && products.length > 0 && (
         <Animated.View entering={FadeIn} layout={ease}>
           <Card style={s.listCard}>
             <CardHeader title={t('stats.topProducts')} note={t('stats.byReceipts', { count: receipts })} />
             {products.map((p, i) => (
-              <View key={`${p.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+              <Tap
+                key={`${p.name}${i}`}
+                highlight
+                scaleTo={1}
+                onPress={() => openSlice({ by: 'product', value: p.key }, { title: p.name, period, kind })}
+                style={[s.simpleRow, s.rowBorder]}>
                 <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
                 <Text style={[s.rowName, { flex: 1 }]} numberOfLines={1}>
                   {p.name}
                 </Text>
                 <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
-              </View>
+              </Tap>
             ))}
           </Card>
         </Animated.View>
@@ -463,7 +494,6 @@ const PeriodStats = memo(function PeriodStats({
     ),
     // each bar in its tag's color, not red: red is spent money, a row of red bars reads as an alarm (Artyom, 2026-11-15/16)
     tags: restReady && <TagsBlock period={period} kind={kind} />,
-    places: restReady && <PlacesBlock period={period} kind={kind} />,
     biggest: restReady && <BiggestBlock period={period} kind={kind} />,
     weekdays: restReady && <WeekdaysBlock period={period} kind={kind} color={moneyColor} today={today} />,
   };

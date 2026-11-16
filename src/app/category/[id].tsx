@@ -17,6 +17,7 @@ import { Icon } from '@/components/Icon';
 import type { ProductType } from '@/lib/productTypes';
 import { formatDay } from '@/lib/dates';
 import { openScreen } from '@/lib/nav';
+import { openSlice } from '@/lib/openSlice';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
 import { biggestMover, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
@@ -217,15 +218,20 @@ export default function CategoryScreen() {
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.where')}</Text>
             {places.map((p, i) => (
-              <View key={`${p.name}${i}`} style={[s.row, s.rowBorder]}>
+              <Tap
+                key={`${p.name}${i}`}
+                highlight
+                scaleTo={1}
+                onPress={() => p.name && openSlice({ by: 'place', value: p.name }, { period, kind })}
+                style={[s.row, s.rowBorder]}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.rowName} numberOfLines={1}>
                     {p.name}
                   </Text>
-                  <Text style={s.caption}>{t('stats.operationsCount', { count: p.times })}</Text>
+                  <Text style={s.caption}>{t('stats.visits', { count: p.times })}</Text>
                 </View>
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
-              </View>
+              </Tap>
             ))}
           </Card>
         )}
