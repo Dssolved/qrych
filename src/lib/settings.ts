@@ -1,7 +1,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
-import { DEFAULT_STATS_BLOCKS, type StatsBlock } from './statsBlocks';
+import { DEFAULT_STATS_BLOCKS, knownStatsBlocks, type StatsBlock } from './statsBlocks';
 
 // Small persistent key-value settings (SQLite-backed, synchronous reads).
 
@@ -62,7 +62,8 @@ function read(): Settings {
     const stored = JSON.parse(Storage.getItemSync('settings') ?? '{}');
     // only known keys: leftovers of removed dev switches (dayHeader, summary...) are dropped
     const known = Object.keys(DEFAULTS).filter((k) => k in stored);
-    return { ...DEFAULTS, ...Object.fromEntries(known.map((k) => [k, stored[k]])) };
+    const settings: Settings = { ...DEFAULTS, ...Object.fromEntries(known.map((k) => [k, stored[k]])) };
+    return 'statsBlocks' in stored ? { ...settings, statsBlocks: knownStatsBlocks(stored.statsBlocks) } : settings;
   } catch {
     return DEFAULTS;
   }

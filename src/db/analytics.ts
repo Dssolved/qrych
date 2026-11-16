@@ -115,23 +115,6 @@ export function periodTotal(p: Period, kind: Kind): number {
   return row?.total ?? 0;
 }
 
-/** Where the money went, by store (receipts only; manual entries have no store). */
-export function merchantSums(p: Period, limit = 5) {
-  const key = sql`coalesce(${transactions.storeBin}, ${transactions.storeName})`;
-  return db
-    .select({
-      name: sql<string>`max(${transactions.storeName})`,
-      sum: sql<number>`sum(${transactions.total})`,
-      receipts: sql<number>`count(*)`,
-    })
-    .from(transactions)
-    .where(and(inPeriod(p), eq(transactions.kind, 'expense'), eq(transactions.source, 'qr')))
-    .groupBy(key)
-    .orderBy(desc(sql`sum(${transactions.total})`))
-    .limit(limit)
-    .all();
-}
-
 /**
  * Products bought most often (receipts only): same ntin, or the same raw name without one. times: purchases (receipts),
  * not receipt lines — three alike on one line are one purchase, one product on two lines too; its category is the one of
@@ -270,26 +253,33 @@ export function receiptCount(p: Period): number {
   return row?.n ?? 0;
 }
 
-/** Day ("YYYY-MM-DD") of the first operation, or of the first QR receipt; null when there is none. */
-export function firstDay(source?: 'qr'): string | null {
+/**
+ * Day ("YYYY-MM-DD") of the first operation, of the first QR receipt, or of the first operation with a place
+ * (receipts, pushes and "Где" of manual entries; the Money Manager history has none); null when there is none.
+ */
+export function firstDay(source?: 'qr' | 'place'): string | null {
+  const only = source === 'qr' ? eq(transactions.source, 'qr') : source === 'place' ? sql`coalesce(${transactions.storeName}, '') <> ''` : undefined;
   const row = db
     .select({ at: transactions.occurredAt })
     .from(transactions)
-    .where(source ? and(eq(transactions.source, source), counted) : counted)
+    .where(only ? and(only, counted) : counted)
     .orderBy(transactions.occurredAt)
     .limit(1)
     .get();
   return row ? row.at.slice(0, 10) : null;
 }
 
-/** Where a category's money went: store of a receipt or "Где" of a manual entry, by sum. */
+/**
+ * Where the money went, by place — one place whatever brought it: a receipt's store, a push's shop, "Где" of a
+ * manual entry (DECISIONS «Магазин и место — одно»). times: visits; money given back for a purchase is not one.
+ */
 export function placeSums(p: Period, categoryIds: number[] | null | undefined, kind: Kind, limit = 5) {
   if (categoryIds?.length === 0) return [];
   return db
     .select({
       name: transactions.storeName,
       sum: sql<number>`sum(${itemPaid})`,
-      times: sql<number>`count(distinct ${transactions.id})`,
+      times: sql<number>`count(distinct case when ${transactions.refundOf} is null then ${transactions.id} end)`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))

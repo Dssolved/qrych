@@ -290,6 +290,17 @@ describe('stats blocks', () => {
     expect(a.biggestOperations(P, 'expense').map((x) => x.total)).toEqual([2000, 900]);
     expect(a.placeSums(P, undefined, 'expense').map((p) => [p.name, p.sum])).toEqual([['Новое', 2000]]);
   });
+
+  it('a place is one whatever brought it: a receipt, a push, a manual entry; money given back is no visit', () => {
+    const typed = r.saveManual(line(500, '10', 'Small'));
+    sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name, store_bin) VALUES ('expense', 'qr', 'ok', 700, '2026-05-12T10:00:00', 'Small', '123')").run();
+    const receipt = (sqlite.prepare('SELECT max(id) id FROM transactions').get() as { id: number }).id;
+    sqlite.prepare("INSERT INTO items (transaction_id, name, price, sum) VALUES (?, 'Хлеб', 700, 700)").run(receipt);
+    sqlite.prepare("INSERT INTO transactions (kind, source, status, total, occurred_at, store_name, refund_of) VALUES ('expense', 'kaspi', 'ok', -100, '2026-05-13T10:00:00', 'Small', ?)").run(typed);
+    const refund = (sqlite.prepare('SELECT max(id) id FROM transactions').get() as { id: number }).id;
+    sqlite.prepare("INSERT INTO items (transaction_id, name, price, sum) VALUES (?, '', -100, -100)").run(refund);
+    expect(a.placeSums(P, undefined, 'expense')).toEqual([{ name: 'Small', sum: 1100, times: 2 }]);
+  });
 });
 
 describe('places in suggestions', () => {

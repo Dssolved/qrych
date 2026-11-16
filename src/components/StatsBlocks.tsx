@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
-import { biggestOperations, placeSums, tagSums, unitCategorySums } from '@/db/analytics';
+import { biggestOperations, tagSums, unitCategorySums } from '@/db/analytics';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
@@ -80,30 +80,6 @@ export function TagsBlock({ period, kind }: BlockProps) {
           <Text style={s.name}>{t('stats.showAll', { n: tags.length })}</Text>
         </Tap>
       )}
-    </Block>
-  );
-}
-
-/** Where the money went, manual operations included. */
-export function PlacesBlock({ period, kind }: BlockProps) {
-  const { t } = useTranslation();
-  const s = useStyles();
-  const money = useStatMoney();
-  const places = useDbQuery(() => placeSums(period, undefined, kind), TABLES, keyOf(period, kind));
-  if (places.length === 0) return null;
-  return (
-    <Block title={t('statsBlocks.places')}>
-      {places.map((p, i) => (
-        <View key={`${p.name}${i}`} style={[s.row, s.divider]}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.name} numberOfLines={1}>
-              {p.name}
-            </Text>
-            <Text style={s.caption}>{t('stats.operationsCount', { count: p.times })}</Text>
-          </View>
-          <Text style={s.sum}>{money(p.sum)}</Text>
-        </View>
-      ))}
     </Block>
   );
 }
