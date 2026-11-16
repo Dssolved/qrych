@@ -6,9 +6,10 @@
 import { scoreType } from './autocat';
 import { cleanItemName } from './itemName';
 import { type ProductType, typeCategory } from './productTypes';
+import { findSimilar, nameWords, type Taught } from './similar';
 
 /** Where an automatic guess came from (a subset of the items' category_source). */
-export type GuessSource = 'rule' | 'store' | 'catalog' | 'dict';
+export type GuessSource = 'rule' | 'store' | 'catalog' | 'dict' | 'similar';
 
 export type ItemGuess = { categoryId: number | null; categorySource: GuessSource | null; type: ProductType | null };
 
@@ -21,6 +22,8 @@ export type GuessContext = {
   cardTypes: Map<string, ProductType>;
   /** the receipt's store BIN */
   storeBin: string | null;
+  /** products the person taught (a product rule), for «похожие из истории» (src/lib/similar.ts) */
+  taught: Taught[];
 };
 
 type CategoryRow = { id: number; key: string | null; parentId: number | null; archived: boolean | null; deleted: boolean | null };
@@ -35,6 +38,8 @@ export function buildGuessContext(rows: {
   rules: { key: string; categoryId: number }[];
   products: ProductRow[];
   storeBin: string | null;
+  /** receipt lines with a product rule: their names teach «похожие» */
+  taughtLines?: { ntin: string | null; nameRaw: string | null }[];
 }): GuessContext {
   const closed = new Set(rows.categories.filter((c) => c.archived || c.deleted).map((c) => c.id));
   const active = new Set(rows.categories.filter((c) => !closed.has(c.id) && !(c.parentId != null && closed.has(c.parentId))).map((c) => c.id));
@@ -45,7 +50,16 @@ export function buildGuessContext(rows: {
   const cardTypes = new Map(
     rows.products.filter((r) => (r.status === 'found' || r.status === 'user') && r.type).map((r) => [r.ntin, r.type!]),
   );
-  return { rules, categoryOf, cardTypes, storeBin: rows.storeBin };
+  // one per taught name: the category its rule points to now (an archived one teaches nothing)
+  const taught = new Map<string, Taught>();
+  for (const line of rows.taughtLines ?? []) {
+    const keys = productRuleKeys(line);
+    const categoryId = keys.map((k) => rules.get(k)).find((id) => id != null);
+    const words = nameWords(line.nameRaw ?? '');
+    const id = [...words].sort().join(' ');
+    if (categoryId != null && words.size && !taught.has(id)) taught.set(id, { words, categoryId, keys });
+  }
+  return { rules, categoryOf, cardTypes, storeBin: rows.storeBin, taught: [...taught.values()] };
 }
 
 export const normalizeName = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -74,7 +88,7 @@ export const isAddOn = (raw: string | null) => ADD_ON.test(raw ?? '');
  */
 export function addOnGuess(above: { categoryId: number | null; categorySource: string | null } | null): ItemGuess {
   if (above?.categoryId == null) return { categoryId: null, categorySource: null, type: null };
-  const source = (['dict', 'catalog', 'store'] as const).find((s) => s === above.categorySource) ?? 'rule';
+  const source = (['dict', 'catalog', 'store', 'similar'] as const).find((s) => s === above.categorySource) ?? 'rule';
   return { categoryId: above.categoryId, categorySource: source, type: null };
 }
 
@@ -91,7 +105,7 @@ export function dictionaryType(raw: string): ProductType | null {
 }
 
 /**
- * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
+ * Learned product rule → explicit store rule → a taught product the name holds (strong) → the user's rule for the product's type → the type's
  * default category. The type comes from the national catalog's card or, without one, from the
  * dictionary over the raw and the cleaned name.
  */
@@ -106,6 +120,9 @@ export function guessItem(ctx: GuessContext, item: { ntin: string | null; nameRa
   }
   const storeCategory = ctx.storeBin ? ctx.rules.get(`bin:${ctx.storeBin}`) : undefined;
   if (storeCategory) return { categoryId: storeCategory, categorySource: 'store', type };
+  // a taught product inside the name — never above the catalog, which knows the product by its code
+  const similar = !fromCard && ctx.taught.length ? findSimilar(nameWords(raw), productRuleKeys(item), ctx.taught) : null;
+  if (similar?.strong || (similar && !type)) return { categoryId: similar.categoryId, categorySource: 'similar', type };
   if (!type) return { categoryId: null, categorySource: null, type: null };
   const byType = ctx.rules.get(`type:${type}`);
   if (byType) return { categoryId: byType, categorySource: 'rule', type };

@@ -66,20 +66,32 @@ const sectionOf = (id) => {
 };
 const storeOf = (tx) => (tx.storeBin && merchants.get(tx.storeBin)) || tx.storeName || tx.storeBin || '—';
 
-// Two contexts per store, both blind to the product's own rules (`ntin:`, `name:`) and to types picked
-// by hand: those are the answers. «С правилами» keeps the person's store and type rules — they hold
-// for a product never seen; «только автоматика» is what a new person gets: catalog and dictionary.
-const isProductRule = (key) => key.startsWith('ntin:') || key.startsWith('name:');
+// Two contexts per store, both blind to types picked by hand. «С правилами» keeps the person's rules and
+// what they teach «похожим», but each item is guessed as if it were seen for the first time: its own
+// product rules (`ntin:`, `name:`) are the answer and are set aside while it is guessed. «Только
+// автоматика» is what a new person gets: catalog and dictionary.
 const MODES = {
-  rules: { label: 'с правилами магазина и типа', rules: rules.filter((r) => !isProductRule(r.key)) },
+  rules: { label: 'с правилами и похожими (каждая позиция — как впервые)', rules },
   bare: { label: 'только автоматика (каталог и словарь)', rules: [] },
 };
 const autoProducts = products.filter((p) => p.status === 'found');
+// every receipt line: those with a product rule teach «похожие», as in the app
+const taughtLines = (backup.items ?? [])
+  .filter((i) => txById.get(i.transactionId)?.source === 'qr')
+  .map((i) => ({ ntin: i.ntin ?? null, nameRaw: i.nameRaw ?? i.name }));
 const contexts = new Map();
 const guess = (mode, tx, item) => {
   const k = `${mode}|${tx.storeBin}`;
-  if (!contexts.has(k)) contexts.set(k, buildGuessContext({ categories, rules: MODES[mode].rules, products: autoProducts, storeBin: tx.storeBin ?? null }));
-  return guessItem(contexts.get(k), { ntin: item.ntin ?? null, nameRaw: item.nameRaw ?? item.name });
+  if (!contexts.has(k)) contexts.set(k, buildGuessContext({ categories, rules: MODES[mode].rules, products: autoProducts, storeBin: tx.storeBin ?? null, taughtLines }));
+  const ctx = contexts.get(k);
+  const line = { ntin: item.ntin ?? null, nameRaw: item.nameRaw ?? item.name };
+  const own = productRuleKeys(line).filter((key) => ctx.rules.has(key)).map((key) => [key, ctx.rules.get(key)]);
+  for (const [key] of own) ctx.rules.delete(key);
+  try {
+    return guessItem(ctx, line);
+  } finally {
+    for (const [key, id] of own) ctx.rules.set(key, id);
+  }
 };
 
 const ruleByKey = new Map(rules.map((r) => [r.key, r.categoryId]));
@@ -106,7 +118,7 @@ console.log(`Словарь v${DICTIONARY_VERSION}. Позиций в чеках
 
 const report = {};
 for (const mode of Object.keys(MODES)) {
-  const sources = { catalog: 0, dict: 0, store: 0, rule: 0, none: 0 };
+  const sources = { catalog: 0, dict: 0, similar: 0, store: 0, rule: 0, none: 0 };
   const verdicts = { exact: 0, section: 0, wrong: 0, none: 0 };
   const byStore = new Map();
   const misses = new Map();
@@ -162,6 +174,7 @@ for (const [mode, { sources, verdicts }] of Object.entries(report)) {
   console.log(' откуда категория (все позиции):');
   line('Нацкаталог', sources.catalog, total);
   line('словарь', sources.dict, total);
+  line('похожие из истории', sources.similar, total);
   line('правило магазина', sources.store, total);
   line('правило типа', sources.rule, total);
   line('без категории', sources.none, total);

@@ -186,3 +186,32 @@ describe('an add-on line of a café («-Без сиропа»)', () => {
     expect(item(addOn)).toMatchObject({ c: A, s: 'rule' });
   });
 });
+
+describe('«похожие из истории»', () => {
+  /** A receipt of one unknown line, guessed as on a real scan. */
+  function line(name: string): number {
+    fiscal++;
+    const tx = sqlite
+      .prepare(
+        "INSERT INTO transactions (kind, source, status, occurred_at, total, store_bin, kkm_id, fiscal_id) VALUES ('expense', 'qr', 'ok', '2026-11-01T12:00:00', 900, ?, 'K', ?) RETURNING id",
+      )
+      .get(STORE, String(fiscal)) as { id: number };
+    const id = (sqlite.prepare('INSERT INTO items (transaction_id, name, name_raw, price, sum) VALUES (?, ?, ?, 900, 900) RETURNING id').get(tx.id, name, name) as { id: number }).id;
+    r.splitReceiptByItems(tx.id);
+    return id;
+  }
+
+  it('a product taught for good teaches its longer names; «только в этом чеке» teaches nothing', () => {
+    r.setItemCategory(line('Том ям'), A);
+    expect(item(line('Том ям с креветками'))).toMatchObject({ c: A, s: 'similar' });
+    r.setItemCategory(line('Бенедикт'), C, false);
+    expect(item(line('Бенедикт с лососем'))).toMatchObject({ c: catId('food.fish'), s: 'dict' });
+  });
+
+  it('an older unknown line moves when a similar product is taught later', () => {
+    const older = line('Боул Демо 350 г');
+    expect(item(older).c).toBeNull();
+    r.setItemCategory(line('Боул Демо'), A);
+    expect(item(older)).toMatchObject({ c: A, s: 'similar' });
+  });
+});

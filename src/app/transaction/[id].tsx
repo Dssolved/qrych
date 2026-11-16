@@ -547,8 +547,8 @@ function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; fi
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
-  // guessed, not picked: by the dictionary, the national catalog or a store rule
-  const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store';
+  // guessed, not picked: by the dictionary, the national catalog, a store rule or a similar taught product
+  const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store' || item.categorySource === 'similar';
   const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
   return (
     <Tap onPress={onPress} disabled={!onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>

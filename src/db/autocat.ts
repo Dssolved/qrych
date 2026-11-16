@@ -29,6 +29,20 @@ const ruleKeys = productRuleKeys;
 
 type Guess = ItemGuess;
 
+/** Receipt lines with a product rule (by NTIN or by the raw line): what «похожие из истории» learn from. */
+function taughtLines(rules: { key: string }[]) {
+  const keys = new Set(rules.map((r) => r.key).filter((k) => k.startsWith('ntin:') || k.startsWith('name:')));
+  if (!keys.size) return [];
+  return db
+    .selectDistinct({ ntin: items.ntin, nameRaw: items.nameRaw, name: items.name })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(eq(transactions.source, 'qr'))
+    .all()
+    .map((r) => ({ ntin: r.ntin, nameRaw: r.nameRaw ?? r.name }))
+    .filter((line) => ruleKeys(line).some((k) => keys.has(k)));
+}
+
 /** The app side of guessItem: its context from the database (src/lib/itemGuess.ts). */
 export function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
   const rules = [
@@ -48,6 +62,7 @@ export function makeGuesser(storeBin: string | null, extraRules: Record<string, 
       .where(and(inArray(products.status, ['found', 'user']), isNotNull(products.type)))
       .all(),
     storeBin,
+    taughtLines: taughtLines(rules),
   });
   return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => guessItem(ctx, item);
 }
@@ -60,7 +75,7 @@ export function makeGuesser(storeBin: string | null, extraRules: Record<string, 
  * this item), `receipt` («всё в одну категорию»), `import`. Guessing a `rule` item again is safe: a
  * product's own rule comes first in makeGuesser, so a remembered product stays put.
  */
-const OVERRIDABLE: CategorySource[] = ['dict', 'catalog', 'store', 'rule'];
+const OVERRIDABLE: CategorySource[] = ['dict', 'catalog', 'store', 'rule', 'similar'];
 const overridable = (source: CategorySource | null) => source == null || OVERRIDABLE.includes(source);
 
 type ItemChange = { id: number; set: Partial<Guess>; moves: boolean };
@@ -191,8 +206,13 @@ export function setItemCategory(itemId: number, categoryId: number, remember = t
     t.update(items).set({ categoryId, categorySource: 'user' }).where(eq(items.id, itemId)).run();
     if (remember) learn(t, item, categoryId);
   });
-  // its add-on lines («-Без сиропа») go with it
-  reguessItems(eq(items.transactionId, item.transactionId));
+  // its add-on lines («-Без сиропа») go with it; a remembered product teaches «похожие» at once: lines
+  // with no category, guessed by the dictionary or by another similar one are guessed again
+  reguessItems(
+    remember
+      ? or(eq(items.transactionId, item.transactionId), isNull(items.categorySource), inArray(items.categorySource, ['dict', 'similar']))!
+      : eq(items.transactionId, item.transactionId),
+  );
 }
 
 /** The item is a product something can be remembered for (a receipt line, not a manual entry). */
