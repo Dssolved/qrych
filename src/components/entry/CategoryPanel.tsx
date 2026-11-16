@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -140,6 +140,14 @@ export function CategoryPanel({
   );
 }
 
+/** Pictographs and symbols, not letters or digits: every emoji lies above the letters of any script we meet (U+2190 on). */
+const isEmoji = (text: string) =>
+  [...text].every((ch) => {
+    const cp = ch.codePointAt(0) ?? 0;
+    // the joiner and the "draw as emoji" selector glue an emoji's parts together
+    return cp >= 0x2190 || cp === 0x200d || cp === 0xfe0f;
+  });
+
 /** Name and, if wanted, an emoji: the rest (color, "fixed") is in Settings → Categories. */
 function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; parentId: number | null; onCancel: () => void; onCreated: (id: number) => void }) {
   const { t } = useTranslation();
@@ -148,6 +156,8 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
   const s = useStyles();
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<string | null>(null);
+  const [emojiFocused, setEmojiFocused] = useState(false);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // a focus in the same frame as the form appears is lost in a sheet on Android
   useEffect(() => {
@@ -177,13 +187,17 @@ function NewCategoryForm({ kind, parentId, onCancel, onCreated }: { kind: Kind; 
           <TextInput
             value={icon ?? ''}
             onChangeText={(v) => {
-              // a second emoji replaces the first
-              const added = icon && v.startsWith(icon) ? v.slice(icon.length) : v;
-              setIcon(added.trim().slice(0, 16) || null);
+              // a second emoji replaces the first; letters and digits are not taken: a render puts the old one back
+              const added = (icon && v.startsWith(icon) ? v.slice(icon.length) : v).trim();
+              if (added && !isEmoji(added)) return redraw();
+              setIcon(added.slice(0, 16) || null);
             }}
+            onFocus={() => setEmojiFocused(true)}
+            onBlur={() => setEmojiFocused(false)}
+            caretHidden
             placeholder={NO_ICON}
             accessibilityLabel={t('categories.ownIcon')}
-            style={s.emojiInput}
+            style={[s.emojiInput, emojiFocused && s.emojiFocused]}
             textAlign="center"
             contextMenuHidden
           />
@@ -269,6 +283,7 @@ const useStyles = makeStyles((c, t) =>
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderRadius: 14, padding: 6, paddingRight: 12 },
     emojiBox: { width: 48, height: 48 },
     emojiInput: { flex: 1, borderRadius: 12, backgroundColor: c.surfaceAlt, fontSize: EMOJI.big, padding: 0, color: c.text },
+    emojiFocused: { borderWidth: 1.5, borderColor: c.accent },
     emojiBadge: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
     nameInput: { ...t.body, flex: 1, color: c.text, padding: 0 },
     formButtons: { flexDirection: 'row', gap: 10, marginTop: 4 },
