@@ -1,0 +1,87 @@
+// Which category a receipt item gets, as a pure function over what the database knows: the app builds
+// the context from SQLite (src/db/autocat.ts makeGuesser), the measurement script from a backup
+// (scripts/eval-autocat.mjs), so both run the same rules (DECISIONS «Автокатегории: Нацкаталог и типы
+// товара», «Раскладка: пока без внешней модели»). Relative imports only: the script loads it without Metro.
+
+import { guessType } from './autocat';
+import { cleanItemName } from './itemName';
+import { type ProductType, typeCategory } from './productTypes';
+
+/** Where an automatic guess came from (a subset of the items' category_source). */
+export type GuessSource = 'rule' | 'store' | 'catalog' | 'dict';
+
+export type ItemGuess = { categoryId: number | null; categorySource: GuessSource | null; type: ProductType | null };
+
+export type GuessContext = {
+  /** category rules of categories that can be picked: `ntin:`, `name:`, `bin:`, `type:` → category id */
+  rules: Map<string, number>;
+  /** a built-in category key → the id of that category (or of its section when the subcategory is archived) */
+  categoryOf: (key: string | null) => number | undefined;
+  /** catalog cards' and the user's types, keyed by NTIN or by `name:<raw line>` */
+  cardTypes: Map<string, ProductType>;
+  /** the receipt's store BIN */
+  storeBin: string | null;
+};
+
+type CategoryRow = { id: number; key: string | null; parentId: number | null; archived: boolean | null; deleted: boolean | null };
+type ProductRow = { ntin: string; type: ProductType | null; status: string };
+
+/**
+ * The context from the rows the database holds. Archived and deleted categories are never guessed,
+ * neither by a learned rule nor by a type; a type's archived subcategory gives way to its section.
+ */
+export function buildGuessContext(rows: {
+  categories: CategoryRow[];
+  rules: { key: string; categoryId: number }[];
+  products: ProductRow[];
+  storeBin: string | null;
+}): GuessContext {
+  const closed = new Set(rows.categories.filter((c) => c.archived || c.deleted).map((c) => c.id));
+  const active = new Set(rows.categories.filter((c) => !closed.has(c.id) && !(c.parentId != null && closed.has(c.parentId))).map((c) => c.id));
+  const rules = new Map(rows.rules.filter((r) => active.has(r.categoryId)).map((r) => [r.key, r.categoryId]));
+  const byKey = new Map(rows.categories.filter((c) => c.key && active.has(c.id)).map((c) => [c.key!, c.id]));
+  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0])) : undefined);
+  // catalog cards and types the user picked (status 'user', keyed by NTIN or by `name:<raw line>`)
+  const cardTypes = new Map(
+    rows.products.filter((r) => (r.status === 'found' || r.status === 'user') && r.type).map((r) => [r.ntin, r.type!]),
+  );
+  return { rules, categoryOf, cardTypes, storeBin: rows.storeBin };
+}
+
+export const normalizeName = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** The keys of a product's own rules: its NTIN and its raw receipt line. */
+export function productRuleKeys(item: { ntin: string | null; nameRaw: string | null }): string[] {
+  const keys: string[] = [];
+  if (item.ntin) keys.push(`ntin:${item.ntin}`);
+  if (item.nameRaw) keys.push(`name:${normalizeName(item.nameRaw)}`);
+  return keys;
+}
+
+/** A product's key in the products table: its NTIN, or its raw receipt line for items without one. */
+export const productKey = (item: { ntin: string | null; nameRaw: string | null }) =>
+  item.ntin ? item.ntin : `name:${normalizeName(item.nameRaw ?? '')}`;
+
+/**
+ * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
+ * default category. The type comes from the national catalog's card or, without one, from the
+ * dictionary over the raw and the cleaned name.
+ */
+export function guessItem(ctx: GuessContext, item: { ntin: string | null; nameRaw: string | null }): ItemGuess {
+  const fromCard = (item.ntin ? ctx.cardTypes.get(item.ntin) : undefined) ?? ctx.cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
+  // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
+  const raw = item.nameRaw ?? '';
+  const type = fromCard ?? guessType(`${raw} ${cleanItemName(raw).name}`);
+  const auto: GuessSource = fromCard ? 'catalog' : 'dict';
+  for (const key of productRuleKeys(item)) {
+    const id = ctx.rules.get(key);
+    if (id) return { categoryId: id, categorySource: 'rule', type };
+  }
+  const storeCategory = ctx.storeBin ? ctx.rules.get(`bin:${ctx.storeBin}`) : undefined;
+  if (storeCategory) return { categoryId: storeCategory, categorySource: 'store', type };
+  if (!type) return { categoryId: null, categorySource: null, type: null };
+  const byType = ctx.rules.get(`type:${type}`);
+  if (byType) return { categoryId: byType, categorySource: 'rule', type };
+  const id = ctx.categoryOf(typeCategory(type));
+  return id ? { categoryId: id, categorySource: auto, type } : { categoryId: null, categorySource: null, type };
+}

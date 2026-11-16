@@ -8,7 +8,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { catalogType } from '@/lib/catalogType';
-import { cleanItemName } from '@/lib/itemName';
+import { buildGuessContext, guessItem, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
 import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
 import type { ParsedItem } from '@/lib/ofd';
@@ -25,71 +25,31 @@ function activeCategoryIds(): Set<number> {
   return new Set(all.filter((c) => !archived.has(c.id) && !(c.parentId != null && archived.has(c.parentId))).map((c) => c.id));
 }
 
+const ruleKeys = productRuleKeys;
 
-const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+type Guess = ItemGuess;
 
-function ruleKeys(item: Pick<Item, 'ntin' | 'nameRaw'>): string[] {
-  const keys: string[] = [];
-  if (item.ntin) keys.push(`ntin:${item.ntin}`);
-  if (item.nameRaw) keys.push(`name:${normalize(item.nameRaw)}`);
-  return keys;
-}
-
-type Guess = { categoryId: number | null; categorySource: CategorySource | null; type: ProductType | null };
-
-/** A product's key in the products table: its NTIN, or its raw receipt line for items without one. */
-const productKey = (item: { ntin: string | null; nameRaw: string | null }) => (item.ntin ? item.ntin : `name:${normalize(item.nameRaw ?? '')}`);
-
-/**
- * Learned product rule → explicit store rule → the user's rule for the product's type → the type's
- * default category. The type comes from the national catalog's card (products table) or, without one,
- * from the dictionary over the raw and the cleaned name (DECISIONS «Автокатегории: Нацкаталог и типы товара»).
- */
+/** The app side of guessItem: its context from the database (src/lib/itemGuess.ts). */
 export function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
-  // archived categories are never guessed: neither by a learned rule nor by a type
-  const active = activeCategoryIds();
-  const rules = new Map(
-    [...db.select().from(categoryRules).all().map((r) => [r.key, r.categoryId] as const), ...Object.entries(extraRules)].filter(([, id]) =>
-      active.has(id),
-    ),
-  );
-  const byKey = new Map(
-    db
-      .select({ id: categories.id, key: categories.key })
+  const rules = [
+    ...db.select({ key: categoryRules.key, categoryId: categoryRules.categoryId }).from(categoryRules).all(),
+    ...Object.entries(extraRules).map(([key, categoryId]) => ({ key, categoryId })),
+  ];
+  const ctx = buildGuessContext({
+    categories: db
+      .select({ id: categories.id, key: categories.key, parentId: categories.parentId, archived: categories.archived, deleted: categories.deleted })
       .from(categories)
-      .all()
-      .filter((c) => c.key && active.has(c.id))
-      .map((c) => [c.key!, c.id]),
-  );
-  // a type's subcategory archived by the user: its section takes the item
-  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0])) : undefined);
-  // catalog cards and types the user picked (status 'user', keyed by NTIN or by `name:<raw line>`)
-  const cardTypes = new Map(
-    db
-      .select({ ntin: products.ntin, type: products.type })
+      .all(),
+    // later entries win, as in a Map: a pretended rule replaces a stored one with the same key
+    rules,
+    products: db
+      .select({ ntin: products.ntin, type: products.type, status: products.status })
       .from(products)
       .where(and(inArray(products.status, ['found', 'user']), isNotNull(products.type)))
-      .all()
-      .map((r) => [r.ntin, r.type!]),
-  );
-  const storeCategory = storeBin ? rules.get(`bin:${storeBin}`) : undefined;
-
-  return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => {
-    const fromCard = (item.ntin ? cardTypes.get(item.ntin) : undefined) ?? cardTypes.get(productKey({ ntin: null, nameRaw: item.nameRaw }));
-    // the cleaned name too: it has Kazakh words in Russian ("шырын" → "сок")
-    const type = fromCard ?? guessType(`${item.nameRaw} ${cleanItemName(item.nameRaw).name}`);
-    const auto: CategorySource = fromCard ? 'catalog' : 'dict';
-    for (const key of ruleKeys(item)) {
-      const id = rules.get(key);
-      if (id) return { categoryId: id, categorySource: 'rule', type };
-    }
-    if (storeCategory) return { categoryId: storeCategory, categorySource: 'store', type };
-    if (!type) return { categoryId: null, categorySource: null, type: null };
-    const byType = rules.get(`type:${type}`);
-    if (byType) return { categoryId: byType, categorySource: 'rule', type };
-    const id = categoryOf(typeCategory(type));
-    return id ? { categoryId: id, categorySource: auto, type } : { categoryId: null, categorySource: null, type };
-  };
+      .all(),
+    storeBin,
+  });
+  return (item: Pick<ParsedItem, 'ntin' | 'nameRaw'>): Guess => guessItem(ctx, item);
 }
 
 /**
