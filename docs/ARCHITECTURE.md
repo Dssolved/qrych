@@ -103,10 +103,10 @@ src/components/GroupPicker.tsx  выбор готовых операций дл�
 src/components/RescueScreen.tsx  экраны на крайний случай: ошибка при отрисовке (`ErrorBoundary` в `app/_layout.tsx`) и сбой миграции; файл базы и последний бэкап — в `db/backupFiles.ts`
 src/components/BackupAlert.tsx  карточка «Бэкапы не сохраняются» / «Бэкапа нет уже N дней» на главной (когда — lib/backupSchedule.ts)
 src/app/tags.tsx, places.tsx  настройки тегов и мест на общем `components/ValueList.tsx`
-src/app/tag.tsx         статистика тега: сумма за период и за всё время, график, категории, места, операции
+src/app/tag.tsx, place.tsx, product.tsx  срез трат — тег, место (`store_name`), товар (NTIN или сырая строка чека, как в «Чаще всего покупаешь»): все три на `components/SliceScreen.tsx` (`sliceItems` в analytics) — сумма за период и за всё время, «N раз», график, категории, «Где» (ведёт в место), операции; `openSlice` открывает с периодом статистики или за всё время
 src/app/stats-blocks.tsx  какие блоки показывать на вкладке статистики; добавляемые блоки в `components/StatsBlocks.tsx`
 src/components/OperationRow.tsx  строка операции в коротких списках
-src/components/ItemTypeRow.tsx, TypePicker.tsx  тип позиции в окне позиции и его выбор (TypeChooser — шаг внутри окна категории, смена типа из Нацкаталога — панелью с подтверждением)
+src/components/ItemTypeRow.tsx, TypePicker.tsx  тип позиции в окне позиции и его выбор, `ItemLinkRow` — строки «Цена» и «История товара» (TypeChooser — шаг внутри окна категории, смена типа из Нацкаталога — панелью с подтверждением)
 src/components/LearnSheet.tsx  «А в следующий раз?» после правки категории позиции («Только в этом чеке» / «Этот товар во всех чеках» / «Всё молоко») или «Всё в одну категорию»; CategoryChip.tsx — категория плашкой
 src/components/KeyboardScrollView.tsx  прокрутка, у которой поле ввода не уходит под клавиатуру (react-native-keyboard-controller, KeyboardProvider в корне); с блокировкой прокрутки от SortableList
 src/components/StoreRules.tsx  магазины «всегда целиком в одну категорию» на экране «Места»

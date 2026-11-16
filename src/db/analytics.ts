@@ -125,6 +125,7 @@ export function topProducts(p: Period, limit = 5) {
   return db
     .select({
       last: sql<string>`max(${transactions.occurredAt})`,
+      key: sql<string>`max(${key})`,
       name: items.name,
       categoryId: items.categoryId,
       times: sql<number>`count(distinct ${items.transactionId})`,
@@ -343,22 +344,58 @@ export function tagSums(p: Period, kind: Kind) {
   return [...sums].map(([tag, v]) => ({ tag, sum: v.sum, times: v.operations.size })).sort((a, b) => b.sum - a.sum);
 }
 
-/** Every item with a tag, the newest first, with how many items its operation has. */
-export const taggedItems = (tag: string, kind: Kind) =>
+/**
+ * What a slice of spending is made of: the items with a tag, bought at a place (DECISIONS «Магазин и место —
+ * одно»), or of one product (its NTIN, else the raw line of the receipt — as «Чаще всего покупаешь» counts it).
+ */
+export type Slice = { by: 'tag' | 'place' | 'product'; value: string };
+
+/** The key a product is counted under: the same as in topProducts. */
+export const productKey = (item: { ntin: string | null; nameRaw: string | null; name: string }) => item.ntin ?? item.nameRaw ?? item.name;
+
+function sliceWhere(slice: Slice) {
+  switch (slice.by) {
+    case 'tag':
+      return sql`EXISTS (SELECT 1 FROM json_each(${items.tags}) WHERE value = ${slice.value})`;
+    case 'place':
+      return eq(transactions.storeName, slice.value);
+    case 'product':
+      return sql`coalesce(${items.ntin}, ${items.nameRaw}, ${items.name}) = ${slice.value}`;
+  }
+}
+
+/** Every item of a slice, the newest first, with how many items its operation has. */
+export const sliceItems = (slice: Slice, kind: Kind) =>
   db
     .select({
       itemId: items.id,
       transactionId: items.transactionId,
       sum: itemPaid,
+      quantity: items.quantity,
+      unit: items.unit,
+      price: items.price,
       categoryId: items.categoryId,
       source: transactions.source,
       occurredAt: transactions.occurredAt,
       storeName: transactions.storeName,
       note: transactions.note,
+      refundOf: transactions.refundOf,
       itemCount: sql<number>`(SELECT count(*) FROM items i WHERE i.transaction_id = ${items.transactionId})`,
     })
     .from(items)
     .innerJoin(transactions, eq(items.transactionId, transactions.id))
-    .where(and(eq(transactions.kind, kind), eq(transactions.status, 'ok'), sql`EXISTS (SELECT 1 FROM json_each(${items.tags}) WHERE value = ${tag})`))
+    .where(and(eq(transactions.kind, kind), eq(transactions.status, 'ok'), sliceWhere(slice)))
     .orderBy(desc(transactions.occurredAt), desc(items.id))
     .all();
+
+/** How many purchases of a product there are (receipts: refunds have no items of their own lines). */
+export const productPurchases = (key: string) =>
+  db
+    .select({ n: sql<number>`count(distinct ${items.transactionId})` })
+    .from(items)
+    .innerJoin(transactions, eq(items.transactionId, transactions.id))
+    .where(and(eq(transactions.status, 'ok'), isNull(transactions.refundOf), sliceWhere({ by: 'product', value: key })))
+    .get()?.n ?? 0;
+
+/** Every item with a tag, the newest first, with how many items its operation has. */
+export const taggedItems = (tag: string, kind: Kind) => sliceItems({ by: 'tag', value: tag }, kind);

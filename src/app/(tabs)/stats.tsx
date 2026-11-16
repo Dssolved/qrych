@@ -11,6 +11,7 @@ import { PeriodBar } from '@/components/PeriodBar';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ChangeBadge, LongTrendCard, percentText, TrendCard, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
 import { BiggestBlock, TagsBlock, WeekdaysBlock } from '@/components/StatsBlocks';
+import { openSlice } from '@/components/SliceScreen';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, Segmented } from '@/components/ui';
 import { firstDay, pendingTotal, periodTotal, placeSums, receiptCount, topProducts } from '@/db/analytics';
@@ -447,7 +448,12 @@ const PeriodStats = memo(function PeriodStats({
             <Card style={s.listCard}>
               <CardHeader title={t('stats.stores')} />
               {stores.map((m, i) => (
-                <View key={`${m.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+                <Tap
+                  key={`${m.name}${i}`}
+                  highlight
+                  scaleTo={1}
+                  onPress={() => m.name && openSlice({ by: 'place', value: m.name }, { period, kind })}
+                  style={[s.simpleRow, s.rowBorder]}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.rowName} numberOfLines={1}>
                       {m.name}
@@ -455,7 +461,7 @@ const PeriodStats = memo(function PeriodStats({
                     <Text style={s.rowCaption}>{t('stats.visits', { count: m.times })}</Text>
                   </View>
                   <Text style={s.rowSum}>{money(m.sum)}</Text>
-                </View>
+                </Tap>
               ))}
             </Card>
           </Animated.View>
@@ -468,14 +474,19 @@ const PeriodStats = memo(function PeriodStats({
           <Card style={s.listCard}>
             <CardHeader title={t('stats.topProducts')} note={t('stats.byReceipts', { count: receipts })} />
             {products.map((p, i) => (
-              <View key={`${p.name}${i}`} style={[s.simpleRow, s.rowBorder]}>
+              <Tap
+                key={`${p.name}${i}`}
+                highlight
+                scaleTo={1}
+                onPress={() => openSlice({ by: 'product', value: p.key }, { title: p.name, period, kind })}
+                style={[s.simpleRow, s.rowBorder]}>
                 <EmojiTile emoji={cats.icon(p.categoryId)} colorKey={cats.colorKey(p.categoryId)} size={32} />
                 <Text style={[s.rowName, { flex: 1 }]} numberOfLines={1}>
                   {p.name}
                 </Text>
                 <Text style={s.rowPercent}>{t('stats.times', { count: p.times })}</Text>
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
-              </View>
+              </Tap>
             ))}
           </Card>
         </Animated.View>

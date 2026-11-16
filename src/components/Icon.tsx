@@ -29,6 +29,7 @@ const ICONS = {
   category: { md: 'category', sf: 'square.grid.2x2' },
   hidden: { md: 'visibility_off', sf: 'eye.slash' },
   calendar: { md: 'calendar_today', sf: 'calendar' },
+  history: { md: 'history', sf: 'clock.arrow.circlepath' },
   note: { md: 'chat_bubble', sf: 'text.bubble' },
   place: { md: 'location_on', sf: 'mappin' },
   group: { md: 'stacks', sf: 'square.stack.3d.up' },

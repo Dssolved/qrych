@@ -94,6 +94,7 @@ export const ru = {
     lastItemText: 'Это последняя позиция, без неё чека не останется.',
     from: 'От: {{name}}',
     itemPrice: 'Цена: {{sum}}',
+    productHistory: 'История товара · {{times}}',
     adjDiscount: 'Скидка',
     adjService: 'Обслуживание',
     adjTotal: 'Итого',

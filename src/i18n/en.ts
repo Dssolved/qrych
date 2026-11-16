@@ -96,6 +96,7 @@ export const en: Resources = {
     lastItemText: 'This is its last item, nothing would be left of the receipt.',
     from: 'From: {{name}}',
     itemPrice: 'Price: {{sum}}',
+    productHistory: 'Product history · {{times}}',
     adjDiscount: 'Discount',
     adjService: 'Service',
     adjTotal: 'Total',

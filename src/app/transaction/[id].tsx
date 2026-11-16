@@ -10,7 +10,8 @@ import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { TagField } from '@/components/entry/TagField';
-import { ItemPriceRow, ItemTypeRow } from '@/components/ItemTypeRow';
+import { ItemLinkRow, ItemTypeRow } from '@/components/ItemTypeRow';
+import { openSlice } from '@/components/SliceScreen';
 import { LearnSheet, type Learning } from '@/components/LearnSheet';
 import { TypeChooser } from '@/components/TypePicker';
 import { Icon } from '@/components/Icon';
@@ -47,6 +48,7 @@ import {
 } from '@/db/repo';
 import type { Item, Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
+import { productKey, productPurchases } from '@/db/analytics';
 import { useCategories } from '@/hooks/useCategories';
 import { adjustmentLines } from '@/lib/adjust';
 import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
@@ -139,6 +141,10 @@ export default function TransactionScreen() {
     else router.replace('/');
   }, [tx, navigation]);
 
+  // how often the product of the item in the sheet was bought: «История товара · 5 раз»
+  const sheetItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
+  const pickedVisits = useDbQuery(() => (sheetItem ? productPurchases(productKey(sheetItem)) : 0), ['transactions', 'items'], String(sheetItem?.id ?? ''));
+
   if (!tx) return null;
   if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;
 
@@ -215,12 +221,15 @@ export default function TransactionScreen() {
           {/* a receipt OFD has not given yet has no store: only the date and the total from the QR */}
           {firstLoad && <View style={[s.skeleton, { width: '60%', height: 24, marginBottom: 4 }]} />}
           {!!tx.storeName && (
-            <Tap disabled={!tx.storeBin} onPress={() => setRenaming(true)} style={s.storeRow}>
-              <Text style={s.store} numberOfLines={2}>
-                {tx.storeName}
-              </Text>
-              {tx.storeBin && <Icon name="edit" size={18} color={c.faint} />}
-            </Tap>
+            // the name opens the place, the pencil renames the store
+            <View style={s.storeRow}>
+              <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: tx.kind })} style={{ flexShrink: 1 }}>
+                <Text style={s.store} numberOfLines={2}>
+                  {tx.storeName}
+                </Text>
+              </Tap>
+              {tx.storeBin && <IconButton icon="edit" size={18} color={c.faint} onPress={() => setRenaming(true)} label={t('tx.renameTitle')} />}
+            </View>
           )}
           {tx.storeAddress && <Text style={s.muted}>{cleanAddress(tx.storeAddress)}</Text>}
           {/* OFD's answer would overwrite a date changed while the receipt is still on its way */}
@@ -442,12 +451,22 @@ export default function TransactionScreen() {
                 source={typeSource}
                 onPress={() => setPickingType(true)}
               />
-              <ItemPriceRow
+              <ItemLinkRow
+                icon="price"
                 text={t('tx.itemPrice', { sum: formatMoney(pickedItem.sum) })}
                 onPress={() => {
                   const item = pickedItem;
                   setPicking(undefined);
                   setTimeout(() => setPricing(item), SHEET_CLOSE_MS);
+                }}
+              />
+              <ItemLinkRow
+                icon="history"
+                text={t('tx.productHistory', { times: t('stats.visits', { count: pickedVisits }) })}
+                onPress={() => {
+                  const item = pickedItem;
+                  setPicking(undefined);
+                  setTimeout(() => openSlice({ by: 'product', value: productKey(item) }, { title: item.name, kind: tx.kind }), SHEET_CLOSE_MS);
                 }}
               />
               <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
@@ -606,7 +625,11 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
         <Text style={[s.total, { marginTop: 0, color: tx.kind === 'income' || tx.total < 0 ? c.income : c.expense }]}>
           {formatMoney(Math.abs(tx.total), { sign: tx.total < 0 })}
         </Text>
-        {tx.storeName && <Text style={s.store}>{tx.storeName}</Text>}
+        {tx.storeName && (
+          <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: tx.kind })} style={{ alignSelf: 'flex-start' }}>
+            <Text style={s.store}>{tx.storeName}</Text>
+          </Tap>
+        )}
         {tx.counterparty && <Text style={s.store}>{t('tx.from', { name: tx.counterparty })}</Text>}
         <Text style={s.muted}>{formatDateTime(tx.occurredAt, loc)}</Text>
         {!!tx.note && <Text style={s.noteText}>{tx.note}</Text>}

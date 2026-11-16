@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { ProductType } from '@/lib/productTypes';
 import { makeStyles, usePalette } from '@/lib/theme';
 
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Tap } from './Tap';
 
 /**
@@ -37,13 +37,13 @@ export function ItemTypeRow({
   );
 }
 
-/** «Цена: 1 250 ₸ ›» in the item sheet: a tap corrects what the line cost. */
-export function ItemPriceRow({ text, onPress }: { text: string; onPress: () => void }) {
+/** A row of the item sheet that leads on: «Цена: 1 250 ₸ ›» corrects what the line cost, «История товара · 5 раз ›» opens every purchase of it. */
+export function ItemLinkRow({ icon, text, onPress }: { icon: IconName; text: string; onPress: () => void }) {
   const c = usePalette();
   const s = useStyles();
   return (
     <Tap highlight onPress={onPress} accessibilityRole="button" style={s.row}>
-      <Icon name="price" size={20} color={c.muted} />
+      <Icon name={icon} size={20} color={c.muted} />
       <Text style={s.text} numberOfLines={1}>
         {text}
       </Text>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ChangeBadge, LongTrendCard, TrendCard, useCompareView, useStatMoney, YearAveragesCard } from '@/components/StatsParts';
+import { openSlice } from '@/components/SliceScreen';
 import { Tap } from '@/components/Tap';
 import { Card, EmojiTile } from '@/components/ui';
 import { categoryPurchases, periodTotal, placeSums, typeProducts, typeSums } from '@/db/analytics';
@@ -217,15 +218,20 @@ export default function CategoryScreen() {
           <Card style={s.listCard}>
             <Text style={[s.cardTitle, s.cardTitleInList]}>{t('stats.where')}</Text>
             {places.map((p, i) => (
-              <View key={`${p.name}${i}`} style={[s.row, s.rowBorder]}>
+              <Tap
+                key={`${p.name}${i}`}
+                highlight
+                scaleTo={1}
+                onPress={() => p.name && openSlice({ by: 'place', value: p.name }, { period, kind })}
+                style={[s.row, s.rowBorder]}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.rowName} numberOfLines={1}>
                     {p.name}
                   </Text>
-                  <Text style={s.caption}>{t('stats.operationsCount', { count: p.times })}</Text>
+                  <Text style={s.caption}>{t('stats.visits', { count: p.times })}</Text>
                 </View>
                 <Text style={s.rowSum}>{money(p.sum)}</Text>
-              </View>
+              </Tap>
             ))}
           </Card>
         )}
