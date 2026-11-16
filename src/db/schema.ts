@@ -19,7 +19,8 @@ import type { ProductType } from '@/lib/productTypes';
 export type Kind = 'expense' | 'income';
 /** mm: imported from Money Manager (DECISIONS «Импорт из Money Manager») */
 /** group: a named group of other operations, which point at it with parent_id */
-export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group';
+/** kaspi: a Kaspi push confirmed in the Inbox (DECISIONS «Пуши Kaspi: Входящие, всё с подтверждением») */
+export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group' | 'kaspi';
 export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */
@@ -76,6 +77,9 @@ export const transactions = sqliteTable(
     title: text('title'),
     places: text('places', { mode: 'json' }).$type<string[]>(),
     parentId: integer('parent_id').references((): AnySQLiteColumn => transactions.id, { onDelete: 'set null' }),
+    // money given back for a purchase (a friend's share, a cancelled payment): an expense with a negative
+    // total in the purchase's categories, so the spending is what was really spent; goes with the purchase
+    refundOf: integer('refund_of').references((): AnySQLiteColumn => transactions.id, { onDelete: 'cascade' }),
     // receipt-only fields
     qrUrl: text('qr_url'),
     kkmId: text('kkm_id'),
@@ -173,6 +177,10 @@ export const bankNotifications = sqliteTable('bank_notifications', {
   // EXTRA_TEXT_LINES of inbox-style notifications, JSON array
   lines: text('lines'),
   subText: text('sub_text'),
+  // new: waits in the Inbox (if it says anything about money); done: turned into an operation (transactionId);
+  // skipped: the user said no; old: collected before the Inbox existed, never shown there
+  state: text('state').$type<'new' | 'done' | 'skipped' | 'old'>().notNull().default('new'),
+  transactionId: integer('transaction_id').references(() => transactions.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull().default(sql`(datetime('now', 'localtime'))`),
 });
 

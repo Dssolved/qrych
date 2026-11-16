@@ -563,7 +563,7 @@ function writeManual(t: Tx, input: ManualInput, id?: number): number {
     counterparty: input.counterparty?.trim() || null,
     occurredAt: input.occurredAt,
     // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
-    source: previous === 'mm' || previous === 'csv' ? previous : ('manual' as const),
+    source: previous === 'mm' || previous === 'csv' || previous === 'kaspi' ? previous : ('manual' as const),
     status: 'ok' as const,
     // a receipt of an OFD the app cannot ask yet keeps saying so: when a version learns it, its items come (requeueNowSupported)
     lastError: before?.lastError?.startsWith('unsupportedHost|') ? before.lastError : null,
