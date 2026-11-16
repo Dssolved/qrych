@@ -43,9 +43,11 @@ const merchants = new Map((backup.merchants ?? []).map((m) => [m.bin, m.name]));
 const txById = new Map((backup.transactions ?? []).map((t) => [t.id, t]));
 const catById = new Map(categories.map((c) => [c.id, c]));
 
+// JSON columns come as arrays from the app and as text from older backups
+const jsonList = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? JSON.parse(v) : []);
 // the catalog cards are typed again by today's code: a dictionary change moves catalog types too
 const products = (backup.products ?? []).map((p) =>
-  p.status === 'found' ? { ...p, type: catalogType({ name: p.name, tnved: p.tnved, categories: p.categories ?? [] }) } : p,
+  p.status === 'found' ? { ...p, type: catalogType({ name: p.name, tnved: p.tnved, categories: jsonList(p.categories) }) } : p,
 );
 
 const catName = (id) => {
@@ -162,7 +164,7 @@ for (const [mode, { sources, verdicts }] of Object.entries(report)) {
 }
 
 const { byStore, misses } = report.rules;
-console.log('\nПо магазинам (с правилами): позиций · размечено · другой раздел · без категории');
+console.log('\nПо магазинам (с правилами): позиций · размечено · не та категория · без категории');
 for (const [store, s] of [...byStore].sort((a, b) => b[1].wrong + b[1].none - (a[1].wrong + a[1].none)).slice(0, showAll ? undefined : 20)) {
   console.log(`  ${store.slice(0, 40).padEnd(40)} ${String(s.items).padStart(4)} ${String(s.answered).padStart(4)} ${String(s.wrong).padStart(4)} ${String(s.none).padStart(4)}`);
 }
