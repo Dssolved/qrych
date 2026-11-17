@@ -124,12 +124,14 @@ function PlaceIcon() {
 function Title({ text, onReset }: { text: string; onReset?: () => void }) {
   const { t } = useTranslation();
   const s = useStyles();
+  const c = usePalette();
   return (
     <View style={s.titleRow}>
       <Text style={s.title}>{text}</Text>
       {onReset && (
-        <Tap onPress={onReset} hitSlop={10} scaleTo={0.95}>
-          <Text style={s.titleReset}>{t('search.reset')}</Text>
+        <Tap onPress={onReset} hitSlop={8} scaleTo={0.95} style={s.reset} accessibilityRole="button">
+          <Icon name="close" size={14} color={c.text} />
+          <Text style={s.resetText}>{t('search.reset')}</Text>
         </Tap>
       )}
     </View>
@@ -426,7 +428,9 @@ const useStyles = makeStyles((c, t) =>
     tall: { flex: 1, gap: 10 },
     titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
     title: { ...t.title, color: c.text },
-    titleReset: { ...t.callout, fontWeight: '600', color: c.muted },
+    // a small pill, as «Очистить» over the recent searches: a word alone did not read as a button
+    reset: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.surface },
+    resetText: { ...t.subhead, fontWeight: '600', color: c.text },
     option: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, overflow: 'hidden' },
     optionOn: { backgroundColor: c.surfaceAlt },
     optionText: { ...t.body, fontWeight: '600', color: c.text },

@@ -409,8 +409,9 @@ function Recent({ list, onPick }: { list: { query: string; filters: SearchFilter
     <View style={s.recent}>
       <View style={s.recentHead}>
         <Text style={s.recentTitle}>{t('search.recent')}</Text>
-        <Tap onPress={() => updateSettings({ recentSearches: [] })} hitSlop={10} scaleTo={0.95}>
-          <Text style={s.recentClear}>{t('search.clearRecent')}</Text>
+        <Tap onPress={() => updateSettings({ recentSearches: [] })} hitSlop={8} scaleTo={0.95} style={s.pillButton} accessibilityRole="button">
+          <Icon name="close" size={14} color={c.text} />
+          <Text style={s.pillButtonText}>{t('search.clearRecent')}</Text>
         </Tap>
       </View>
       <Card style={s.recentCard}>
@@ -486,7 +487,9 @@ const useStyles = makeStyles((c, t) =>
     recent: { paddingTop: 8 },
     recentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: CONTENT_INSET, paddingBottom: 8 },
     recentTitle: { ...t.footnote, fontWeight: '600', color: c.muted },
-    recentClear: { ...t.footnote, fontWeight: '600', color: c.muted },
+    // a small pill like the filter chips: a word alone at the edge did not read as a button (Artyom)
+    pillButton: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.surface },
+    pillButtonText: { ...t.footnote, fontWeight: '600', color: c.text },
     recentCard: { marginHorizontal: LIST_INSET, padding: 0, overflow: 'hidden' },
     recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: ROW_PADDING, paddingRight: 4, paddingVertical: 6, minHeight: 52 },
     recentText: { ...t.body, color: c.text },
