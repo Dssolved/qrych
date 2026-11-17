@@ -1,6 +1,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
+import type { SearchFilters } from './search';
 import { DEFAULT_STATS_BLOCKS, knownStatsBlocks, type StatsBlock } from './statsBlocks';
 
 // Small persistent key-value settings (SQLite-backed, synchronous reads).
@@ -36,6 +37,8 @@ type Settings = {
   tagColors: Record<string, string>;
   /** the Stats tab's blocks, in the order shown */
   statsBlocks: StatsBlock[];
+  /** the search screen's last searches, newest first: the text and the filters with it */
+  recentSearches: { query: string; filters: SearchFilters }[];
 };
 
 const DEFAULTS: Settings = {
@@ -47,6 +50,7 @@ const DEFAULTS: Settings = {
   savedPlaces: [],
   tagColors: {},
   statsBlocks: DEFAULT_STATS_BLOCKS,
+  recentSearches: [],
   autoBackup: false,
   backupDir: null,
   lastBackupAt: null,

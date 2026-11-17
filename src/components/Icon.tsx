@@ -58,6 +58,9 @@ const ICONS = {
   forecast: { md: 'flag', sf: 'flag' },
   everyday: { md: 'local_cafe', sf: 'cup.and.saucer' },
   balance: { md: 'balance', sf: 'scalemass' },
+  // the search screen: its field, the order of the results, a filter's choice
+  search: { md: 'search', sf: 'magnifyingglass' },
+  sort: { md: 'swap_vert', sf: 'arrow.up.arrow.down' },
 } satisfies Record<string, { md: AndroidSymbol; sf: SFSymbol }>;
 
 export type IconName = keyof typeof ICONS;
