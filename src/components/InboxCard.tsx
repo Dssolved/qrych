@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Icon } from '@/components/Icon';
+import { CARD_BORDER, LIST_INSET, ROW_PADDING } from '@/components/listLayout';
 import { Tap } from '@/components/Tap';
 import { inboxCount } from '@/db/inbox';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -42,8 +43,8 @@ function Card() {
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     // the backup card's place and shape
-    wrap: { marginHorizontal: 16, marginTop: 6, borderRadius: 18, overflow: 'hidden' },
-    card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: c.surface },
+    wrap: { marginHorizontal: LIST_INSET, marginTop: 6, borderRadius: 18, overflow: 'hidden' },
+    card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: CARD_BORDER + ROW_PADDING, paddingVertical: 12, backgroundColor: c.surface },
     lines: { flex: 1, gap: 2 },
     title: { ...t.callout, fontWeight: '600', color: c.text },
     text: { ...t.footnote, color: c.muted },

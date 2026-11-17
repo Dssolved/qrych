@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { Icon } from '@/components/Icon';
+import { CARD_BORDER, LIST_INSET, ROW_PADDING } from '@/components/listLayout';
 import { Tap } from '@/components/Tap';
 import { type BackupAlert as Alert, backupAlert } from '@/lib/backupSchedule';
 import { openScreen } from '@/lib/nav';
@@ -55,8 +56,8 @@ export function BackupAlert() {
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     // on the summary's grid; the ripple stays inside the rounded card
-    wrap: { marginHorizontal: 16, marginTop: 6, borderRadius: 18, overflow: 'hidden' },
-    card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: c.surface },
+    wrap: { marginHorizontal: LIST_INSET, marginTop: 6, borderRadius: 18, overflow: 'hidden' },
+    card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: CARD_BORDER + ROW_PADDING, paddingVertical: 12, backgroundColor: c.surface },
     lines: { flex: 1, gap: 2 },
     title: { ...t.callout, fontWeight: '600', color: c.text },
     text: { ...t.footnote, color: c.muted },

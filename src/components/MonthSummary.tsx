@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
+import { CARD_BORDER, LIST_INSET, ROW_PADDING } from './listLayout';
 import { Tap } from './Tap';
 
 type Props = {
@@ -101,8 +102,9 @@ const sizer = StyleSheet.create({
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     // the ripple stays inside the rounded card
-    card: { marginHorizontal: 16, marginTop: 6, backgroundColor: c.surface, borderRadius: 18, overflow: 'hidden' },
-    inner: { paddingHorizontal: 16, paddingVertical: 12 },
+    // on the day cards' grid: its edges line up with theirs, its text with their icons
+    card: { marginHorizontal: LIST_INSET, marginTop: 6, backgroundColor: c.surface, borderRadius: 18, overflow: 'hidden' },
+    inner: { paddingHorizontal: CARD_BORDER + ROW_PADDING, paddingVertical: 12 },
     labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     label: { ...t.footnote, color: c.muted },
     amount: { ...t.largeTitle, color: c.text, fontVariant: ['tabular-nums'] },
