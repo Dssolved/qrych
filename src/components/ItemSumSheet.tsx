@@ -7,6 +7,7 @@ import { useLocale } from '@/i18n';
 import { type CalcKey, evaluate, firstKeyOn, formatExpression, hasOperator, toExpression } from '@/lib/calc';
 import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
+import { formatQuantity, unitLabel } from '@/lib/units';
 
 import { BottomSheet } from './BottomSheet';
 import { Keypad } from './Keypad';
@@ -47,10 +48,10 @@ function Calculator({ item, onSave, onClose }: { item: Item; onSave: (sum: numbe
     onClose();
   };
 
-  const unit = item.unit || t('tx.pcs');
+  const unit = unitLabel(item.unit, t);
   const was =
     item.quantity !== 1
-      ? t('tx.sumWasQty', { sum: formatMoney(item.sum), qty: `${item.quantity.toLocaleString(loc, { maximumFractionDigits: 3 })} ${unit}`, price: formatMoney(item.price) })
+      ? t('tx.sumWasQty', { sum: formatMoney(item.sum), qty: `${formatQuantity(item.quantity, loc)} ${unit}`, price: formatMoney(item.price) })
       : t('tx.sumWas', { sum: formatMoney(item.sum) });
   const perUnit = item.quantity > 1 && sum != null ? t('tx.perUnit', { sum: formatMoney(Math.round(sum / item.quantity)), unit }) : null;
 

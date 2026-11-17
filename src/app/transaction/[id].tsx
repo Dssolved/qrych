@@ -54,6 +54,7 @@ import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { unionTags } from '@/lib/notes';
 import { formatMoney } from '@/lib/money';
+import { formatQuantity, unitLabel } from '@/lib/units';
 import { cleanAddress, needsPage, parseQrUrl } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -544,12 +545,13 @@ export default function TransactionScreen() {
 
 function ItemRow({ item, first, isReceipt, onPress, onRemove }: { item: Item; first: boolean; isReceipt: boolean; onPress?: () => void; onRemove?: () => void }) {
   const { t } = useTranslation();
+  const loc = useLocale();
   const cats = useCategories();
   const c = usePalette();
   const s = useStyles();
   // guessed, not picked: by the dictionary, the national catalog, a store rule or a similar taught product
   const auto = item.categorySource === 'dict' || item.categorySource === 'catalog' || item.categorySource === 'store' || item.categorySource === 'similar';
-  const qty = isReceipt && item.quantity !== 1 ? `${item.quantity} ${item.unit ?? ''} × ${formatMoney(item.price)}` : null;
+  const qty = isReceipt && item.quantity !== 1 ? `${formatQuantity(item.quantity, loc)} ${unitLabel(item.unit, t)} × ${formatMoney(item.price)}` : null;
   return (
     <Tap onPress={onPress} disabled={!onPress} highlight scaleTo={1} style={[s.item, !first && s.itemBorder]}>
       <EmojiTile emoji={cats.icon(item.categoryId)} colorKey={cats.colorKey(item.categoryId)} size={36} />
