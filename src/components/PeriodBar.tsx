@@ -36,7 +36,7 @@ import { IconButton, Segmented } from './ui';
  * The Material picker works in UTC: local midnight in UTC+5 is the previous day there,
  * so dates go in and come out at local noon, far from any day boundary.
  */
-function pickDateAndroid(value: Date): Promise<Date | null> {
+export function pickDateAndroid(value: Date): Promise<Date | null> {
   const noon = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
   return new Promise((resolve) => {
     DateTimePickerAndroid.open({

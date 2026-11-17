@@ -153,6 +153,8 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false, animation: 'fade_from_bottom' }} />
+        {/* its own header is the search field; it fades in over the list, as a search opened on the spot */}
+        <Stack.Screen name="search" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="receipt-page/[id]" options={{ title: '', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]" options={{ title: '' }} />

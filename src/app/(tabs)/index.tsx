@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackupAlert } from '@/components/BackupAlert';
 import { InboxCard } from '@/components/InboxCard';
 import { DayHeader } from '@/components/DayHeader';
-import { CARD_BORDER, LIST_INSET } from '@/components/listLayout';
+import { CARD_BORDER, CONTENT_INSET, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
 import { RunningCorners } from '@/components/RunningCorners';
 import { MonthSummary } from '@/components/MonthSummary';
@@ -17,7 +17,7 @@ import { PeriodSwap } from '@/components/PeriodSwap';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
 import { Tap } from '@/components/Tap';
 import { TxRow, useRowStyles } from '@/components/TxRow';
-import { EmojiTile, MonthSwitcher } from '@/components/ui';
+import { EmojiTile, IconButton, MonthSwitcher } from '@/components/ui';
 import { checkPending, isStale, useChecking } from '@/db/receiptChecks';
 import { MONTH_TABLES, monthView } from '@/db/monthCache';
 import { useTablesVersion } from '@/db/useDbQuery';
@@ -109,11 +109,17 @@ export default function TransactionsScreen() {
 
   return (
     <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
-      <MonthSwitcher
-        month={title.month}
-        dir={title.dir}
-        onChange={showMonth}
-      />
+      <View>
+        <MonthSwitcher
+          month={title.month}
+          dir={title.dir}
+          onChange={showMonth}
+        />
+        {/* over the column of the rows' amounts, level with the month */}
+        <View style={s.searchButton}>
+          <IconButton icon="search" color={c.text} onPress={() => openScreen('/search')} label={t('search.open')} />
+        </View>
+      </View>
       {/* outside the month layers: it does not slide with the month */}
       <BackupAlert />
       <InboxCard />
@@ -336,6 +342,8 @@ const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
     fill: { flex: 1 },
+    // the icon's own padding (8) sits outside the amounts' column
+    searchButton: { position: 'absolute', right: CONTENT_INSET - 8, top: 0, bottom: 0, justifyContent: 'center' },
     listContent: { paddingTop: 8, paddingBottom: 160 },
     empty: { alignItems: 'center', marginTop: 80, paddingHorizontal: 40, gap: 6 },
     emptyTitle: { ...t.headline, color: c.text },
