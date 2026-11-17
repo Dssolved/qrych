@@ -13,6 +13,7 @@ import { timelinePlan } from '@/hooks/useStatsTimeline';
 import { useLocale } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
+import { formatQuantity, unitLabel } from '@/lib/units';
 import { openScreen } from '@/lib/nav';
 import { openSlice } from '@/lib/openSlice';
 import { customPeriod, dayKey, monthOf, parseDay, type Period, periodAt, type PeriodKind } from '@/lib/period';
@@ -123,7 +124,7 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
           : cats.fullName(op.categoryId);
   const opMeta = (op: SliceOperation) => {
     if (slice.by === 'place') return [op.categories.map((id) => cats.name(id)).join(', '), op.note].filter(Boolean).join(' · ');
-    const qty = slice.by === 'product' && op.quantity !== 1 ? `${op.quantity} ${op.unit ?? ''} × ${formatMoney(op.price)}` : null;
+    const qty = slice.by === 'product' && op.quantity !== 1 ? `${formatQuantity(op.quantity, loc)} ${unitLabel(op.unit, t)} × ${formatMoney(op.price)}` : null;
     const part = slice.by !== 'product' && op.count < op.itemCount ? t('tags.itemsOf', { n: op.count, total: op.itemCount }) : null;
     return [formatDay(op.occurredAt, loc), qty, part, op.note].filter(Boolean).join(' · ');
   };

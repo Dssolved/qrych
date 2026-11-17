@@ -1,6 +1,8 @@
 export const ru = {
   tabs: { transactions: 'Операции', stats: 'Статистика', settings: 'Настройки' },
   common: { hideKeyboard: 'Скрыть клавиатуру', back: 'Назад', ok: 'Понятно', undo: 'Отменить', cancel: 'Отмена', delete: 'Удалить', save: 'Сохранить', edit: 'Изменить', no: 'Нет' },
+  // units of a receipt's quantity: what OFDs write, in the interface language
+  units: { pcs: 'шт', kg: 'кг', g: 'г', l: 'л', ml: 'мл', m: 'м', pack: 'уп' },
   summary: { expenses: 'Расходы', income: 'Доходы', balance: 'Итого', hide: 'Скрыть суммы', show: 'Показать суммы' },
   rescue: {
     crashTitle: 'Что-то пошло не так',
@@ -101,7 +103,6 @@ export const ru = {
     sumWas: 'Было {{sum}}',
     sumWasQty: 'Было {{sum}} · {{qty}} × {{price}}',
     perUnit: '≈ {{sum}} за {{unit}}',
-    pcs: 'шт.',
     renameTitle: 'Название магазина',
     renameHint: 'Применится ко всем чекам этого магазина',
     auto: 'авто',
