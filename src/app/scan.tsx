@@ -67,6 +67,8 @@ const OFD_WAIT_MS = 1500;
 const FOUND_MIN_MS = 700;
 /** A receipt of an OFD the app cannot ask: two lines to read before the screen changes. */
 const UNSUPPORTED_MS = 2000;
+// no code for this long: the light was offered at 5 s, now the way around — typing it in (DECISIONS 2026-11-17)
+const MANUAL_AFTER_MS = 10_000;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 type Phase = 'opening' | 'scanning' | 'success' | 'error';
@@ -101,6 +103,9 @@ export default function ScanScreen() {
   const [rejected, setRejected] = useState(false);
   // no code read for a while (crumpled or faint print): a hint, and the torch asks to be tried
   const [stuck, setStuck] = useState(false);
+  // typing it in, offered only when scanning is not working out: long without a code, or a receipt that would not save;
+  // once offered, it stays for the visit
+  const [offerManual, setOfferManual] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   // timings of this visit for the scan log; a visit without a receipt is logged on close
   const visit = useRef({ start: 0, cameraAt: 0, foreign: 0, torch: false, logged: false });
@@ -172,8 +177,17 @@ export default function ScanScreen() {
   useEffect(() => {
     if (phase !== 'scanning') return;
     const hint = setTimeout(() => setStuck(true), 5000);
-    return () => clearTimeout(hint);
+    const manual = setTimeout(() => setOfferManual(true), MANUAL_AFTER_MS);
+    return () => {
+      clearTimeout(hint);
+      clearTimeout(manual);
+    };
   }, [phase]);
+
+  // it slides in with a light tap in the hand: something new to try, not an alarm
+  useEffect(() => {
+    if (offerManual) Haptics.selectionAsync();
+  }, [offerManual]);
 
   const handle = async (data: string, demoKind?: DemoScan) => {
     if (locked.current || data === lastForeign.current) return;
@@ -254,6 +268,8 @@ export default function ScanScreen() {
       }
       setMessage(foreign ? thrownText(t, e) : t('scan.saveFailed'));
       setRejected(foreign);
+      // a wrong code is fixed by aiming at the receipt's; a receipt that would not save can be typed in
+      if (!foreign) setOfferManual(true);
       setPhase('error');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // let the user move the camera away from a wrong code before trying again
@@ -366,6 +382,16 @@ export default function ScanScreen() {
             </Tap>
           </Animated.View>
         )}
+        {/* not in the bar: always there it only distracted; it comes when scanning is not working out, as a pill
+            with words — a different call from the torch's ring (Artyom, 2026-11-17) */}
+        {offerManual && phase !== 'success' && (
+          <Animated.View entering={FadeInDown.duration(300)}>
+            <Tap onPress={() => router.replace('/add')} hitSlop={8} scaleTo={0.96} accessibilityRole="button" style={[s.pill, s.manual]}>
+              <Icon name="keyboard" size={20} color={CAMERA.fg} />
+              <Text style={s.text}>{t('scan.manual')}</Text>
+            </Tap>
+          </Animated.View>
+        )}
         {/* one dark bar of icon buttons, as in the system scanners; the words are for screen readers */}
         <View style={s.bar}>
           {permission?.granted && (
@@ -373,9 +399,6 @@ export default function ScanScreen() {
               <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? CAMERA.onLight : CAMERA.fg} />
             </RoundButton>
           )}
-          <RoundButton onPress={() => router.replace('/add')} label={t('scan.manual')} flat>
-            <Icon name="keyboard" size={24} color={CAMERA.fg} />
-          </RoundButton>
         </View>
       </Animated.View>
     </View>
