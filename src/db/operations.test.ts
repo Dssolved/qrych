@@ -53,7 +53,14 @@ vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
 vi.mock('expo-sharing', () => ({}));
 vi.mock('expo-sqlite', () => ({ addDatabaseChangeListener: () => {} }));
 vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: () => null, setItemSync: () => {} } }));
-vi.mock('@/i18n', () => ({ default: { t: (k: string) => k }, i18n: { t: (k: string) => k }, useLocale: () => 'ru' }));
+// t shows the language it was asked for, so a test can tell which one a text came in
+const t = (k: string, o?: { lng?: string }) => (o?.lng ? `${o.lng}:${k}` : k);
+vi.mock('@/i18n', () => ({
+  default: { t, language: 'en' },
+  i18n: { t },
+  resolveLang: (pref: string) => (pref === 'system' ? 'ru' : pref),
+  useLocale: () => 'ru',
+}));
 vi.mock('@/lib/kaspiNotifications', () => ({ drainCollected: () => [] }));
 vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => null }));
 
@@ -374,6 +381,18 @@ describe('default tags', () => {
     resetSettings();
     ensureDefaultTags();
     expect(getSettings().savedTags).toEqual(offered);
+  });
+
+  it('after a reset come in the language of the settings, not the one still on screen', async () => {
+    const { ensureDefaultTags } = await import('@/lib/defaultTags');
+    const { getSettings, resetSettings, updateSettings } = await import('@/lib/settings');
+    // the interface is still in English (the mock's language), the reset settings say "system" → Russian
+    resetSettings();
+    ensureDefaultTags();
+    expect(getSettings().savedTags).toEqual(['ru:tags.defaults']);
+    updateSettings({ lang: 'en', defaultTagsAdded: false, savedTags: [] });
+    ensureDefaultTags();
+    expect(getSettings().savedTags).toEqual(['en:tags.defaults']);
   });
 });
 
