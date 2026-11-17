@@ -392,14 +392,12 @@ export default function ScanScreen() {
             </Tap>
           </Animated.View>
         )}
-        {/* one dark bar of icon buttons, as in the system scanners; the words are for screen readers */}
-        <View style={s.bar}>
-          {permission?.granted && (
-            <RoundButton onPress={() => setTorch((v) => !v)} label={t('scan.torch')} active={torch} nudge={stuck && !torch} flat>
-              <Icon name={torch ? 'flashOn' : 'flashOff'} size={24} color={torch ? CAMERA.onLight : CAMERA.fg} />
-            </RoundButton>
-          )}
-        </View>
+        {/* the torch alone: the dark bar around it was left from when it held two buttons and read as a ring (Artyom) */}
+        {permission?.granted && (
+          <RoundButton onPress={() => setTorch((v) => !v)} label={t('scan.torch')} active={torch} nudge={stuck && !torch} big>
+            <Icon name={torch ? 'flashOn' : 'flashOff'} size={26} color={torch ? CAMERA.onLight : CAMERA.fg} />
+          </RoundButton>
+        )}
       </Animated.View>
     </View>
   );
@@ -427,7 +425,7 @@ function RoundButton({
   label,
   active,
   nudge,
-  flat,
+  big,
 }: {
   children: React.ReactNode;
   onPress: () => void;
@@ -435,11 +433,11 @@ function RoundButton({
   active?: boolean;
   /** draws attention: the torch while a code is not found */
   nudge?: boolean;
-  /** in the bottom bar: no circle of its own, the bar is the background */
-  flat?: boolean;
+  /** the bottom one: bigger, on the darker pill color, a little apart from what is above */
+  big?: boolean;
 }) {
   return (
-    <Tap onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} style={[s.round, flat && s.flat, active && { backgroundColor: CAMERA.fg }, nudge && s.nudge]}>
+    <Tap onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} style={[s.round, big && s.big, active && { backgroundColor: CAMERA.fg }, nudge && s.nudge]}>
       {children}
     </Tap>
   );
@@ -461,9 +459,8 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   nudge: { borderWidth: 2, borderColor: CAMERA.fg },
-  flat: { backgroundColor: 'transparent', width: 52, height: 52, borderRadius: 26 },
+  big: { backgroundColor: CAMERA.pill, width: 56, height: 56, borderRadius: 28, marginTop: 8 },
   bottom: { position: 'absolute', left: 24, right: 24, bottom: 0, alignItems: 'center', gap: 12 },
-  bar: { flexDirection: 'row', gap: 8, padding: 6, borderRadius: 30, backgroundColor: CAMERA.pill, marginTop: 8 },
   manual: { backgroundColor: CAMERA.ghost },
   pill: {
     flexDirection: 'row',
