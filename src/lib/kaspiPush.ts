@@ -76,13 +76,16 @@ export function parseKaspiPush(title: string | null | undefined, text: string | 
     }
   }
 
-  // no \b: in JS it knows only Latin letters, so «Проценты\b» never matches
-  if (/^Проценты(\s|:|$)/i.test(first) && /депозит/i.test(title ?? '')) {
-    // the amount is on the first line or the next one; the balance line comes after it
-    const amount = readTenge(lines.slice(0, 2).join(' '));
+  // the deposit is named in the title («Kaspi Депозит D-003») or on a line above the interest (title
+  // «Депозиты», 2026-12-01); no \b: in JS it knows only Latin letters, so «Проценты\b» never matches
+  const at = lines.findIndex((l) => /^Проценты(\s|:|$)/i.test(l));
+  const named = [title ?? '', ...lines.slice(0, Math.max(at, 0))].join('\n');
+  if (at >= 0 && /депозит/i.test(named)) {
+    // the amount is on the «Проценты» line or the next one; the balance line comes after it
+    const amount = readTenge(lines.slice(at, at + 2).join(' '));
     const balanceLine = lines.find((l) => /^На Депозите:/i.test(l));
     if (amount != null) {
-      return { kind: 'interest', amount, account: /\bD-\d+/i.exec(title ?? '')?.[0] ?? null, balance: balanceLine ? readTenge(balanceLine) : null };
+      return { kind: 'interest', amount, account: /\bD-\d+/i.exec(named)?.[0] ?? null, balance: balanceLine ? readTenge(balanceLine) : null };
     }
   }
 
