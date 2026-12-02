@@ -74,6 +74,19 @@ describe('parseKaspiPush', () => {
     });
   });
 
+  it('deposit interest under «Депозиты»: the deposit on the first line, a plus before the amount', () => {
+    expect(parseKaspiPush('Депозиты', 'Kaspi Депозит D-004\nПроценты за май: \n+5 432,10 ₸\nНа Депозите: 765 432,10 ₸')).toEqual({
+      kind: 'interest',
+      amount: 543210,
+      account: 'D-004',
+      balance: 76543210,
+    });
+  });
+
+  it('«Проценты» with no deposit named is not interest', () => {
+    expect(parseKaspiPush('Kaspi Gold', 'Проценты за май: \n+5 432,10 ₸')).toEqual({ kind: 'ignored' });
+  });
+
   it('a money push of an unknown shape is shown as is', () => {
     expect(parseKaspiPush('Kaspi Депозит', 'Вознаграждение: 1 234 ₸\nДоступно: 500 000 ₸')).toEqual({
       kind: 'unknown',
