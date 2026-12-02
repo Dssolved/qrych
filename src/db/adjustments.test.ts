@@ -143,6 +143,29 @@ describe('a discounted receipt loses an item', () => {
   });
 });
 
+describe('a discounted receipt keeps fewer pieces of an item (setItemSum with a quantity)', () => {
+  const row = (itemId: number) => sqlite.prepare('SELECT quantity q, price, sum, adjust, adjustments a FROM items WHERE id = ?').get(itemId) as { q: number; price: number; sum: number; adjust: number; a: string };
+
+  it('one of two pieces: the unit price stays, the line, its discount and the total shrink', () => {
+    const [first] = sqlite.prepare('SELECT id FROM items WHERE transaction_id = ? ORDER BY position').all(id) as { id: number }[];
+    // the 2 000 ₸ line made two pieces of 1 000 ₸
+    sqlite.prepare('UPDATE items SET quantity = 2, price = 100000 WHERE id = ?').run(first.id);
+    r.setItemSum(first.id, 100000, 1);
+    const now = row(first.id);
+    expect(now).toMatchObject({ q: 1, price: 100000, sum: 100000 });
+    // half the discount, and the rounding that keeps the total in whole tenge
+    expect(JSON.parse(now.a)[0]).toEqual({ kind: 'discount', name: 'Акция дня', sum: -2110 });
+    expect(tx(id).total).toBe(paid(id));
+    expect(tx(id).total).toBe(203600);
+  });
+
+  it('the same quantity and sum change nothing', () => {
+    const [first] = sqlite.prepare('SELECT id FROM items WHERE transaction_id = ? ORDER BY position').all(id) as { id: number }[];
+    r.setItemSum(first.id, 200000, 1);
+    expect(tx(id).total).toBe(301500);
+  });
+});
+
 describe('stats read what was paid', () => {
   it('categories, tags and products of a discounted receipt add up to its total', async () => {
     const a = await import('./analytics');

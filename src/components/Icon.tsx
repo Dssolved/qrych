@@ -7,6 +7,7 @@ type SFSymbol = Extract<SymbolViewProps['name'], string>;
 const ICONS = {
   qr: { md: 'qr_code_scanner', sf: 'qrcode.viewfinder' },
   add: { md: 'add', sf: 'plus' },
+  minus: { md: 'remove', sf: 'minus' },
   trash: { md: 'delete', sf: 'trash' },
   edit: { md: 'edit', sf: 'pencil' },
   chevronLeft: { md: 'chevron_left', sf: 'chevron.left' },
