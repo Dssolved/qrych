@@ -801,14 +801,20 @@ function resettle(t: Tx, txId: number, wasWhole: boolean) {
 /**
  * A new shelf sum for one item of a receipt (the line, all its quantity): the price per unit follows it, its share
  * of the receipt's discounts and markups stays, the total is what the items are paid — whole tenge if it was.
+ * With a new quantity (one of two bought for someone else) its share scales with the quantity.
  */
-export function setItemSum(itemId: number, sum: number) {
+export function setItemSum(itemId: number, sum: number, quantity?: number) {
   const item = db.select().from(items).where(eq(items.id, itemId)).get();
-  if (!item || sum < 0 || sum === item.sum) return;
+  if (!item || sum < 0) return;
+  const qty = quantity != null && quantity > 0 ? quantity : item.quantity;
+  if (sum === item.sum && qty === item.quantity) return;
   const tx = getTransaction(item.transactionId);
   db.transaction((t) => {
-    const price = item.quantity > 0 ? Math.round(sum / item.quantity) : sum;
-    t.update(items).set({ sum, price }).where(eq(items.id, itemId)).run();
+    const price = qty > 0 ? Math.round(sum / qty) : sum;
+    // fewer pieces kept (the rest bought for someone else): the discounts and markups shrink with them
+    const ratio = item.quantity > 0 ? qty / item.quantity : 1;
+    const adjustments = ratio === 1 || !item.adjustments ? item.adjustments : item.adjustments.map((a) => ({ ...a, sum: Math.round(a.sum * ratio) }));
+    t.update(items).set({ sum, price, quantity: qty, adjustments, adjust: adjustOf(adjustments) }).where(eq(items.id, itemId)).run();
     resettle(t, item.transactionId, (tx?.total ?? 0) % 100 === 0);
     if (tx?.parentId != null) syncGroup(t, tx.parentId);
   });

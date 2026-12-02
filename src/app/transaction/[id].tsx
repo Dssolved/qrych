@@ -454,7 +454,11 @@ export default function TransactionScreen() {
               />
               <ItemLinkRow
                 icon="price"
-                text={t('tx.itemPrice', { sum: formatMoney(pickedItem.sum) })}
+                text={
+                  pickedItem.quantity !== 1
+                    ? t('tx.itemPriceQty', { sum: formatMoney(pickedItem.sum), qty: `${formatQuantity(pickedItem.quantity, loc)} ${unitLabel(pickedItem.unit, t)}` })
+                    : t('tx.itemPrice', { sum: formatMoney(pickedItem.sum) })
+                }
                 onPress={() => {
                   const item = pickedItem;
                   setPicking(undefined);
@@ -525,8 +529,8 @@ export default function TransactionScreen() {
       <ItemSumSheet
         item={pricing}
         onClose={() => setPricing(undefined)}
-        onSave={(sum) => {
-          if (pricing) setItemSum(pricing.id, sum);
+        onSave={(sum, quantity) => {
+          if (pricing) setItemSum(pricing.id, sum, quantity);
         }}
       />
 

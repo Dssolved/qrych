@@ -22,6 +22,18 @@ const KNOWN: Record<string, 'pcs' | 'kg' | 'g' | 'l' | 'ml' | 'm' | 'pack'> = {
 export const formatQuantity = (n: number, loc: string) => n.toLocaleString(loc, { maximumFractionDigits: 3 });
 
 /**
+ * Whether a receipt line is counted in whole pieces, so its quantity can go up and down by one: pieces or
+ * packs (or no unit at all), in a whole number. Weighed lines (0,535 kg) and units we do not know are not.
+ */
+export function isCountable(unit: string | null | undefined, quantity: number): boolean {
+  if (!Number.isInteger(quantity) || quantity < 1) return false;
+  const raw = unit?.trim();
+  if (!raw) return true;
+  const key = KNOWN[raw.toLowerCase().replace(/\.$/, '')];
+  return key === 'pcs' || key === 'pack';
+}
+
+/**
  * A receipt's unit in the interface language: "шт" reads "pcs" in English. One we do not know stays
  * as the receipt wrote it; none at all is a piece.
  */
