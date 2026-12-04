@@ -27,6 +27,21 @@ export type GuessContext = {
 };
 
 type CategoryRow = { id: number; key: string | null; parentId: number | null; archived: boolean | null; deleted: boolean | null };
+
+/**
+ * A template key's category among the active ones, else its section where it stands now (a subcategory moved
+ * under another section takes its types there), else the template's section, else «Другое»: a type always
+ * has somewhere to go (docs/CATEGORIES.md, rule 2).
+ */
+export function makeAddressOf(categories: Pick<CategoryRow, 'id' | 'key' | 'parentId'>[], active: Set<number>) {
+  const byKey = new Map(categories.filter((c) => c.key).map((c) => [c.key!, c]));
+  const live = (id: number | null | undefined) => (id != null && active.has(id) ? id : undefined);
+  return (key: string | null): number | undefined => {
+    if (!key) return undefined;
+    const own = byKey.get(key);
+    return live(own?.id) ?? live(own?.parentId) ?? live(byKey.get(key.split('.')[0])?.id) ?? live(byKey.get('other')?.id);
+  };
+}
 type ProductRow = { ntin: string; type: ProductType | null; status: string };
 
 /**
@@ -44,9 +59,7 @@ export function buildGuessContext(rows: {
   const closed = new Set(rows.categories.filter((c) => c.archived || c.deleted).map((c) => c.id));
   const active = new Set(rows.categories.filter((c) => !closed.has(c.id) && !(c.parentId != null && closed.has(c.parentId))).map((c) => c.id));
   const rules = new Map(rows.rules.filter((r) => active.has(r.categoryId)).map((r) => [r.key, r.categoryId]));
-  const byKey = new Map(rows.categories.filter((c) => c.key && active.has(c.id)).map((c) => [c.key!, c.id]));
-  // a type's category, else its section, else «Другое»: a type always has somewhere to go (docs/CATEGORIES.md, rule 2)
-  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0]) ?? byKey.get('other')) : undefined);
+  const categoryOf = makeAddressOf(rows.categories, active);
   // catalog cards and types the user picked (status 'user', keyed by NTIN or by `name:<raw line>`)
   const cardTypes = new Map(
     rows.products.filter((r) => (r.status === 'found' || r.status === 'user') && r.type).map((r) => [r.ntin, r.type!]),

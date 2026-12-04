@@ -20,7 +20,7 @@ import {
 import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
 import { monthRange, withTopCategory } from './analytics';
-import { makeGuesser, reguessReceiptItems } from './autocat';
+import { makeGuesser, reguessReceiptItems, typesLeaving, upsertRule } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
@@ -89,6 +89,20 @@ export function updateCategory(id: number, patch: { name?: string | null; icon?:
 export const setCategoryArchived = (id: number, archived: boolean) =>
   db.update(categories).set({ archived }).where(eq(categories.id, id)).run();
 
+/**
+ * A subcategory goes under another section of the same kind, at its end (wave 10). Its purchases stay in it,
+ * its types keep going to it; should it go later, they fall to the section it stands in now.
+ */
+export function moveSubcategory(id: number, parentId: number) {
+  db.transaction((t) => {
+    const cat = t.select().from(categories).where(eq(categories.id, id)).get();
+    const parent = t.select().from(categories).where(eq(categories.id, parentId)).get();
+    if (!cat || cat.parentId == null || cat.parentId === parentId || !parent || parent.parentId != null || parent.kind !== cat.kind) return;
+    const last = t.select({ v: max(categories.sortOrder) }).from(categories).where(eq(categories.parentId, parentId)).get()?.v;
+    t.update(categories).set({ parentId, sortOrder: (last ?? -1) + 1 }).where(eq(categories.id, id)).run();
+  });
+}
+
 /** Saves a new display order of siblings. */
 export function reorderCategories(ids: number[]) {
   db.transaction((t) => {
@@ -113,6 +127,26 @@ export function categoryDeleteInfo(id: number) {
     .where(inArray(items.categoryId, [id, ...subs]))
     .get()?.n ?? 0;
   return { subs: subs.length, operations };
+}
+
+/** A category with its subcategories: what deleting or archiving it takes away. */
+export const categoryWithSubs = (id: number) => [id, ...subcategoryIds(id)];
+
+/**
+ * «Перенести покупки в…» and delete (wave 10): its items, what was learned for it (a product, a type, a store)
+ * and the types that went into it by the template all go to `target` — so new purchases land where the old
+ * ones were moved (DECISIONS «Своя категория»). Then it is gone for good: nothing uses it any more.
+ */
+export function moveAndDeleteCategory(id: number, target: number) {
+  const ids = categoryWithSubs(id);
+  if (ids.includes(target)) return;
+  const types = typesLeaving(ids);
+  db.transaction((t) => {
+    t.update(items).set({ categoryId: target }).where(inArray(items.categoryId, ids)).run();
+    t.update(categoryRules).set({ categoryId: target }).where(inArray(categoryRules.categoryId, ids)).run();
+    for (const { type } of types) upsertRule(t, `type:${type}`, target);
+    removeCategory(t, id, false);
+  });
 }
 
 /**
@@ -213,6 +247,9 @@ export {
   canRemember,
   clearStoreCategory,
   countStoreReceipts,
+  categoryTypes,
+  clearTypeCategory,
+  countTypeClearMoves,
   countTypeMoves,
   isWholeReceipt,
   itemTypeSource,
@@ -225,7 +262,9 @@ export {
   setTransactionCategory,
   setTypeCategory,
   splitReceiptByItems,
+  typeAddresses,
   typeCategoryId,
+  typesLeaving,
 } from './autocat';
 // ---------- receipts from QR ----------
 

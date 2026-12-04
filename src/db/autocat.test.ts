@@ -162,6 +162,108 @@ describe('a rule for the type', () => {
   });
 });
 
+describe('«Попадает сюда само» on a category screen (wave 10)', () => {
+  const gumIn = (id: number) => r.categoryTypes(id).find((x) => x.type === 'gum');
+
+  it('a type is listed where it goes now: by the template, then by a rule', () => {
+    receipt();
+    receipt();
+    expect(gumIn(SWEETS)).toMatchObject({ byRule: false, template: SWEETS, purchases: 2 });
+    r.setTypeCategory('gum', A);
+    expect(gumIn(SWEETS)).toBeUndefined();
+    expect(gumIn(A)).toMatchObject({ byRule: true, template: SWEETS, purchases: 2 });
+  });
+
+  it('a lost address is the section, then «Другое» (rule 2)', () => {
+    sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(SWEETS);
+    expect(gumIn(catId('food'))).toMatchObject({ byRule: false });
+    sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(catId('food'));
+    expect(gumIn(catId('other'))).toMatchObject({ byRule: false });
+  });
+
+  it('«Убрать» sends guessed items back, counted before; hand-placed ones stay', () => {
+    const guessed = [receipt(), receipt()];
+    const remembered = receipt(OTHER_STORE, OTHER_GUM);
+    r.setItemCategory(remembered, C);
+    r.setTypeCategory('gum', A);
+    const promised = r.countTypeClearMoves('gum');
+    r.clearTypeCategory('gum');
+    for (const id of guessed) expect(item(id)).toMatchObject({ c: SWEETS, s: 'catalog' });
+    expect(item(remembered).c).toBe(C);
+    expect(promised).toBe(guessed.length);
+    expect(gumIn(A)).toBeUndefined();
+  });
+});
+
+describe('deleting a category with «Перенести покупки в…» (wave 10)', () => {
+  const own = () => r.createCategory({ kind: 'expense', parentId: catId('food'), name: 'Жвачка', icon: '🫧' });
+  const exists = (id: number) => !!sqlite.prepare('SELECT 1 FROM categories WHERE id = ?').get(id);
+
+  it('says where its types go once it is gone (rule 2)', () => {
+    const gum = own();
+    r.setTypeCategory('gum', gum);
+    expect(r.typesLeaving([gum])).toEqual([{ type: 'gum', to: SWEETS }]);
+    expect(r.typesLeaving([SWEETS]).find((x) => x.type === 'chocolate')?.to).toBe(catId('food'));
+  });
+
+  it('moves the purchases, what was learned and its types; new purchases follow', () => {
+    const gum = own();
+    const guessed = receipt();
+    const remembered = receipt(OTHER_STORE, OTHER_GUM);
+    r.setItemCategory(remembered, gum);
+    r.setTypeCategory('gum', gum);
+    const inStore = receipt(STORE);
+    r.setStoreCategory(STORE, gum);
+    r.moveAndDeleteCategory(gum, A);
+    for (const id of [guessed, remembered, inStore]) expect(item(id).c).toBe(A);
+    expect(exists(gum)).toBe(false);
+    // the next ones: by the product rule, the type rule and the store rule — all now point at A
+    expect(item(receipt(OTHER_STORE, OTHER_GUM)).c).toBe(A);
+    expect(item(receipt()).c).toBe(A);
+    expect(item(receipt(STORE)).c).toBe(A);
+  });
+
+  it('types that went there by the template follow too', () => {
+    const id = receipt();
+    expect(item(id).c).toBe(SWEETS);
+    const sweets = r.createCategory({ kind: 'expense', parentId: catId('food'), name: 'Сладости', icon: '🍬' });
+    // a stand-in for a built-in subcategory: the template's address of gum is itself here
+    sqlite.prepare("UPDATE categories SET key = NULL WHERE id = ?").run(SWEETS);
+    sqlite.prepare("UPDATE categories SET key = 'food.sweets' WHERE id = ?").run(sweets);
+    sqlite.prepare('UPDATE items SET category_id = ? WHERE id = ?').run(sweets, id);
+    r.moveAndDeleteCategory(sweets, A);
+    expect(item(id).c).toBe(A);
+    expect(r.typeCategoryId('gum')).toBe(A);
+    sqlite.prepare("UPDATE categories SET key = 'food.sweets' WHERE id = ?").run(SWEETS);
+  });
+});
+
+describe('a subcategory moved to another section (wave 10)', () => {
+  it('keeps its purchases and types; once gone, its types fall to the section it stands in now', () => {
+    const id = receipt();
+    r.moveSubcategory(SWEETS, A);
+    try {
+      expect(item(id).c).toBe(SWEETS);
+      expect(r.typeCategoryId('gum')).toBe(SWEETS);
+      sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(SWEETS);
+      expect(r.typeCategoryId('gum')).toBe(A);
+      r.reguessProducts([GUM]);
+      expect(item(id).c).toBe(A);
+    } finally {
+      sqlite.prepare('UPDATE categories SET parent_id = ? WHERE id = ?').run(catId('food'), SWEETS);
+    }
+  });
+
+  it('only a subcategory, only under a section of the same kind', () => {
+    const before = (sqlite.prepare('SELECT parent_id p FROM categories WHERE id = ?').get(SWEETS) as { p: number }).p;
+    r.moveSubcategory(SWEETS, catId('food.tea'));
+    r.moveSubcategory(SWEETS, catId('income.salary'));
+    r.moveSubcategory(A, B);
+    expect((sqlite.prepare('SELECT parent_id p FROM categories WHERE id = ?').get(SWEETS) as { p: number }).p).toBe(before);
+    expect((sqlite.prepare('SELECT parent_id p FROM categories WHERE id = ?').get(A) as { p: number | null }).p).toBeNull();
+  });
+});
+
 describe('an add-on line of a café («-Без сиропа»)', () => {
   /** A receipt of a coffee and its add-on, guessed as on a real scan; ids of both lines. */
   function coffee(): [number, number] {

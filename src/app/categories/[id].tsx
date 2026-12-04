@@ -6,18 +6,25 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { BottomSheet } from '@/components/BottomSheet';
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
+import { DeleteChoice, type DeleteMode, TypesGo } from '@/components/CategoryLeave';
+import { CategoryPicker } from '@/components/CategoryPicker';
+import { CategoryTypes } from '@/components/CategoryTypes';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
-import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
+import { Icon } from '@/components/Icon';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
 import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, IconButton, Toggle } from '@/components/ui';
 import {
   categoryDeleteInfo,
+  categoryWithSubs,
   createCategory,
   deleteCategory,
+  moveAndDeleteCategory,
+  moveSubcategory,
   reorderCategories,
   setCategoryArchived,
+  typesLeaving,
   updateCategory,
 } from '@/db/repo';
 import type { Kind } from '@/db/schema';
@@ -30,7 +37,7 @@ import { openScreen } from '@/lib/nav';
 
 
 export default function CategoryEditScreen() {
-  const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();
+  const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string; ask?: string }>();
   const isNew = params.id === 'new';
   const cats = useCategories();
   const cat = isNew ? undefined : cats.byId.get(Number(params.id));
@@ -43,11 +50,12 @@ export default function CategoryEditScreen() {
       id={cat?.id ?? null}
       parentId={isNew ? (params.parent ? Number(params.parent) : null) : (cat?.parentId ?? null)}
       kindParam={params.kind ?? 'expense'}
+      askTypes={params.ask === 'types'}
     />
   );
 }
 
-function Editor({ id, parentId, kindParam }: { id: number | null; parentId: number | null; kindParam: Kind }) {
+function Editor({ id, parentId, kindParam, askTypes }: { id: number | null; parentId: number | null; kindParam: Kind; askTypes: boolean }) {
   const { dragging, scrollProps } = useDragScrollLock();
   const { t } = useTranslation();
   const cats = useCategories();
@@ -64,7 +72,12 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   const [color, setColor] = useState<string | null>(() => cat?.color ?? cat?.key ?? (isRoot ? freeColor(c, kind, cats.roots(kind).map((r) => cats.colorKey(r.id))) : null));
   const [problem, setProblem] = useState<string>();
   const [deleteAsk, setDeleteAsk] = useState(false);
-  const [deleteOperations, setDeleteOperations] = useState(false);
+  // what happens to the purchases of a deleted category (wave 10): moved, kept in history, or deleted with it
+  const [deleteMode, setDeleteMode] = useState<DeleteMode>('keep');
+  const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
+  const [pickingTarget, setPickingTarget] = useState(false);
+  const [archiveAsk, setArchiveAsk] = useState(false);
+  const [pickingSection, setPickingSection] = useState(false);
   // a new section is created as a whole: these wait for Create; a subcategory starts with the section's icon
   const [fixedDraft, setFixedDraft] = useState(false);
   const [subDrafts, setSubDrafts] = useState<{ name: string; icon: string }[]>([]);
@@ -102,6 +115,9 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   };
 
   const deleteInfo = useDbQuery(() => (id != null ? categoryDeleteInfo(id) : { subs: 0, operations: 0 }), ['items', 'categories'], id ?? 'new');
+  // the types that go here now, and where each goes once it is gone — asked only while a sheet is open
+  const leaving = deleteAsk || archiveAsk ? typesLeaving(categoryWithSubs(id!)) : [];
+  const moving = deleteMode === 'move' && deleteTarget != null && deleteInfo.operations > 0;
   const defaultName = id != null ? cats.defaultName(id) : null;
   const subs = id != null && isRoot ? cats.allChildren(id).filter((x) => !x.deleted) : [];
 
@@ -113,7 +129,9 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
     created.current = true;
     const newId = createCategory({ kind, parentId, name, icon, color: isRoot ? color : null, fixed: fixedDraft });
     subDrafts.forEach((sub) => createCategory({ kind, parentId: newId, ...sub }));
-    router.back();
+    // an expense category goes on to its own screen and asks what goes into it (wave 10)
+    if (kind === 'expense') router.replace({ pathname: '/categories/[id]', params: { id: String(newId), ask: 'types' } });
+    else router.back();
   };
 
   const addSubDraft = () => {
@@ -122,11 +140,19 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
     setSubName('');
   };
 
+  const askDelete = () => {
+    // a subcategory's purchases go to its section by default — where its types go anyway (rule 2);
+    // a section's are kept in history unless the person picks where
+    setDeleteTarget(parentId);
+    setDeleteMode(parentId != null && deleteInfo.operations > 0 ? 'move' : 'keep');
+    setDeleteAsk(true);
+  };
   const removeCategory = () => {
     setDeleteAsk(false);
     setTimeout(() => {
       router.back();
-      deleteCategory(id!, deleteOperations);
+      if (moving) moveAndDeleteCategory(id!, deleteTarget!);
+      else deleteCategory(id!, deleteMode === 'delete');
     }, SHEET_CLOSE_MS);
   };
 
@@ -168,6 +194,17 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
             style={s.link}>
             <Text style={s.linkText}>{t('categories.resetName', { name: defaultName })}</Text>
           </Tap>
+        )}
+
+        {/* a subcategory can go under another section (wave 10): its purchases and types go with it */}
+        {id != null && parent && (
+          <Card style={s.list}>
+            <Tap highlight onPress={() => setPickingSection(true)} style={s.toggleRow}>
+              <Text style={s.toggleTitle}>{t('categories.section')}</Text>
+              <Text style={s.sectionValue} numberOfLines={1}>{`${parent.icon} ${cats.name(parent.id)}`}</Text>
+              <Icon name="chevronRight" size={22} color={c.faint} />
+            </Tap>
+          </Card>
         )}
 
         <Text style={s.section}>{t('categories.icon')}</Text>
@@ -223,6 +260,8 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
             )}
           </Card>
         )}
+
+        {id != null && kind === 'expense' && <CategoryTypes categoryId={id} askFirst={askTypes} hideWhenEmpty={isRoot && subs.length > 0} />}
 
         {id == null && isRoot && (
           <>
@@ -316,6 +355,8 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
                     title={t('categories.archive')}
                     icon="archive"
                     onPress={() => {
+                      // where its types go is said first; with none it just goes
+                      if (typesLeaving(categoryWithSubs(id)).length) return setArchiveAsk(true);
                       setCategoryArchived(id, true);
                       router.back();
                     }}
@@ -326,10 +367,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
               <Button
                 title={t(isRoot ? 'categories.delete' : 'categories.deleteSub')}
                 variant="danger"
-                onPress={() => {
-                  setDeleteOperations(false);
-                  setDeleteAsk(true);
-                }}
+                onPress={askDelete}
               />
             </View>
           </>
@@ -344,14 +382,78 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
         onClose={() => setDeleteAsk(false)}
         onConfirm={removeCategory}>
         {deleteInfo.operations > 0 && (
-          <DeleteOperationsOption
-            title={t('categories.deleteOperations', { n: deleteInfo.operations })}
-            hint={t(deleteOperations ? 'categories.deleteOperationsOn' : 'categories.deleteOperationsOff')}
-            value={deleteOperations}
-            onChange={setDeleteOperations}
+          <DeleteChoice
+            mode={deleteMode}
+            target={deleteTarget}
+            operations={deleteInfo.operations}
+            onMode={setDeleteMode}
+            onPickTarget={() => {
+              setDeleteAsk(false);
+              setTimeout(() => setPickingTarget(true), SHEET_CLOSE_MS);
+            }}
           />
         )}
+        {leaving.length > 0 && (
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <Text style={s.hint}>{t('categories.deleteNew')}</Text>
+            <TypesGo leaving={leaving} into={moving ? deleteTarget : undefined} />
+          </View>
+        )}
       </ConfirmSheet>
+      <CategoryPicker
+        visible={pickingTarget}
+        kind={kind}
+        title={t('categories.deleteMove')}
+        selectedId={deleteTarget}
+        onClose={() => {
+          setPickingTarget(false);
+          setTimeout(() => setDeleteAsk(true), SHEET_CLOSE_MS);
+        }}
+        onPick={(target) => {
+          setPickingTarget(false);
+          // the category itself or one of its own subcategories can't take its purchases
+          if (id != null && !categoryWithSubs(id).includes(target)) {
+            setDeleteTarget(target);
+            setDeleteMode('move');
+          }
+          setTimeout(() => setDeleteAsk(true), SHEET_CLOSE_MS);
+        }}
+      />
+      <ConfirmSheet
+        visible={archiveAsk}
+        title={t('categories.archiveConfirm', { name: cats.name(id) })}
+        lines={[t('categories.archiveKeeps')]}
+        confirm={t('categories.archive')}
+        onClose={() => setArchiveAsk(false)}
+        onConfirm={() => {
+          setArchiveAsk(false);
+          setTimeout(() => {
+            router.back();
+            setCategoryArchived(id!, true);
+          }, SHEET_CLOSE_MS);
+        }}>
+        <TypesGo leaving={leaving} />
+      </ConfirmSheet>
+      <BottomSheet visible={pickingSection} onClose={() => setPickingSection(false)} title={<Text style={s.section}>{t('categories.sectionPick')}</Text>}>
+        <Card style={s.list}>
+          {cats.roots(kind).map((root) => (
+            <Tap
+              key={root.id}
+              highlight
+              onPress={() => {
+                if (id != null) moveSubcategory(id, root.id);
+                setPickingSection(false);
+              }}
+              style={s.subDraft}>
+              <EmojiTile emoji={root.icon} colorKey={cats.colorKey(root.id)} size={38} />
+              <Text style={s.toggleTitle} numberOfLines={1}>
+                {cats.name(root.id)}
+              </Text>
+              {root.id === parentId && <Icon name="check" size={22} color={c.text} />}
+            </Tap>
+          ))}
+        </Card>
+      </BottomSheet>
       <IconSheet
         visible={iconFor != null}
         kind={kind}
@@ -400,6 +502,7 @@ const useStyles = makeStyles((c, t) =>
     hint: { ...t.footnote, color: c.muted },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
+    sectionValue: { ...t.body, color: c.muted, flexShrink: 1 },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
   }),
 );
