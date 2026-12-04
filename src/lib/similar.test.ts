@@ -6,7 +6,7 @@ import { findSimilar, nameWords } from './similar';
 
 const CATEGORIES = [
   { id: 1, key: 'food', parentId: null },
-  { id: 2, key: 'food.drinks', parentId: 1 },
+  { id: 2, key: 'food.tea', parentId: 1 },
   { id: 3, key: 'food.vegetables', parentId: 1 },
   { id: 4, key: 'cafe', parentId: null },
   { id: 5, key: 'cafe.restaurants', parentId: 4 },
@@ -37,7 +37,7 @@ describe('the words of a name', () => {
 describe('a taught product inside the name', () => {
   it('another size of the same: above the dictionary', () => {
     const ctx = context([['Капучино 0,3', 5]]);
-    expect(guess(ctx, 'Капучино 0,4')).toMatchObject({ categoryId: 5, categorySource: 'similar', type: 'coffee' });
+    expect(guess(ctx, 'Капучино 0,4')).toMatchObject({ categoryId: 5, categorySource: 'similar', type: 'coffee_drink' });
   });
 
   it('two taught words and more: above the dictionary', () => {
@@ -73,5 +73,17 @@ describe('a taught product inside the name', () => {
 
   it('a taught name is not its own similar', () => {
     expect(findSimilar(nameWords('Том ям'), ['name:том ям'], [{ words: nameWords('Том ям'), categoryId: 5, keys: ['name:том ям'] }])).toBeNull();
+  });
+});
+
+describe('a type with no category of its own (docs/CATEGORIES.md, rule 2)', () => {
+  it('goes to its section, else to «Другое», else nowhere', () => {
+    const with_ = (cats: { id: number; key: string; parentId: number | null; deleted?: boolean }[]) =>
+      buildGuessContext({ categories: cats.map((c) => ({ archived: false, deleted: false, ...c })), rules: [], products: [], storeBin: null });
+    const kids = with_([{ id: 1, key: 'kids', parentId: null }, { id: 9, key: 'other', parentId: null }]);
+    expect(guess(kids, 'Подгузники детские')).toMatchObject({ categoryId: 1, type: 'diapers' });
+    const noKids = with_([{ id: 1, key: 'kids', parentId: null, deleted: true }, { id: 9, key: 'other', parentId: null }]);
+    expect(guess(noKids, 'Подгузники детские')).toMatchObject({ categoryId: 9, type: 'diapers' });
+    expect(guess(with_([]), 'Подгузники детские')).toMatchObject({ categoryId: null, type: 'diapers' });
   });
 });

@@ -16,7 +16,7 @@ export type ItemGuess = { categoryId: number | null; categorySource: GuessSource
 export type GuessContext = {
   /** category rules of categories that can be picked: `ntin:`, `name:`, `bin:`, `type:` → category id */
   rules: Map<string, number>;
-  /** a built-in category key → the id of that category (or of its section when the subcategory is archived) */
+  /** a built-in category key → the id of that category, of its section when it is archived or deleted, else of «Другое» */
   categoryOf: (key: string | null) => number | undefined;
   /** catalog cards' and the user's types, keyed by NTIN or by `name:<raw line>` */
   cardTypes: Map<string, ProductType>;
@@ -45,7 +45,8 @@ export function buildGuessContext(rows: {
   const active = new Set(rows.categories.filter((c) => !closed.has(c.id) && !(c.parentId != null && closed.has(c.parentId))).map((c) => c.id));
   const rules = new Map(rows.rules.filter((r) => active.has(r.categoryId)).map((r) => [r.key, r.categoryId]));
   const byKey = new Map(rows.categories.filter((c) => c.key && active.has(c.id)).map((c) => [c.key!, c.id]));
-  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0])) : undefined);
+  // a type's category, else its section, else «Другое»: a type always has somewhere to go (docs/CATEGORIES.md, rule 2)
+  const categoryOf = (key: string | null) => (key ? (byKey.get(key) ?? byKey.get(key.split('.')[0]) ?? byKey.get('other')) : undefined);
   // catalog cards and types the user picked (status 'user', keyed by NTIN or by `name:<raw line>`)
   const cardTypes = new Map(
     rows.products.filter((r) => (r.status === 'found' || r.status === 'user') && r.type).map((r) => [r.ntin, r.type!]),

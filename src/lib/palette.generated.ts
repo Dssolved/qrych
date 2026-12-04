@@ -101,6 +101,26 @@ export const CATEGORY_COLORS = {
       "color": "#DC8EBB",
       "tint": "#3A2330"
     },
+    "auto": {
+      "color": "#AFB15B",
+      "tint": "#2C2D15"
+    },
+    "kids": {
+      "color": "#E88D94",
+      "tint": "#3D2325"
+    },
+    "pets": {
+      "color": "#DB9C5C",
+      "tint": "#392715"
+    },
+    "edu": {
+      "color": "#63C095",
+      "tint": "#173225"
+    },
+    "finance": {
+      "color": "#62B5E8",
+      "tint": "#172E3D"
+    },
     "spare.rose": {
       "color": "#E58DA1",
       "tint": "#3C2329"
@@ -129,6 +149,10 @@ export const CATEGORY_COLORS = {
       "color": "#6EBF8C",
       "tint": "#1A3123"
     },
+    "income.side": {
+      "color": "#9BB768",
+      "tint": "#272F18"
+    },
     "income.scholarship": {
       "color": "#CBA553",
       "tint": "#342A13"
@@ -140,6 +164,14 @@ export const CATEGORY_COLORS = {
     "income.deposit": {
       "color": "#57B8E3",
       "tint": "#142F3B"
+    },
+    "income.cashback": {
+      "color": "#E3966A",
+      "tint": "#3B2519"
+    },
+    "income.sale": {
+      "color": "#B59BE6",
+      "tint": "#2E273C"
     },
     "income.other": {
       "color": "#ABABAB",
@@ -187,6 +219,26 @@ export const CATEGORY_COLORS = {
       "color": "#B86797",
       "tint": "#FDE5F1"
     },
+    "auto": {
+      "color": "#8B8C27",
+      "tint": "#EEEFD8"
+    },
+    "kids": {
+      "color": "#C3656F",
+      "tint": "#FEE6E7"
+    },
+    "pets": {
+      "color": "#B7752B",
+      "tint": "#FCE9D8"
+    },
+    "edu": {
+      "color": "#2D9C70",
+      "tint": "#DCF4E7"
+    },
+    "finance": {
+      "color": "#2D8FC6",
+      "tint": "#DCF0FE"
+    },
     "spare.rose": {
       "color": "#C1657C",
       "tint": "#FFE6EA"
@@ -215,6 +267,10 @@ export const CATEGORY_COLORS = {
       "color": "#3F9B65",
       "tint": "#DEF3E4"
     },
+    "income.side": {
+      "color": "#76923B",
+      "tint": "#E8F1DB"
+    },
     "income.scholarship": {
       "color": "#A77F19",
       "tint": "#F6ECD7"
@@ -226,6 +282,14 @@ export const CATEGORY_COLORS = {
     "income.deposit": {
       "color": "#1292C0",
       "tint": "#D9F1FD"
+    },
+    "income.cashback": {
+      "color": "#BF6E3E",
+      "tint": "#FEE8DB"
+    },
+    "income.sale": {
+      "color": "#9274C3",
+      "tint": "#F0E9FF"
     },
     "income.other": {
       "color": "#868686",

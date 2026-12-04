@@ -19,6 +19,7 @@ import m0016 from './0016_products.sql';
 import m0017 from './0017_item_adjustments.sql';
 import m0018 from './0018_kaspi_inbox.sql';
 import m0019 from './0019_kaspi_inbox_old.sql';
+import m0020 from './0020_category_template_v3.sql';
 
   export default {
     journal,
@@ -42,7 +43,8 @@ m0015,
 m0016,
 m0017,
 m0018,
-m0019
+m0019,
+m0020
     }
   }
   
