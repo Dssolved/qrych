@@ -253,8 +253,10 @@ export function splitReceiptByItems(txId: number) {
  * its category, that section, «Другое» (docs/CATEGORIES.md, rules 1–2). `template` is where it goes without
  * the rule: where «Убрать» sends it back.
  */
-export function typeAddresses(): Map<ProductType, { categoryId: number | null; byRule: boolean; template: number | null }> {
+export function typeAddresses(without: number[] = []): Map<ProductType, { categoryId: number | null; byRule: boolean; template: number | null }> {
+  // `without`: as if these categories were gone (deleted or archived)
   const active = activeCategoryIds();
+  for (const id of without) active.delete(id);
   const byKey = new Map<string, number>();
   for (const c of db.select({ id: categories.id, key: categories.key }).from(categories).all()) if (c.key && active.has(c.id)) byKey.set(c.key, c.id);
   const rules = new Map<string, number>();
@@ -267,6 +269,17 @@ export function typeAddresses(): Map<ProductType, { categoryId: number | null; b
     out.set(type, rule != null ? { categoryId: rule, byRule: true, template } : { categoryId: template, byRule: false, template });
   }
   return out;
+}
+
+/**
+ * The types that go into these categories now, and where each goes once they are gone: the template's address,
+ * its section, «Другое» (docs/CATEGORIES.md, rule 2) — said before deleting or archiving.
+ */
+export function typesLeaving(ids: number[]): { type: ProductType; to: number | null }[] {
+  const after = typeAddresses(ids);
+  return [...typeAddresses()]
+    .filter(([, a]) => a.categoryId != null && ids.includes(a.categoryId))
+    .map(([type]) => ({ type, to: after.get(type)?.categoryId ?? null }));
 }
 
 /** The category a type goes to now: the user's rule for it, else its default (or that section, or «Другое»). */
@@ -373,7 +386,7 @@ export function listStoreRules(): { bin: string; name: string; categoryId: numbe
   });
 }
 
-function upsertRule(t: Tx, key: string, categoryId: number) {
+export function upsertRule(t: Tx, key: string, categoryId: number) {
   const now = toLocalIso(new Date());
   t.insert(categoryRules)
     .values({ key, categoryId, updatedAt: now })

@@ -20,7 +20,7 @@ import {
 import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
 import { monthRange, withTopCategory } from './analytics';
-import { makeGuesser, reguessReceiptItems } from './autocat';
+import { makeGuesser, reguessReceiptItems, typesLeaving, upsertRule } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
@@ -113,6 +113,26 @@ export function categoryDeleteInfo(id: number) {
     .where(inArray(items.categoryId, [id, ...subs]))
     .get()?.n ?? 0;
   return { subs: subs.length, operations };
+}
+
+/** A category with its subcategories: what deleting or archiving it takes away. */
+export const categoryWithSubs = (id: number) => [id, ...subcategoryIds(id)];
+
+/**
+ * «Перенести покупки в…» and delete (wave 10): its items, what was learned for it (a product, a type, a store)
+ * and the types that went into it by the template all go to `target` — so new purchases land where the old
+ * ones were moved (DECISIONS «Своя категория»). Then it is gone for good: nothing uses it any more.
+ */
+export function moveAndDeleteCategory(id: number, target: number) {
+  const ids = categoryWithSubs(id);
+  if (ids.includes(target)) return;
+  const types = typesLeaving(ids);
+  db.transaction((t) => {
+    t.update(items).set({ categoryId: target }).where(inArray(items.categoryId, ids)).run();
+    t.update(categoryRules).set({ categoryId: target }).where(inArray(categoryRules.categoryId, ids)).run();
+    for (const { type } of types) upsertRule(t, `type:${type}`, target);
+    removeCategory(t, id, false);
+  });
 }
 
 /**
@@ -230,6 +250,7 @@ export {
   splitReceiptByItems,
   typeAddresses,
   typeCategoryId,
+  typesLeaving,
 } from './autocat';
 // ---------- receipts from QR ----------
 
