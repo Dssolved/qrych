@@ -671,6 +671,14 @@ export const ru = {
     typeMoveInto: 'Будет попадать в',
     typeYes: 'Да, перенести',
     typeHandKept: 'Разложенное тобой вручную останется на месте.',
+    typesAsk: 'Что сюда класть?',
+    typesSimilar: 'Похоже по названию',
+    typesSkip: 'Пропустить',
+    typesDone: 'Готово',
+    typesMoveHere_one: 'Переложу сюда {{count}} покупку из старых чеков',
+    typesMoveHere_few: 'Переложу сюда {{count}} покупки из старых чеков',
+    typesMoveHere_many: 'Переложу сюда {{count}} покупок из старых чеков',
+    typesMoveHere_other: 'Переложу сюда {{count}} покупки из старых чеков',
   },
   // the cards under the Stats tab's tiles: a title with the number, then what it stands on
   hint: {

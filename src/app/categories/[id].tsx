@@ -6,7 +6,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { BottomSheet } from '@/components/BottomSheet';
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
-import { CategoryTypes, type TypesLook } from '@/components/CategoryTypes';
+import { CategoryTypes } from '@/components/CategoryTypes';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
@@ -29,12 +29,9 @@ import { CATEGORY_EMOJI as EMOJI, colorChoices, freeColor } from '@/lib/category
 import { EmojiChooser, Grid } from '@/components/EmojiChooser';
 import { openScreen } from '@/lib/nav';
 
-// QRych Dev: the look of «Попадает сюда само» to choose from (wave 10, 🎨); kept while moving between categories
-let devTypesLook: TypesLook = 'list';
-const LOOKS: TypesLook[] = ['list', 'chips', 'row'];
 
 export default function CategoryEditScreen() {
-  const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();
+  const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string; ask?: string }>();
   const isNew = params.id === 'new';
   const cats = useCategories();
   const cat = isNew ? undefined : cats.byId.get(Number(params.id));
@@ -47,11 +44,12 @@ export default function CategoryEditScreen() {
       id={cat?.id ?? null}
       parentId={isNew ? (params.parent ? Number(params.parent) : null) : (cat?.parentId ?? null)}
       kindParam={params.kind ?? 'expense'}
+      askTypes={params.ask === 'types'}
     />
   );
 }
 
-function Editor({ id, parentId, kindParam }: { id: number | null; parentId: number | null; kindParam: Kind }) {
+function Editor({ id, parentId, kindParam, askTypes }: { id: number | null; parentId: number | null; kindParam: Kind; askTypes: boolean }) {
   const { dragging, scrollProps } = useDragScrollLock();
   const { t } = useTranslation();
   const cats = useCategories();
@@ -74,7 +72,6 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   const [subDrafts, setSubDrafts] = useState<{ name: string; icon: string }[]>([]);
   const [subName, setSubName] = useState('');
   const [iconFor, setIconFor] = useState<number | null>(null);
-  const [typesLook, setTypesLook] = useState(devTypesLook);
 
   // the name is saved a moment after typing stops (the keyboard can be hidden without ending the edit),
   // and right away on leaving the screen
@@ -118,7 +115,9 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
     created.current = true;
     const newId = createCategory({ kind, parentId, name, icon, color: isRoot ? color : null, fixed: fixedDraft });
     subDrafts.forEach((sub) => createCategory({ kind, parentId: newId, ...sub }));
-    router.back();
+    // an expense category goes on to its own screen and asks what goes into it (wave 10)
+    if (kind === 'expense') router.replace({ pathname: '/categories/[id]', params: { id: String(newId), ask: 'types' } });
+    else router.back();
   };
 
   const addSubDraft = () => {
@@ -229,23 +228,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
           </Card>
         )}
 
-        {id != null && kind === 'expense' && (
-          <>
-            {__DEV__ && (
-              <View style={s.devLooks}>
-                {LOOKS.map((look, i) => (
-                  <Tap
-                    key={look}
-                    onPress={() => setTypesLook((devTypesLook = look))}
-                    style={[s.devLook, typesLook === look && { backgroundColor: c.accent }]}>
-                    <Text style={[s.hint, typesLook === look && { color: c.onAccent }]}>{'ABC'[i]}</Text>
-                  </Tap>
-                ))}
-              </View>
-            )}
-            <CategoryTypes categoryId={id} look={typesLook} />
-          </>
-        )}
+        {id != null && kind === 'expense' && <CategoryTypes categoryId={id} askFirst={askTypes} hideWhenEmpty={isRoot && subs.length > 0} />}
 
         {id == null && isRoot && (
           <>
@@ -423,8 +406,6 @@ const useStyles = makeStyles((c, t) =>
     hint: { ...t.footnote, color: c.muted },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
-    devLooks: { flexDirection: 'row', gap: 6, alignSelf: 'flex-start', marginTop: 8 },
-    devLook: { minWidth: 32, alignItems: 'center', paddingVertical: 4, borderRadius: 8, backgroundColor: c.surfaceAlt },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
   }),
 );

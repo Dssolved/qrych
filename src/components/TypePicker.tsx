@@ -91,8 +91,24 @@ export function TypeChooser({
   );
 }
 
-/** Every product type as a chip, grouped by the template's sections, in a scroll; the checked ones by `isOn`. */
-export function TypeGroups({ isOn, onPick }: { isOn: (type: ProductType) => boolean; onPick: (type: ProductType) => void }) {
+/**
+ * Every product type as a chip, grouped by the template's sections, in a scroll; the checked ones by `isOn`.
+ * `first`: a section put first; `top`: a card above the sections (types picked out for this case).
+ */
+export function TypeGroups({
+  isOn,
+  onPick,
+  first,
+  top,
+  bottomInset = 0,
+}: {
+  isOn: (type: ProductType) => boolean;
+  onPick: (type: ProductType) => void;
+  first?: string | null;
+  top?: { title: string; types: ProductType[] };
+  /** room under the last section for a panel over the list */
+  bottomInset?: number;
+}) {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
@@ -105,9 +121,16 @@ export function TypeGroups({ isOn, onPick }: { isOn: (type: ProductType) => bool
       </Tap>
     );
   };
+  const groups = first ? [...GROUPS.filter((g) => g.root === first), ...GROUPS.filter((g) => g.root !== first)] : GROUPS;
   return (
-    <ScrollView contentContainerStyle={s.content}>
-      {GROUPS.map(({ root, loose, subs }) => (
+    <ScrollView contentContainerStyle={[s.content, { paddingBottom: 32 + bottomInset }]}>
+      {top && top.types.length > 0 && (
+        <View style={s.group}>
+          <Text style={s.groupTitle}>{top.title}</Text>
+          <View style={s.chips}>{top.types.map(chip)}</View>
+        </View>
+      )}
+      {groups.map(({ root, loose, subs }) => (
         <View key={root} style={s.group}>
           <Text style={s.groupTitle}>{`${ICONS.get(root) ?? ''} ${t(`cat.${root}` as 'cat.food')}`}</Text>
           {loose.length > 0 && <View style={s.chips}>{loose.map(chip)}</View>}

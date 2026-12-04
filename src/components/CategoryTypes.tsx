@@ -8,7 +8,9 @@ import Animated, { FadeOut, SlideInDown } from 'react-native-reanimated';
 
 import { categoryTypes, clearTypeCategory, countTypeClearMoves, countTypeMoves, setTypeCategory, typeCategoryId } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
-import type { ProductType } from '@/lib/productTypes';
+import { useCategories } from '@/hooks/useCategories';
+import { PRODUCT_TYPES, type ProductType } from '@/lib/productTypes';
+import { similarTypes } from '@/lib/typeMatch';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { BottomSheet } from './BottomSheet';
@@ -20,92 +22,59 @@ import { Tap } from './Tap';
 import { TypeGroups } from './TypePicker';
 import { Button, Card } from './ui';
 
-/** How the block looks — three variants to choose from in QRych Dev (🎨); one stays. */
-export type TypesLook = 'list' | 'chips' | 'row';
-
 type Row = ReturnType<typeof categoryTypes>[number];
 
-export function CategoryTypes({ categoryId, look }: { categoryId: number; look: TypesLook }) {
+/**
+ * Chips of the types, a count of purchases beside each; the person's own choices outlined, «＋» last
+ * (look B of three, chosen by Artyom 2026-12-04).
+ */
+export function CategoryTypes({
+  categoryId,
+  askFirst = false,
+  hideWhenEmpty = false,
+}: {
+  categoryId: number;
+  /** right after the category was created */
+  askFirst?: boolean;
+  /** a section whose types all go to its subcategories: no block while it has none of its own */
+  hideWhenEmpty?: boolean;
+}) {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
   const rows = useDbQuery(() => categoryTypes(categoryId), ['items', 'categories', 'category_rules', 'products'], categoryId);
   const [info, setInfo] = useState<ProductType | null>(null);
-  const [listOpen, setListOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  // right after the category was created: «Что сюда класть?», can be skipped
+  const [asking, setAsking] = useState(askFirst);
   const [moving, setMoving] = useState<ProductType | null>(null);
   const [moveTo, setMoveTo] = useState<{ type: ProductType; categoryId: number } | null>(null);
 
   // one sheet at a time: the next opens once the last has gone (iOS drops a modal presented over a closing one)
   const after = (fn: () => void) => setTimeout(fn, SHEET_CLOSE_MS);
-  const open = (type: ProductType) => {
-    if (listOpen) {
-      setListOpen(false);
-      after(() => setInfo(type));
-    } else setInfo(type);
-  };
-  const add = () => {
-    if (listOpen) {
-      setListOpen(false);
-      after(() => setAdding(true));
-    } else setAdding(true);
-  };
   const infoRow = rows.find((r) => r.type === info);
-
-  const list = (
-    <Card style={s.list}>
-      {rows.map((r, i) => (
-        <TypeRow key={r.type} row={r} divider={i > 0} onPress={() => open(r.type)} />
-      ))}
-      {rows.length === 0 && <Text style={[s.muted, s.none]}>{t('categories.typesNone')}</Text>}
-    </Card>
-  );
 
   return (
     <>
-      <Text style={s.section}>{t('categories.types')}</Text>
-      {look === 'list' && (
+      {!(hideWhenEmpty && rows.length === 0) && (
         <>
-          {list}
-          <Button title={t('categories.typesAdd')} icon="add" onPress={add} />
+          <Text style={s.section}>{t('categories.types')}</Text>
+          <Card style={s.chipsCard}>
+            <View style={s.chips}>
+              {rows.map((r) => (
+                <Tap key={r.type} onPress={() => setInfo(r.type)} accessibilityRole="button" style={[s.chip, r.byRule && s.chipOwn]}>
+                  <Text style={s.chipText}>{t(`ptype.${r.type}`)}</Text>
+                  {r.purchases > 0 && <Text style={s.chipCount}>{r.purchases}</Text>}
+                </Tap>
+              ))}
+              <Tap onPress={() => setAdding(true)} accessibilityRole="button" accessibilityLabel={t('categories.typesAdd')} style={[s.chip, s.chipAdd]}>
+                <Icon name="add" size={16} color={c.muted} />
+                {rows.length === 0 && <Text style={s.chipText}>{t('categories.typesAdd')}</Text>}
+              </Tap>
+            </View>
+          </Card>
         </>
       )}
-      {look === 'chips' && (
-        <Card style={s.chipsCard}>
-          <View style={s.chips}>
-            {rows.map((r) => (
-              <Tap key={r.type} onPress={() => open(r.type)} accessibilityRole="button" style={[s.chip, r.byRule && s.chipOwn]}>
-                <Text style={s.chipText}>{t(`ptype.${r.type}`)}</Text>
-                {r.purchases > 0 && <Text style={s.chipCount}>{r.purchases}</Text>}
-              </Tap>
-            ))}
-            <Tap onPress={add} accessibilityRole="button" accessibilityLabel={t('categories.typesAdd')} style={[s.chip, s.chipAdd]}>
-              <Icon name="add" size={16} color={c.muted} />
-              {rows.length === 0 && <Text style={s.chipText}>{t('categories.typesAdd')}</Text>}
-            </Tap>
-          </View>
-        </Card>
-      )}
-      {look === 'row' && (
-        <Card style={s.list}>
-          <Tap highlight onPress={() => setListOpen(true)} style={s.row}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={s.rowTitle} numberOfLines={2}>
-                {rows.length ? rows.map((r) => t(`ptype.${r.type}`)).join(', ') : t('categories.typesNone')}
-              </Text>
-            </View>
-            <Icon name="chevronRight" size={22} color={c.faint} />
-          </Tap>
-        </Card>
-      )}
-
-      <BottomSheet visible={listOpen} onClose={() => setListOpen(false)} title={<Text style={s.sheetTitle}>{t('categories.types')}</Text>}>
-        <View style={{ gap: 12, paddingBottom: 4 }}>
-          {list}
-          <Button title={t('categories.typesAdd')} icon="add" onPress={add} />
-        </View>
-      </BottomSheet>
-
       <BottomSheet visible={!!infoRow} onClose={() => setInfo(null)}>
         {infoRow && (
           <TypeInfo
@@ -123,6 +92,8 @@ export function CategoryTypes({ categoryId, look }: { categoryId: number; look: 
           />
         )}
       </BottomSheet>
+
+      <ChooseSheet visible={asking} categoryId={categoryId} onClose={() => setAsking(false)} />
 
       <AddSheet
         visible={adding}
@@ -157,24 +128,6 @@ export function CategoryTypes({ categoryId, look }: { categoryId: number; look: 
         {moveTo && <MoveWhat type={moveTo.type} into={moveTo.categoryId} label={t('categories.typeMoveInto')} />}
       </ConfirmSheet>
     </>
-  );
-}
-
-function TypeRow({ row, divider, onPress }: { row: Row; divider: boolean; onPress: () => void }) {
-  const { t } = useTranslation();
-  const s = useStyles();
-  const c = usePalette();
-  const detail = [row.purchases > 0 ? t('categories.typePurchases', { count: row.purchases }) : null, t(row.byRule ? 'categories.typeByRule' : 'categories.typeByTemplate')]
-    .filter(Boolean)
-    .join(' · ');
-  return (
-    <Tap highlight onPress={onPress} style={[s.row, divider && s.divider]}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={s.rowTitle}>{t(`ptype.${row.type}`)}</Text>
-        <Text style={s.muted}>{detail}</Text>
-      </View>
-      <Icon name="chevronRight" size={22} color={c.faint} />
-    </Tap>
   );
 }
 
@@ -246,6 +199,62 @@ function AddSheet({ visible, categoryId, here, onClose }: { visible: boolean; ca
 }
 
 /**
+ * «Что сюда класть?» for a new category: several types at once. On top — types with a name like the
+ * category's (src/lib/typeMatch.ts), then its section's, then the rest; nothing is picked by itself.
+ */
+function ChooseSheet({ visible, categoryId, onClose }: { visible: boolean; categoryId: number; onClose: () => void }) {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const cats = useCategories();
+  const [picked, setPicked] = useState<Set<ProductType>>(new Set());
+  const cat = cats.byId.get(categoryId);
+  const section = cat?.parentId != null ? cats.byId.get(cat.parentId) : cat;
+  const similar = visible
+    ? similarTypes(
+        cats.name(categoryId),
+        (Object.keys(PRODUCT_TYPES) as ProductType[]).map((type) => [type, t(`ptype.${type}`)]),
+      )
+    : [];
+  const moves = [...picked].reduce((n, type) => n + countTypeMoves(type, categoryId, -1), 0);
+  const toggle = (type: ProductType) =>
+    setPicked((now) => {
+      const next = new Set(now);
+      if (!next.delete(type)) next.add(type);
+      return next;
+    });
+  const done = () => {
+    picked.forEach((type) => setTypeCategory(type, categoryId));
+    setPicked(new Set());
+    onClose();
+  };
+  return (
+    <BottomSheet visible={visible} onClose={onClose} height={0.85} title={<Text style={s.sheetTitle}>{t('categories.typesAsk')}</Text>}>
+      <View style={{ flex: 1 }}>
+        <TypeGroups
+          isOn={(type) => picked.has(type)}
+          onPick={toggle}
+          first={section?.key?.split('.')[0]}
+          top={{ title: t('categories.typesSimilar'), types: similar }}
+          bottomInset={picked.size ? 150 : 80}
+        />
+        <View style={s.confirm}>
+          {picked.size > 0 && (
+            <>
+              {moves > 0 && <Text style={s.count}>{t('categories.typesMoveHere', { count: moves })}</Text>}
+              <Text style={s.muted}>{t('categories.typeHandKept')}</Text>
+            </>
+          )}
+          <View style={s.buttons}>
+            <Button title={t('categories.typesSkip')} onPress={onClose} style={{ flex: 1 }} />
+            <Button title={t('categories.typesDone')} variant="primary" disabled={!picked.size} onPress={done} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </View>
+    </BottomSheet>
+  );
+}
+
+/**
  * What a move of a type does: where it goes (or went), how many of the app's placements follow, and that
  * hand-placed ones stay. `from` shows where it goes now instead of where it will.
  */
@@ -278,11 +287,6 @@ function Option({ title, onPress, children }: { title: string; onPress: () => vo
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     section: { ...t.headline, color: c.text, marginTop: 8 },
-    list: { padding: 0, overflow: 'hidden' },
-    none: { paddingHorizontal: 16, paddingVertical: 14 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-    divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    rowTitle: { ...t.body, fontWeight: '500', color: c.text },
     muted: { ...t.subhead, color: c.muted },
     count: { ...t.footnote, color: c.muted },
     chipsCard: { padding: 12 },
