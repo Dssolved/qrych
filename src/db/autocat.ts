@@ -9,7 +9,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { catalogType } from '@/lib/catalogType';
 import { addOnGuess, buildGuessContext, guessItem, isAddOn, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
-import { type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
+import { PRODUCT_TYPES, type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
 import type { ParsedItem } from '@/lib/ofd';
 
@@ -44,17 +44,21 @@ function taughtLines(rules: { key: string }[]) {
 }
 
 /** The app side of guessItem: its context from the database (src/lib/itemGuess.ts). */
-export function makeGuesser(storeBin: string | null, extraRules: Record<string, number> = {}) {
+export function makeGuesser(storeBin: string | null, extraRules: Record<string, number | null> = {}) {
+  // a pretended rule replaces a stored one with the same key; null pretends it is gone
   const rules = [
-    ...db.select({ key: categoryRules.key, categoryId: categoryRules.categoryId }).from(categoryRules).all(),
-    ...Object.entries(extraRules).map(([key, categoryId]) => ({ key, categoryId })),
+    ...db
+      .select({ key: categoryRules.key, categoryId: categoryRules.categoryId })
+      .from(categoryRules)
+      .all()
+      .filter((r) => !(r.key in extraRules)),
+    ...Object.entries(extraRules).flatMap(([key, categoryId]) => (categoryId == null ? [] : [{ key, categoryId }])),
   ];
   const ctx = buildGuessContext({
     categories: db
       .select({ id: categories.id, key: categories.key, parentId: categories.parentId, archived: categories.archived, deleted: categories.deleted })
       .from(categories)
       .all(),
-    // later entries win, as in a Map: a pretended rule replaces a stored one with the same key
     rules,
     products: db
       .select({ ntin: products.ntin, type: products.type, status: products.status })
@@ -85,7 +89,7 @@ type ItemChange = { id: number; set: Partial<Guess>; moves: boolean };
  * be guessed again. An item in a deleted category keeps it: that is what its history shows. `extraRules`
  * pretend a rule exists, so «перенесём N» is counted by the same code that then moves the items.
  */
-function planReguess(where: SQL, extraRules: Record<string, number> = {}): ItemChange[] {
+function planReguess(where: SQL, extraRules: Record<string, number | null> = {}): ItemChange[] {
   const rows = db
     .select({
       id: items.id,
@@ -244,20 +248,48 @@ export function splitReceiptByItems(txId: number) {
 
 // ---------- learning by type and by store (DECISIONS «Автокатегории: Нацкаталог и типы товара») ----------
 
-/** The category a type goes to now: the user's rule for it, else its default (or that section, or «Другое»). */
-export function typeCategoryId(type: ProductType): number | null {
-  const rule = db.select().from(categoryRules).where(eq(categoryRules.key, `type:${type}`)).get();
+/**
+ * Where every type goes now, read once: the person's rule for it (`byRule`), else the template's address —
+ * its category, that section, «Другое» (docs/CATEGORIES.md, rules 1–2). `template` is where it goes without
+ * the rule: where «Убрать» sends it back.
+ */
+export function typeAddresses(): Map<ProductType, { categoryId: number | null; byRule: boolean; template: number | null }> {
   const active = activeCategoryIds();
-  if (rule && active.has(rule.categoryId)) return rule.categoryId;
-  const key = typeCategory(type);
-  if (!key) return null;
-  const byKey = (k: string) => db.select({ id: categories.id }).from(categories).where(eq(categories.key, k)).get()?.id;
-  const id = byKey(key);
-  if (id != null && active.has(id)) return id;
-  const root = byKey(key.split('.')[0]);
-  if (root != null && active.has(root)) return root;
-  const other = byKey('other');
-  return other != null && active.has(other) ? other : null;
+  const byKey = new Map<string, number>();
+  for (const c of db.select({ id: categories.id, key: categories.key }).from(categories).all()) if (c.key && active.has(c.id)) byKey.set(c.key, c.id);
+  const rules = new Map<string, number>();
+  for (const r of db.select().from(categoryRules).where(like(categoryRules.key, 'type:%')).all()) if (active.has(r.categoryId)) rules.set(r.key.slice(5), r.categoryId);
+  const out = new Map<ProductType, { categoryId: number | null; byRule: boolean; template: number | null }>();
+  for (const type of Object.keys(PRODUCT_TYPES) as ProductType[]) {
+    const key = typeCategory(type)!;
+    const template = byKey.get(key) ?? byKey.get(key.split('.')[0]) ?? byKey.get('other') ?? null;
+    const rule = rules.get(type);
+    out.set(type, rule != null ? { categoryId: rule, byRule: true, template } : { categoryId: template, byRule: false, template });
+  }
+  return out;
+}
+
+/** The category a type goes to now: the user's rule for it, else its default (or that section, or «Другое»). */
+export const typeCategoryId = (type: ProductType): number | null => typeAddresses().get(type)?.categoryId ?? null;
+
+/**
+ * «Попадает сюда само» on a category's screen: the types it is the address of, with how many items of each
+ * are in it now. Rules first, then by purchases.
+ */
+export function categoryTypes(categoryId: number): { type: ProductType; byRule: boolean; template: number | null; purchases: number }[] {
+  const counts = new Map(
+    db
+      .select({ type: items.type, n: count() })
+      .from(items)
+      .where(and(eq(items.categoryId, categoryId), isNotNull(items.type)))
+      .groupBy(items.type)
+      .all()
+      .map((r) => [r.type, r.n]),
+  );
+  return [...typeAddresses()]
+    .filter(([, a]) => a.categoryId === categoryId)
+    .map(([type, a]) => ({ type, byRule: a.byRule, template: a.template, purchases: counts.get(type) ?? 0 }))
+    .sort((a, b) => Number(b.byRule) - Number(a.byRule) || b.purchases - a.purchases);
 }
 
 /** Where an item's type came from, for «Тип: Соки · Нацкаталог». */
@@ -280,6 +312,16 @@ export function countTypeMoves(type: ProductType, categoryId: number, exceptItem
 /** How many other receipts of a store there are. */
 export const countStoreReceipts = (bin: string, exceptTxId: number) =>
   db.select({ n: count() }).from(transactions).where(and(eq(transactions.storeBin, bin), ne(transactions.id, exceptTxId))).get()?.n ?? 0;
+
+/** How many purchases of a type taking its rule away would move back (planned as clearTypeCategory then does). */
+export const countTypeClearMoves = (type: ProductType): number =>
+  planReguess(eq(items.type, type), { [`type:${type}`]: null }).filter((c) => c.moves).length;
+
+/** «Убрать»: the type's rule goes, and items of it that were guessed go back to the template's address. */
+export function clearTypeCategory(type: ProductType) {
+  db.delete(categoryRules).where(eq(categoryRules.key, `type:${type}`)).run();
+  reguessItems(eq(items.type, type));
+}
 
 /** "All juice goes here": a rule for the type; items of it that were guessed follow at once. */
 export function setTypeCategory(type: ProductType, categoryId: number) {

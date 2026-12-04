@@ -64,16 +64,6 @@ export function TypeChooser({
     onPick(type);
   };
 
-  const chip = (type: ProductType) => {
-    const on = type === value;
-    return (
-      <Tap key={type} onPress={() => pick(type)} accessibilityRole="button" accessibilityState={{ selected: on }} style={[s.chip, on && s.chipOn]}>
-        {on && <Icon name="check" size={16} color={c.onAccent} />}
-        <Text style={[s.chipText, on && s.chipTextOn]}>{t(`ptype.${type}`)}</Text>
-      </Tap>
-    );
-  };
-
   // the list stays built under the question: «Нет» only takes the question away, nothing is drawn anew
   return (
     <View style={s.list}>
@@ -85,20 +75,7 @@ export function TypeChooser({
         <Text style={s.title}>{t('learn.pickType')}</Text>
         {value && <Text style={s.current}>{t('learn.typeNow', { type: t(`ptype.${value}`) })}</Text>}
       </View>
-      <ScrollView contentContainerStyle={s.content}>
-        {GROUPS.map(({ root, loose, subs }) => (
-          <View key={root} style={s.group}>
-            <Text style={s.groupTitle}>{`${ICONS.get(root) ?? ''} ${t(`cat.${root}` as 'cat.food')}`}</Text>
-            {loose.length > 0 && <View style={s.chips}>{loose.map(chip)}</View>}
-            {subs.map(([category, types]) => (
-              <View key={category} style={s.sub}>
-                <Text style={s.subTitle}>{`${ICONS.get(category) ?? ''} ${t(`cat.${category.replace('.', '/')}` as 'cat.food')}`}</Text>
-                <View style={s.chips}>{types.map(chip)}</View>
-              </View>
-            ))}
-          </View>
-        ))}
-      </ScrollView>
+      <TypeGroups isOn={(type) => type === value} onPick={pick} />
       {confirming && value && (
         <Animated.View entering={SlideInDown.duration(220)} exiting={FadeOut.duration(150)} style={s.confirm}>
           <Text style={s.confirmTitle}>{t('learn.changeTypeQuestion', { to: t(`ptype.${confirming}`) })}</Text>
@@ -111,6 +88,38 @@ export function TypeChooser({
         </Animated.View>
       )}
     </View>
+  );
+}
+
+/** Every product type as a chip, grouped by the template's sections, in a scroll; the checked ones by `isOn`. */
+export function TypeGroups({ isOn, onPick }: { isOn: (type: ProductType) => boolean; onPick: (type: ProductType) => void }) {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const c = usePalette();
+  const chip = (type: ProductType) => {
+    const on = isOn(type);
+    return (
+      <Tap key={type} onPress={() => onPick(type)} accessibilityRole="button" accessibilityState={{ selected: on }} style={[s.chip, on && s.chipOn]}>
+        {on && <Icon name="check" size={16} color={c.onAccent} />}
+        <Text style={[s.chipText, on && s.chipTextOn]}>{t(`ptype.${type}`)}</Text>
+      </Tap>
+    );
+  };
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      {GROUPS.map(({ root, loose, subs }) => (
+        <View key={root} style={s.group}>
+          <Text style={s.groupTitle}>{`${ICONS.get(root) ?? ''} ${t(`cat.${root}` as 'cat.food')}`}</Text>
+          {loose.length > 0 && <View style={s.chips}>{loose.map(chip)}</View>}
+          {subs.map(([category, types]) => (
+            <View key={category} style={s.sub}>
+              <Text style={s.subTitle}>{`${ICONS.get(category) ?? ''} ${t(`cat.${category.replace('.', '/')}` as 'cat.food')}`}</Text>
+              <View style={s.chips}>{types.map(chip)}</View>
+            </View>
+          ))}
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 

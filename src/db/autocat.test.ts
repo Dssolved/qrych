@@ -162,6 +162,39 @@ describe('a rule for the type', () => {
   });
 });
 
+describe('«Попадает сюда само» on a category screen (wave 10)', () => {
+  const gumIn = (id: number) => r.categoryTypes(id).find((x) => x.type === 'gum');
+
+  it('a type is listed where it goes now: by the template, then by a rule', () => {
+    receipt();
+    receipt();
+    expect(gumIn(SWEETS)).toMatchObject({ byRule: false, template: SWEETS, purchases: 2 });
+    r.setTypeCategory('gum', A);
+    expect(gumIn(SWEETS)).toBeUndefined();
+    expect(gumIn(A)).toMatchObject({ byRule: true, template: SWEETS, purchases: 2 });
+  });
+
+  it('a lost address is the section, then «Другое» (rule 2)', () => {
+    sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(SWEETS);
+    expect(gumIn(catId('food'))).toMatchObject({ byRule: false });
+    sqlite.prepare('UPDATE categories SET archived = 1 WHERE id = ?').run(catId('food'));
+    expect(gumIn(catId('other'))).toMatchObject({ byRule: false });
+  });
+
+  it('«Убрать» sends guessed items back, counted before; hand-placed ones stay', () => {
+    const guessed = [receipt(), receipt()];
+    const remembered = receipt(OTHER_STORE, OTHER_GUM);
+    r.setItemCategory(remembered, C);
+    r.setTypeCategory('gum', A);
+    const promised = r.countTypeClearMoves('gum');
+    r.clearTypeCategory('gum');
+    for (const id of guessed) expect(item(id)).toMatchObject({ c: SWEETS, s: 'catalog' });
+    expect(item(remembered).c).toBe(C);
+    expect(promised).toBe(guessed.length);
+    expect(gumIn(A)).toBeUndefined();
+  });
+});
+
 describe('an add-on line of a café («-Без сиропа»)', () => {
   /** A receipt of a coffee and its add-on, guessed as on a real scan; ids of both lines. */
   function coffee(): [number, number] {

@@ -6,6 +6,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { BottomSheet } from '@/components/BottomSheet';
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
+import { CategoryTypes, type TypesLook } from '@/components/CategoryTypes';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
@@ -28,6 +29,9 @@ import { CATEGORY_EMOJI as EMOJI, colorChoices, freeColor } from '@/lib/category
 import { EmojiChooser, Grid } from '@/components/EmojiChooser';
 import { openScreen } from '@/lib/nav';
 
+// QRych Dev: the look of «Попадает сюда само» to choose from (wave 10, 🎨); kept while moving between categories
+let devTypesLook: TypesLook = 'list';
+const LOOKS: TypesLook[] = ['list', 'chips', 'row'];
 
 export default function CategoryEditScreen() {
   const params = useLocalSearchParams<{ id: string; kind?: Kind; parent?: string }>();
@@ -70,6 +74,7 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
   const [subDrafts, setSubDrafts] = useState<{ name: string; icon: string }[]>([]);
   const [subName, setSubName] = useState('');
   const [iconFor, setIconFor] = useState<number | null>(null);
+  const [typesLook, setTypesLook] = useState(devTypesLook);
 
   // the name is saved a moment after typing stops (the keyboard can be hidden without ending the edit),
   // and right away on leaving the screen
@@ -222,6 +227,24 @@ function Editor({ id, parentId, kindParam }: { id: number | null; parentId: numb
               </Tap>
             )}
           </Card>
+        )}
+
+        {id != null && kind === 'expense' && (
+          <>
+            {__DEV__ && (
+              <View style={s.devLooks}>
+                {LOOKS.map((look, i) => (
+                  <Tap
+                    key={look}
+                    onPress={() => setTypesLook((devTypesLook = look))}
+                    style={[s.devLook, typesLook === look && { backgroundColor: c.accent }]}>
+                    <Text style={[s.hint, typesLook === look && { color: c.onAccent }]}>{'ABC'[i]}</Text>
+                  </Tap>
+                ))}
+              </View>
+            )}
+            <CategoryTypes categoryId={id} look={typesLook} />
+          </>
         )}
 
         {id == null && isRoot && (
@@ -400,6 +423,8 @@ const useStyles = makeStyles((c, t) =>
     hint: { ...t.footnote, color: c.muted },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
+    devLooks: { flexDirection: 'row', gap: 6, alignSelf: 'flex-start', marginTop: 8 },
+    devLook: { minWidth: 32, alignItems: 'center', paddingVertical: 4, borderRadius: 8, backgroundColor: c.surfaceAlt },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
   }),
 );

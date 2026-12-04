@@ -213,6 +213,9 @@ export {
   canRemember,
   clearStoreCategory,
   countStoreReceipts,
+  categoryTypes,
+  clearTypeCategory,
+  countTypeClearMoves,
   countTypeMoves,
   isWholeReceipt,
   itemTypeSource,
@@ -225,6 +228,7 @@ export {
   setTransactionCategory,
   setTypeCategory,
   splitReceiptByItems,
+  typeAddresses,
   typeCategoryId,
 } from './autocat';
 // ---------- receipts from QR ----------
