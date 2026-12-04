@@ -89,6 +89,20 @@ export function updateCategory(id: number, patch: { name?: string | null; icon?:
 export const setCategoryArchived = (id: number, archived: boolean) =>
   db.update(categories).set({ archived }).where(eq(categories.id, id)).run();
 
+/**
+ * A subcategory goes under another section of the same kind, at its end (wave 10). Its purchases stay in it,
+ * its types keep going to it; should it go later, they fall to the section it stands in now.
+ */
+export function moveSubcategory(id: number, parentId: number) {
+  db.transaction((t) => {
+    const cat = t.select().from(categories).where(eq(categories.id, id)).get();
+    const parent = t.select().from(categories).where(eq(categories.id, parentId)).get();
+    if (!cat || cat.parentId == null || cat.parentId === parentId || !parent || parent.parentId != null || parent.kind !== cat.kind) return;
+    const last = t.select({ v: max(categories.sortOrder) }).from(categories).where(eq(categories.parentId, parentId)).get()?.v;
+    t.update(categories).set({ parentId, sortOrder: (last ?? -1) + 1 }).where(eq(categories.id, id)).run();
+  });
+}
+
 /** Saves a new display order of siblings. */
 export function reorderCategories(ids: number[]) {
   db.transaction((t) => {

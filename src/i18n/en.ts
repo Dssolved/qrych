@@ -677,6 +677,8 @@ export const en: Resources = {
     typesSimilar: 'Similar by name',
     typesSkip: 'Skip',
     typesDone: 'Done',
+    section: 'Section',
+    sectionPick: 'Which section?',
     deleteMove: 'Move the purchases to',
     deleteMoveOther: 'pick another',
     deleteMovePick: 'Pick a category',

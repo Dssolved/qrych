@@ -675,6 +675,8 @@ export const ru = {
     typesSimilar: 'Похоже по названию',
     typesSkip: 'Пропустить',
     typesDone: 'Готово',
+    section: 'Раздел',
+    sectionPick: 'В какой раздел?',
     deleteMove: 'Перенести покупки в',
     deleteMoveOther: 'выбрать другую',
     deleteMovePick: 'Выбрать категорию',

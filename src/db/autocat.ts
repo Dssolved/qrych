@@ -8,7 +8,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { DICTIONARY_VERSION, guessType } from '@/lib/autocat';
 import { catalogType } from '@/lib/catalogType';
-import { addOnGuess, buildGuessContext, guessItem, isAddOn, type ItemGuess, productKey, productRuleKeys } from '@/lib/itemGuess';
+import { addOnGuess, buildGuessContext, guessItem, isAddOn, type ItemGuess, makeAddressOf, productKey, productRuleKeys } from '@/lib/itemGuess';
 import { PRODUCT_TYPES, type ProductType, typeCategory, typeWithin } from '@/lib/productTypes';
 import { toLocalIso } from '@/lib/dates';
 import type { ParsedItem } from '@/lib/ofd';
@@ -257,14 +257,12 @@ export function typeAddresses(without: number[] = []): Map<ProductType, { catego
   // `without`: as if these categories were gone (deleted or archived)
   const active = activeCategoryIds();
   for (const id of without) active.delete(id);
-  const byKey = new Map<string, number>();
-  for (const c of db.select({ id: categories.id, key: categories.key }).from(categories).all()) if (c.key && active.has(c.id)) byKey.set(c.key, c.id);
+  const addressOf = makeAddressOf(db.select({ id: categories.id, key: categories.key, parentId: categories.parentId }).from(categories).all(), active);
   const rules = new Map<string, number>();
   for (const r of db.select().from(categoryRules).where(like(categoryRules.key, 'type:%')).all()) if (active.has(r.categoryId)) rules.set(r.key.slice(5), r.categoryId);
   const out = new Map<ProductType, { categoryId: number | null; byRule: boolean; template: number | null }>();
   for (const type of Object.keys(PRODUCT_TYPES) as ProductType[]) {
-    const key = typeCategory(type)!;
-    const template = byKey.get(key) ?? byKey.get(key.split('.')[0]) ?? byKey.get('other') ?? null;
+    const template = addressOf(typeCategory(type)) ?? null;
     const rule = rules.get(type);
     out.set(type, rule != null ? { categoryId: rule, byRule: true, template } : { categoryId: template, byRule: false, template });
   }

@@ -10,6 +10,7 @@ import { DeleteChoice, type DeleteMode, TypesGo } from '@/components/CategoryLea
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { CategoryTypes } from '@/components/CategoryTypes';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
+import { Icon } from '@/components/Icon';
 import { KeyboardHideButton } from '@/components/KeyboardHideButton';
 import { SortableList, useDragScrollLock } from '@/components/SortableList';
 import { Tap } from '@/components/Tap';
@@ -20,6 +21,7 @@ import {
   createCategory,
   deleteCategory,
   moveAndDeleteCategory,
+  moveSubcategory,
   reorderCategories,
   setCategoryArchived,
   typesLeaving,
@@ -75,6 +77,7 @@ function Editor({ id, parentId, kindParam, askTypes }: { id: number | null; pare
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
   const [pickingTarget, setPickingTarget] = useState(false);
   const [archiveAsk, setArchiveAsk] = useState(false);
+  const [pickingSection, setPickingSection] = useState(false);
   // a new section is created as a whole: these wait for Create; a subcategory starts with the section's icon
   const [fixedDraft, setFixedDraft] = useState(false);
   const [subDrafts, setSubDrafts] = useState<{ name: string; icon: string }[]>([]);
@@ -191,6 +194,17 @@ function Editor({ id, parentId, kindParam, askTypes }: { id: number | null; pare
             style={s.link}>
             <Text style={s.linkText}>{t('categories.resetName', { name: defaultName })}</Text>
           </Tap>
+        )}
+
+        {/* a subcategory can go under another section (wave 10): its purchases and types go with it */}
+        {id != null && parent && (
+          <Card style={s.list}>
+            <Tap highlight onPress={() => setPickingSection(true)} style={s.toggleRow}>
+              <Text style={s.toggleTitle}>{t('categories.section')}</Text>
+              <Text style={s.sectionValue} numberOfLines={1}>{`${parent.icon} ${cats.name(parent.id)}`}</Text>
+              <Icon name="chevronRight" size={22} color={c.faint} />
+            </Tap>
+          </Card>
         )}
 
         <Text style={s.section}>{t('categories.icon')}</Text>
@@ -420,6 +434,26 @@ function Editor({ id, parentId, kindParam, askTypes }: { id: number | null; pare
         }}>
         <TypesGo leaving={leaving} />
       </ConfirmSheet>
+      <BottomSheet visible={pickingSection} onClose={() => setPickingSection(false)} title={<Text style={s.section}>{t('categories.sectionPick')}</Text>}>
+        <Card style={s.list}>
+          {cats.roots(kind).map((root) => (
+            <Tap
+              key={root.id}
+              highlight
+              onPress={() => {
+                if (id != null) moveSubcategory(id, root.id);
+                setPickingSection(false);
+              }}
+              style={s.subDraft}>
+              <EmojiTile emoji={root.icon} colorKey={cats.colorKey(root.id)} size={38} />
+              <Text style={s.toggleTitle} numberOfLines={1}>
+                {cats.name(root.id)}
+              </Text>
+              {root.id === parentId && <Icon name="check" size={22} color={c.text} />}
+            </Tap>
+          ))}
+        </Card>
+      </BottomSheet>
       <IconSheet
         visible={iconFor != null}
         kind={kind}
@@ -468,6 +502,7 @@ const useStyles = makeStyles((c, t) =>
     hint: { ...t.footnote, color: c.muted },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
     toggleTitle: { ...t.body, fontWeight: '500', color: c.text, flex: 1 },
+    sectionValue: { ...t.body, color: c.muted, flexShrink: 1 },
     subDraft: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
   }),
 );
