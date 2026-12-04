@@ -46,7 +46,8 @@ describe('categories for the MM import (migration 0008)', () => {
       .map((r) => r.key);
     expect(subs).toEqual(['transport.public', 'transport.taxi', 'transport.tickets']);
     const income = db.prepare("SELECT key FROM categories WHERE kind = 'income' AND parent_id IS NULL ORDER BY sort_order").all().map((r) => r.key);
-    expect(income).toEqual(['income.salary', 'income.scholarship', 'income.family', 'income.deposit', 'income.other']);
+    // with the income of template v3 (0020) around them
+    expect(income).toEqual(['income.salary', 'income.side', 'income.scholarship', 'income.family', 'income.deposit', 'income.cashback', 'income.sale', 'income.other']);
   });
 
   it('runs twice without duplicates', () => {
@@ -55,7 +56,7 @@ describe('categories for the MM import (migration 0008)', () => {
       if (stmt.trim()) db.exec(stmt);
     }
     expect(db.prepare("SELECT count(*) n FROM categories WHERE key IN ('transport.tickets', 'income.family')").get()).toEqual({ n: 2 });
-    expect(db.prepare("SELECT sort_order FROM categories WHERE key = 'income.other'").get()).toEqual({ sort_order: 4 });
+    expect(db.prepare("SELECT sort_order FROM categories WHERE key = 'income.other'").get()).toEqual({ sort_order: 7 });
   });
 });
 

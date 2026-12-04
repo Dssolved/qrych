@@ -57,8 +57,11 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   honey: ['мед ', 'мед.', 'мёд'],
   canned: ['консерв', 'горошек', 'оливк', 'маслин', 'томатная паста', 'паста томат', 'кукуруза консерв'],
   tea: ['чай', 'tea', 'greenfield', 'lipton', 'пиала', 'piala', 'тess', 'tess', 'ахмад', 'ahmad', 'шай', 'сенча', 'улун', 'пуэр', 'матча', 'matcha', 'масала'],
-  coffee: ['кофе', 'coffee', 'nescafe', 'какао', 'капучино', 'латте',
-    // café drinks
+  // coffee to make at home; a sachet «Капучино 3в1» is this too, not a café cup
+  coffee: ['кофе', 'coffee', 'nescafe', 'какао', '!3в1', '!3 в 1', '!кофе раствор', '!кофейный напиток'],
+  // a cup at a coffee shop; the catalog knows packaged coffee by its code, so with a catalog card this
+  // reads as coffee (catalogType)
+  coffee_drink: ['капучино', 'латте',
     'флэт уайт', 'флет уайт', 'flat white', 'раф ', 'раф-', 'американо', 'americano', 'эспрессо', 'espresso', 'макиато',
     'macchiato', 'мокко', 'мокка', 'mocha', 'глясе', 'фраппе', 'frappe', 'колд брю', 'cold brew', 'лунго', 'ристретто',
     'кортадо', 'cappuccino', 'latte',
@@ -72,7 +75,11 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
     '!холодный чай', 'fuse tea', 'ice tea', 'icetea',
   ],
   energy_drink: ['энергет', 'қуаттандырғыш', 'red bull', 'adrenaline', 'burn', 'flash up'],
-  alcohol: ['пиво', 'вино ', 'водка', 'коньяк', 'виски', 'шампанск'],
+  // ТН ВЭД and catalog cards checked 2026-12-04 (docs/CATEGORIES.md «Что проверено»)
+  beer: ['!пиво', ' эль ', 'лагер', 'сыра '],
+  wine: ['!вино ', '!вино.', 'вина ', 'шампанск', 'игрист', 'вермут', 'сидр', 'портвейн', 'мартини', 'просекко'],
+  spirits: ['!водка', '!коньяк', 'виски', 'whisky', 'бренди', 'текил', 'ликер', ' ром ', ' джин ', 'арақ'],
+  alcohol: ['алкогол', 'слабоалкогол'],
   chocolate: ['шоколад', 'батончик', 'батончиг', 'бат.', 'snickers', 'mars', 'twix', 'kitkat', 'kit kat', 'bounty', 'milky way', 'kinder', 'киндер'],
   cookies: ['!печенье', 'печень', 'вафл', 'пряник', 'крекер', 'галет'],
   candy: ['конфет', 'мармелад', 'зефир', 'халва', 'леденц', 'chupa', 'карамел', 'пастил'],
@@ -83,7 +90,9 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   ],
   snacks: ['чипс', 'сухарик', 'попкорн', 'кириешк'],
   jam: ['сгущ', 'варенье', 'джем', 'нутелл', 'nutella', 'повидл'],
-  protein: ['без сахар', 'протеинов', 'protein', 'bombbar', 'fitkit', 'fit kit', 'snaq'],
+  protein: ['без сахар', 'протеинов', 'protein bar', 'bombbar', 'fitkit', 'fit kit', 'snaq'],
+  // protein in a jar, creatine: «протеин » and «protein » with the space, so a «протеиновый батончик» stays a bar
+  sport_nutrition: ['протеин ', 'protein ', 'креатин', 'creatine', 'гейнер', 'gainer', 'bcaa', 'изолят', 'сывороточн', 'whey', 'л-карнитин', 'l-carnitin', 'аминокисл'],
   semis: ['пельмен', 'вареник', 'манты', 'хинкал', 'наггетс', 'полуфабрикат', 'блинчик', 'чебурек', 'замороженн', 'зам.'],
   ready_meal: [
     'пюре', 'картоп езбе', 'котлет', 'котл.', 'плов', 'сэндвич', 'сендвич', 'sandwich',
@@ -108,7 +117,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
   ],
   care: [
     'шампун', 'бальзам для волос', 'гель для душа', 'мыло', 'зубн', 'дезодорант', 'антиперсп', 'крем', 'бритв', 'лезви', 'скраб',
-    'прокладк', 'тампон', 'ватн', 'подгузн', 'лосьон', 'colgate', 'blend-a-med', 'nivea', 'dove', 'gillette',
+    'прокладк', 'тампон', 'ватн', 'лосьон', 'краска для волос', 'карандаш для', 'colgate', 'blend-a-med', 'nivea', 'dove', 'gillette',
   ],
   medicine: [
     'таблет', 'капсул', 'сироп', 'мазь', 'капли', 'ибупрофен', 'парацетамол', 'нурофен', 'цитрамон', 'аспирин',
@@ -130,13 +139,27 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
     'упоры', 'ракетк', 'бутылк',
   ],
   accessories: ['часы', 'ремешок', 'ремешк', 'очки', 'зонт', 'чехол', 'четки'],
-  books: ['книга', 'книги'],
+  books: ['!книга', '!книги'],
   toys: ['игрушк', 'конструктор'],
+  tools: [
+    'отвертк', 'шуруповерт', 'дрель', 'перфоратор', 'молоток', 'плоскогубц', 'пассатиж', 'рулетк', 'гаечн', 'ключ рожков',
+    'саморез', 'шуруп', 'дюбел', 'гвозд', 'изолент', 'малярн', 'краска', 'шпател', 'шпаклев', 'валик', 'ножовк', 'стройматериал',
+  ],
+  // fuel at a filling station; «Бензин АИ-95» once came with a furniture code: the name wins (catalogType)
+  fuel: ['!бензин', 'аи-92', 'аи-95', 'аи-98', 'аи-100', 'аи 92', 'аи 95', 'аи 98', 'аи92', 'аи95', 'аи98', 'дизел', 'дизтоплив', 'дт-', 'пропан'],
+  car_goods: ['моторн', 'антифриз', 'тосол', 'омывател', 'незамерзайк', 'тормозная жидк', 'автошампун', 'стеклоочист', 'автомобильн'],
+  // the "!" beats «пюре» (a dish) and the fruit it is made of
+  baby_food: ['!детское пюре', '!пюре детск', '!детское питан', '!детская смес', '!смесь детск', '!смесь молочн', '!молочная смесь', '!каша детск', '!детская каш', 'нутрилон', 'nutrilon', 'малютка', 'агуша', 'фрутоняня', 'gerber', 'hipp', 'humana', 'semper'],
+  diapers: ['!подгузн', 'pampers', 'huggies', 'merries', 'libero', 'пеленк'],
+  pet_food: ['!корм ', '!корм.', 'whiskas', 'felix', 'pedigree', 'kitekat', 'friskies', 'purina', 'royal canin', 'sheba', 'chappi'],
+  // «наполнитель» alone is also a pastry filling and a bumper part: only for a cat's tray
+  pet_goods: ['наполнитель для', 'наполнитель д/', 'кошачий туалет', 'лоток для', 'когтеточк', 'ошейник', 'поводок', 'шлейк', 'игрушка для кош', 'игрушка для соб'],
+  stationery: ['тетрад', 'ручка шарик', 'ручка гел', 'карандаш', 'ластик', 'маркер', 'текстовыдел', 'линейк', 'блокнот', 'скрепк', 'степлер', 'фломастер', 'пенал', 'дневник школ', 'клей-карандаш'],
   tobacco: ['сигарет', 'табак', 'heets', 'iqos'],
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 13;
+export const DICTIONARY_VERSION = 14;
 
 // What decides, strongest first (DECISIONS «Раскладка: пока без внешней модели»):
 // 1. a dish form — «… в тесте» is pastry whatever is inside, «… по-тайски» a dish;

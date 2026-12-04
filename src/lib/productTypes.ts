@@ -35,21 +35,26 @@ export const PRODUCT_TYPES = {
   honey: 'food.grocery',
   canned: 'food.grocery',
   tea: 'food.tea',
-  coffee: 'food.drinks',
+  coffee: 'food.tea', // beans, ground, instant, 3-in-1 sachets: coffee to make at home
+  coffee_drink: 'cafe.coffee', // a cup at a coffee shop: cappuccino, latte, flat white
   water: 'food.drinks',
   juice: 'food.drinks',
   soft_drink: 'food.drinks', // sodas, lemonades, iced tea, kvass
   energy_drink: 'food.drinks',
-  alcohol: 'food.drinks',
+  beer: 'food.alcohol', // beer and cider-like malt drinks
+  wine: 'food.alcohol', // wine, sparkling, vermouth, cider
+  spirits: 'food.alcohol', // vodka, cognac, whisky
+  alcohol: 'food.alcohol', // alcohol of a kind we cannot tell
   chocolate: 'food.sweets',
   cookies: 'food.sweets',
   candy: 'food.sweets',
   gum: 'food.sweets',
   ice_cream: 'food.sweets',
   cakes: 'food.sweets',
-  snacks: 'food.sweets',
+  snacks: 'food.nosugar', // chips, crackers, seeds: «Снеки»
   jam: 'food.sweets',
-  protein: 'food.nosugar',
+  protein: 'food.nosugar', // protein bars, eaten as a snack
+  sport_nutrition: 'health.sport', // protein powder, creatine, gainer: bought for training
   semis: 'food.semis',
   ready_meal: 'cafe.ready',
   fast_food: 'cafe.fastfood',
@@ -59,6 +64,18 @@ export const PRODUCT_TYPES = {
   kitchenware: 'household.kitchen',
   household_goods: 'household.goods',
   furniture: 'household.furniture',
+  tools: 'household.repair',
+  // car
+  fuel: 'auto.fuel',
+  car_goods: 'auto.service', // motor oil, antifreeze, washer fluid
+  // kids and pets
+  baby_food: 'kids.food',
+  diapers: 'kids.diapers',
+  toys: 'kids.toys',
+  pet_food: 'pets.food',
+  pet_goods: 'pets.goods', // litter, trays, leashes
+  // study
+  stationery: 'edu.stationery',
   // health
   medicine: 'health.medicine',
   care: 'health.care',
@@ -71,7 +88,6 @@ export const PRODUCT_TYPES = {
   accessories: 'things.misc',
   // leisure and the rest
   books: 'fun.books',
-  toys: 'gifts',
   tobacco: 'other',
 } as const satisfies Record<string, string>;
 

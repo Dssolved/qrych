@@ -180,8 +180,8 @@ describe('an add-on line of a café («-Без сиропа»)', () => {
 
   it('goes where the line above it went, and follows it when that line is moved', () => {
     const [drink, addOn] = coffee();
-    expect(item(drink)).toMatchObject({ c: catId('food.drinks'), type: 'coffee' });
-    expect(item(addOn)).toMatchObject({ c: catId('food.drinks'), s: 'dict', type: null });
+    expect(item(drink)).toMatchObject({ c: catId('cafe.coffee'), type: 'coffee_drink' });
+    expect(item(addOn)).toMatchObject({ c: catId('cafe.coffee'), s: 'dict', type: null });
     r.setItemCategory(drink, A, false);
     expect(item(addOn)).toMatchObject({ c: A, s: 'rule' });
   });

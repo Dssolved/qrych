@@ -100,7 +100,7 @@ describe('Money Manager mapping', () => {
     expect(keyOf(op(C.foodOther))).toBe('food');
     expect(keyOf(op(CAFE))).toBe('cafe');
     expect(keyOf(op(C.fastfood))).toBe('cafe.fastfood');
-    expect(keyOf(op(C.narxoz))).toBe('cafe.narxoz');
+    expect(keyOf(op(C.narxoz))).toBe('cafe.canteen');
     expect(keyOf(op(C.ready))).toBe('cafe.ready');
     expect(keyOf(op(C.bus))).toBe('transport.public');
     expect(keyOf(op(C.taxi))).toBe('transport.taxi');

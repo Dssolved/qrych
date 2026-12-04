@@ -244,7 +244,7 @@ export function splitReceiptByItems(txId: number) {
 
 // ---------- learning by type and by store (DECISIONS «Автокатегории: Нацкаталог и типы товара») ----------
 
-/** The category a type goes to now: the user's rule for it, else its default (or that section, if archived). */
+/** The category a type goes to now: the user's rule for it, else its default (or that section, or «Другое»). */
 export function typeCategoryId(type: ProductType): number | null {
   const rule = db.select().from(categoryRules).where(eq(categoryRules.key, `type:${type}`)).get();
   const active = activeCategoryIds();
@@ -255,7 +255,9 @@ export function typeCategoryId(type: ProductType): number | null {
   const id = byKey(key);
   if (id != null && active.has(id)) return id;
   const root = byKey(key.split('.')[0]);
-  return root != null && active.has(root) ? root : null;
+  if (root != null && active.has(root)) return root;
+  const other = byKey('other');
+  return other != null && active.has(other) ? other : null;
 }
 
 /** Where an item's type came from, for «Тип: Соки · Нацкаталог». */

@@ -175,3 +175,85 @@ describe('products migration', () => {
     expect(db.prepare('SELECT attempts FROM products').get()).toEqual({ attempts: 0 });
   });
 });
+
+describe('category template v3 migration (0020)', () => {
+  const key = (db: DatabaseSync, k: string) => db.prepare('SELECT id, parent_id, name, renamed, icon, sort_order FROM categories WHERE key = ?').get(k) as
+    | { id: number; parent_id: number | null; name: string; renamed: number; icon: string; sort_order: number }
+    | undefined;
+
+  /** An installed app on 0019 with operations: what the user had and made. */
+  function installed() {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    migrate(db, 0, 19);
+    db.exec("INSERT INTO transactions (id, kind, source, occurred_at, total) VALUES (1, 'expense', 'manual', '2026-11-02T12:00:00', 80000)");
+    db.exec("INSERT INTO transactions (id, kind, source, occurred_at, total, store_name) VALUES (2, 'expense', 'manual', '2026-11-03T12:00:00', 80000, 'Столовая у дома')");
+    const item = db.prepare('INSERT INTO items (transaction_id, name, price, sum, category_id) VALUES (?, ?, 1, 1, ?)');
+    item.run(1, '', id(db, 'cafe.narxoz'));
+    item.run(2, '', id(db, 'cafe.narxoz'));
+    // a renamed built-in, an own «Алкоголь» under «Продукты», a deleted (unused, so gone) section, a rule for all alcohol
+    db.exec("UPDATE categories SET name = 'Рыбка', renamed = 1 WHERE key = 'food.fish'");
+    db.prepare("INSERT INTO categories (parent_id, kind, name, icon, sort_order) VALUES (?, 'expense', 'Алкоголь', '🍺', 20)").run(id(db, 'food'));
+    db.exec("DELETE FROM categories WHERE parent_id = (SELECT id FROM categories WHERE key = 'household'); DELETE FROM categories WHERE key = 'household'");
+    db.exec(`INSERT INTO category_rules (key, category_id) VALUES ('type:alcohol', ${id(db, 'food.drinks')})`);
+    return db;
+  }
+
+  it('keeps what the user made and adds the new ones where they never were', () => {
+    const db = installed();
+    const ownAlcohol = (db.prepare("SELECT id FROM categories WHERE name = 'Алкоголь'").get() as { id: number }).id;
+    migrate(db, 20, 20);
+    // «Столовая Нархоза» is the general «Столовая»; the place goes to «Где» only where it was empty
+    expect(key(db, 'cafe.narxoz')).toBeUndefined();
+    expect(key(db, 'cafe.canteen')).toMatchObject({ name: 'Canteen', icon: '🍲' });
+    expect(db.prepare('SELECT store_name s FROM transactions ORDER BY id').all()).toEqual([{ s: 'Нархоз' }, { s: 'Столовая у дома' }]);
+    // the own «Алкоголь» takes the key, no twin; a renamed built-in keeps its name
+    expect(key(db, 'food.alcohol')).toMatchObject({ id: ownAlcohol, name: 'Алкоголь', renamed: 1, icon: '🍺' });
+    expect(db.prepare("SELECT count(*) n FROM categories WHERE name IN ('Алкоголь', 'Alcohol')").get()).toEqual({ n: 1 });
+    expect(key(db, 'food.fish')).toMatchObject({ name: 'Рыбка', renamed: 1 });
+    expect(key(db, 'food.tea')).toMatchObject({ name: 'Tea and coffee' });
+    // the deleted section stays deleted, its new subcategory does not come
+    expect(key(db, 'household')).toBeUndefined();
+    expect(key(db, 'household.repair')).toBeUndefined();
+    // installed apps keep the brands and get no new subscriptions
+    expect(key(db, 'subs.claude')).toBeDefined();
+    expect(key(db, 'subs.music')).toBeUndefined();
+    // new sections at the end of the user's order, new subcategories at the end of theirs
+    const lastSection = (db.prepare("SELECT max(sort_order) m FROM categories WHERE parent_id IS NULL AND kind = 'expense' AND key NOT IN ('auto', 'kids', 'pets', 'edu', 'finance')").get() as { m: number }).m;
+    expect(['auto', 'kids', 'pets', 'edu', 'finance'].map((k) => key(db, k)!.sort_order)).toEqual([1, 2, 3, 4, 5].map((n) => lastSection + n));
+    expect(key(db, 'cafe.coffee')).toMatchObject({ parent_id: id(db, 'cafe'), sort_order: 4 });
+    expect(key(db, 'kids.toys')).toMatchObject({ parent_id: id(db, 'kids') });
+    // «весь алкоголь сюда» holds for the finer types
+    expect(db.prepare("SELECT key, category_id c FROM category_rules WHERE key LIKE 'type:%' ORDER BY key").all()).toEqual(
+      ['type:alcohol', 'type:beer', 'type:spirits', 'type:wine'].map((k) => ({ key: k, c: id(db, 'food.drinks') })),
+    );
+  });
+
+  it('an own section of the name takes the key when its section has none', () => {
+    const db = installed();
+    db.exec("DELETE FROM categories WHERE name = 'Алкоголь'");
+    db.exec("INSERT INTO categories (kind, name, icon, color, sort_order) VALUES ('expense', 'Алкоголь', '🍷', 'spare.rose', 30)");
+    migrate(db, 20, 20);
+    expect(key(db, 'food.alcohol')).toMatchObject({ parent_id: null, name: 'Алкоголь', renamed: 1 });
+  });
+
+  it('runs again without changing anything', () => {
+    const db = installed();
+    migrate(db, 20, 20);
+    const once = db.prepare('SELECT * FROM categories ORDER BY id').all();
+    const rules = db.prepare('SELECT * FROM category_rules ORDER BY key').all();
+    migrate(db, 20, 20);
+    expect(db.prepare('SELECT * FROM categories ORDER BY id').all()).toEqual(once);
+    expect(db.prepare('SELECT * FROM category_rules ORDER BY key').all()).toEqual(rules);
+  });
+
+  it('a fresh install gets the template: general subscriptions, the template order', () => {
+    const db = new DatabaseSync(':memory:');
+    migrate(db, 0, 20);
+    expect(key(db, 'subs.claude')).toBeUndefined();
+    expect(db.prepare("SELECT key FROM categories WHERE parent_id = (SELECT id FROM categories WHERE key = 'subs') ORDER BY sort_order").all().map((r) => r.key)).toEqual(['subs.music', 'subs.apps']);
+    expect(db.prepare("SELECT key FROM categories WHERE parent_id IS NULL AND kind = 'expense' ORDER BY sort_order").all().map((r) => r.key)).toEqual([
+      'food', 'cafe', 'housing', 'subs', 'household', 'transport', 'auto', 'health', 'things', 'kids', 'pets', 'edu', 'fun', 'finance', 'gifts', 'other',
+    ]);
+  });
+});

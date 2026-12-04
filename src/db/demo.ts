@@ -203,7 +203,7 @@ const PRODUCTS = [
   'Шоколад', 'Вода 1,5 л', 'Пакет', 'Средство для посуды', 'Зубная паста', 'Сок яблочный', 'Творог 5%', 'Колбаса',
 ];
 const MANUAL_KEYS: [key: string, minTenge: number, maxTenge: number][] = [
-  ['cafe.fastfood', 1200, 4500], ['cafe.restaurants', 4000, 18000], ['cafe.narxoz', 800, 2500], ['transport.taxi', 900, 4000],
+  ['cafe.fastfood', 1200, 4500], ['cafe.restaurants', 4000, 18000], ['cafe.canteen', 800, 2500], ['transport.taxi', 900, 4000],
   ['transport.public', 200, 400], ['health.medicine', 1500, 9000], ['fun.games', 2000, 15000], ['things.clothes', 6000, 40000],
   ['household.chemicals', 900, 5000], ['gifts', 5000, 30000],
 ];

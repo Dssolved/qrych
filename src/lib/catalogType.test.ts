@@ -49,6 +49,48 @@ describe('catalog type', () => {
   });
 });
 
+// codes and names of real catalog cards, 2026-12-04 (docs/CATEGORIES.md «Что проверено»)
+describe('the finer types of template v3', () => {
+  it('beer, wine and spirits by their codes', () => {
+    expect(tnvedType('2203000100')).toBe('beer');
+    expect(tnvedType('2204218300')).toBe('wine');
+    expect(tnvedType('2206005100')).toBe('wine'); // cider
+    expect(tnvedType('2208601100')).toBe('spirits');
+    expect(catalogType(card({ categories: ['Продукты пищевые/Напитки', 'Напитки', 'Алкогольные напитки', 'Пиво'], tnved: '2203001000' }))).toBe('beer');
+  });
+
+  it('children, pets, study, tools, a car by their codes', () => {
+    expect(tnvedType('1901100000')).toBe('baby_food');
+    expect(tnvedType('1602100010')).toBe('baby_food'); // meat purée for children, not canned meat
+    expect(tnvedType('1602501000')).toBe('canned_meat');
+    expect(tnvedType('2309109000')).toBe('pet_food');
+    expect(tnvedType('4820200000')).toBe('stationery');
+    expect(tnvedType('9608101000')).toBe('stationery');
+    expect(tnvedType('8205400000')).toBe('tools');
+    expect(tnvedType('8467211000')).toBe('tools');
+    expect(tnvedType('2710124500')).toBe('fuel');
+    expect(tnvedType('2710198200')).toBe('car_goods');
+    // 9619 holds pads as well as diapers: the name decides
+    expect(tnvedType('9619008901')).toBeNull();
+  });
+
+  it('a name that says it outright beats a wrong code of the seller', () => {
+    expect(catalogType(card({ name: 'ПИВО ИРБИС', tnved: '2202100000' }))).toBe('beer');
+    expect(catalogType(card({ name: 'ВОДКА', tnved: '2106102000' }))).toBe('spirits');
+    expect(catalogType(card({ name: 'Бензин АИ-95', tnved: '9403208009' }))).toBe('fuel');
+    expect(catalogType(card({ name: 'Смесь детская молочная NAN 1 Optipro', tnved: '1901901100' }))).toBe('baby_food');
+    expect(catalogType(card({ name: 'Подгузники детские' }))).toBe('diapers');
+    expect(catalogType(card({ name: 'Протеин 80+ Ваниль 500 гр', tnved: '2106909808' }))).toBe('sport_nutrition');
+    // other names still give way to the code
+    expect(catalogType(card({ name: 'ФАСОЛЬ ДЕМО КРАСНАЯ 400ГР Ж/Б', tnved: '2005510000' }))).toBe('canned');
+  });
+
+  it('a café drink with a catalog card is a sachet: coffee to make at home', () => {
+    expect(catalogType(card({ name: 'Капучино Французская ваниль 1кг', tnved: '2101129201' }))).toBe('coffee');
+    expect(catalogType(card({ name: 'Латте', categories: ['Продукты пищевые/Напитки', 'Напитки', 'Латте'] }))).toBe('coffee');
+  });
+});
+
 describe('product types', () => {
   it('every type goes to a built-in category', () => {
     const keys = new Set(DEFAULT_CATEGORIES.map((c) => c.key));

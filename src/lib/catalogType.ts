@@ -13,7 +13,8 @@ export type CatalogCard = {
   categories: string[];
 };
 
-// ТН ВЭД by the longest matching prefix (6, 4 or 2 digits). Codes too broad to tell a type
+// ТН ВЭД by the longest matching prefix (8, 6, 4 or 2 digits); the codes of 2026-12-04 checked against the
+// ТН ВЭД ЕАЭС reference and real catalog cards (docs/CATEGORIES.md «Что проверено»). Codes too broad to tell a type
 // (2106 "food preparations" holds both gum and protein bars) are left out: the name decides.
 const TNVED: Record<string, ProductType> = {
   '0201': 'meat', '0202': 'meat', '0203': 'meat', '0204': 'meat', '0205': 'meat', '0206': 'meat', '0208': 'meat', '0209': 'meat',
@@ -28,22 +29,27 @@ const TNVED: Record<string, ProductType> = {
   '0901': 'coffee', '0902': 'tea', '09': 'spices',
   '10': 'groats', '1101': 'flour', '1102': 'flour', '1103': 'groats', '1104': 'groats',
   '15': 'oil',
-  '1601': 'sausage', '1602': 'canned_meat', '1604': 'fish', '1605': 'seafood',
+  '1601': 'sausage', '1602': 'canned_meat', '160210': 'baby_food', '1604': 'fish', '1605': 'seafood',
   '1701': 'sugar', '1704': 'candy', '170410': 'gum',
   '1806': 'chocolate',
-  '1902': 'pasta', '190220': 'semis', '1904': 'groats',
+  '190110': 'baby_food', '1902': 'pasta', '190220': 'semis', '1904': 'groats',
   '1905': 'bread', '190520': 'cookies', '190531': 'cookies', '190532': 'cookies',
   '20': 'canned', '2007': 'jam', '2008': 'canned', '200811': 'nuts', '200819': 'nuts',
   '2009': 'juice',
   '2101': 'coffee', '2103': 'sauces', '2104': 'canned', '2105': 'ice_cream',
-  '2201': 'water', '2202': 'soft_drink', '2203': 'alcohol', '2204': 'alcohol', '2205': 'alcohol', '2206': 'alcohol', '2208': 'alcohol',
+  '2201': 'water', '2202': 'soft_drink', '2203': 'beer', '2204': 'wine', '2205': 'wine', '2206': 'wine', '2208': 'spirits',
+  '2309': 'pet_food',
   '24': 'tobacco',
+  '271012': 'fuel', '27101982': 'car_goods',
   '2501': 'spices',
   '3003': 'medicine', '3004': 'medicine', '3005': 'medicine', '3006': 'medicine',
   '3303': 'care', '3304': 'care', '3305': 'care', '3306': 'care', '3307': 'care', '3401': 'care',
   '3402': 'cleaning',
   '3923': 'bags', '3924': 'kitchenware',
   '4818': 'household_goods',
+  // 9619 (diapers) also holds pads: diapers go by their name
+  '4820': 'stationery', '9608': 'stationery', '9609': 'stationery',
+  '8205': 'tools', '8467': 'tools',
   '4901': 'books',
   '61': 'clothes', '62': 'clothes', '64': 'shoes',
   '6911': 'kitchenware', '6912': 'kitchenware', '7013': 'kitchenware', '7323': 'kitchenware',
@@ -61,7 +67,7 @@ export function tnvedType(code: string | null | undefined): ProductType | null {
   const digits = (code ?? '').replace(/\D/g, '');
   // the catalog drops a leading zero now and then: "407210000" is 0407 21 000 0 (eggs)
   const full = digits.length === 9 ? `0${digits}` : digits;
-  for (const len of [6, 4, 2]) {
+  for (const len of [8, 6, 4, 2]) {
     const type = full.length >= len ? TNVED[full.slice(0, len)] : undefined;
     if (type) return type;
   }
@@ -80,14 +86,21 @@ export function catalogType(card: CatalogCard): ProductType | null {
   for (const name of card.categories.slice(-2).reverse()) {
     const key = name.trim().toLowerCase();
     const type = CATEGORIES[key] ?? guessType(key);
-    if (type) return type;
+    if (type) return asPackaged(type);
   }
   // a bakery or a café codes its pastry and dishes as it likes («Сосиска в тесте», «Эклер ванильный» —
   // 1806, chocolate, at a bakery 2026-11-17): a name whose head names prepared food wins over the code.
   // Only prepared food: elsewhere the code knows better («ФАСОЛЬ … Ж/Б» is canned, not dry beans)
   const named = card.name ? scoreType(card.name) : null;
-  if (named && named.score >= HEAD_SCORE && PREPARED.has(named.type)) return named.type;
-  return tnvedType(card.tnved) ?? named?.type ?? null;
+  if (named && named.score >= HEAD_SCORE && (PREPARED.has(named.type) || SAID_PLAINLY.has(named.type))) return named.type;
+  return asPackaged(tnvedType(card.tnved) ?? named?.type ?? null);
 }
+
+/** A catalog card is a packaged product: a «Капучино» that has one is a sachet, coffee to make at home. */
+const asPackaged = (type: ProductType | null): ProductType | null => (type === 'coffee_drink' ? 'coffee' : type);
+
+// what a name says outright and a seller's code gets wrong: «ПИВО ИРБИС» with the code of soft drinks,
+// vodka with 2106 («food preparations»), «Бензин АИ-95» with a furniture code (catalog cards, 2026-12-04)
+const SAID_PLAINLY = new Set<ProductType>(['beer', 'wine', 'spirits', 'fuel', 'baby_food', 'diapers', 'pet_food', 'sport_nutrition']);
 
 const PREPARED = new Set<ProductType>(['bread', 'cakes', 'ready_meal', 'fast_food', 'semis']);

@@ -101,7 +101,7 @@ const TABLE: Record<string, Section> = {
   'canteen cafe fast food': {
     kind: 'expense',
     self: 'cafe',
-    subs: { 'fast food': 'cafe.fastfood', 'narxoz canteen': 'cafe.narxoz', 'ready meals': 'cafe.ready', other: 'cafe' },
+    subs: { 'fast food': 'cafe.fastfood', 'narxoz canteen': 'cafe.canteen', 'ready meals': 'cafe.ready', other: 'cafe' },
   },
   transport: {
     kind: 'expense',
