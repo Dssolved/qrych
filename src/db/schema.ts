@@ -26,7 +26,8 @@ export type AccountType = 'card' | 'cash' | 'deposit';
 /** mm: imported from Money Manager (DECISIONS «Импорт из Money Manager») */
 /** group: a named group of other operations, which point at it with parent_id */
 /** kaspi: a Kaspi push confirmed in the Inbox (DECISIONS «Пуши Kaspi: Входящие, всё с подтверждением») */
-export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group' | 'kaspi';
+/** adjust: «Поправить остаток» — the difference between an account's real balance and the app's (wave 11) */
+export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group' | 'kaspi' | 'adjust';
 export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */

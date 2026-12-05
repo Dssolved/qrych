@@ -211,7 +211,7 @@ export default function TransactionScreen() {
     <>
       <Stack.Screen
         options={{
-          title: isReceipt ? t('tx.receipt') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
+          title: isReceipt ? t('tx.receipt') : tx.source === 'adjust' ? t('accounts.adjustRow') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
           headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />

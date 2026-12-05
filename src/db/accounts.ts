@@ -5,7 +5,8 @@ import { toLocalIso } from '@/lib/dates';
 
 import { counted, itemPaid } from './analytics';
 import { db } from './client';
-import { type Account, type AccountType, accounts, bankNotifications, items, type Transaction, transactions } from './schema';
+import { ON_DEMAND_KEYS } from './defaultCategories';
+import { type Account, type AccountType, accounts, bankNotifications, categories, items, type Transaction, transactions } from './schema';
 
 export type AccountDraft = {
   name: string;
@@ -271,4 +272,54 @@ export function saveTransfer(input: TransferInput, id?: number, pushId?: number)
     if (pushId != null) t.update(bankNotifications).set({ state: 'done', transactionId: txId }).where(eq(bankNotifications.id, pushId)).run();
     return txId;
   });
+}
+
+// ---------- «Поправить остаток» (step 6) ----------
+
+/** The built-in «Не записано» of each kind: where a balance's correction goes. */
+export const UNRECORDED_KEYS = ON_DEMAND_KEYS.unrecorded;
+
+type Tx2 = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * «Не записано», made at the first correction and not before (who keeps no accounts never sees it). Archived from
+ * the start: nothing is put there by hand, so it stays out of the pickers, and is seen in history and stats as any
+ * archived category. One deleted (a reset of categories) comes back.
+ */
+function unrecordedCategory(t: Tx2, kind: 'expense' | 'income'): number {
+  const key = UNRECORDED_KEYS[kind];
+  const found = t.select({ id: categories.id, deleted: categories.deleted }).from(categories).where(eq(categories.key, key)).get();
+  if (found) {
+    if (found.deleted) t.update(categories).set({ deleted: false }).where(eq(categories.id, found.id)).run();
+    return found.id;
+  }
+  const last = t.select({ v: max(categories.sortOrder) }).from(categories).where(and(eq(categories.kind, kind), isNull(categories.parentId))).get()?.v;
+  return t
+    .insert(categories)
+    .values({ key, kind, name: 'Unrecorded', icon: '❔', sortOrder: (last ?? -1) + 1, archived: true })
+    .returning({ id: categories.id })
+    .get().id;
+}
+
+/**
+ * The real balance typed in: the difference becomes an operation in «Не записано» on this account, now — less than
+ * the app thought is an expense (what went unrecorded), more is income. Seen in the stats on purpose: a month's total
+ * would be off by it otherwise. Returns the operation and the difference, or null when there is none.
+ */
+export function adjustBalance(accountId: number, actual: number): { id: number; diff: number } | null {
+  const diff = actual - (accountBalances().get(accountId) ?? 0);
+  if (diff === 0) return null;
+  const kind = diff < 0 ? ('expense' as const) : ('income' as const);
+  const amount = Math.abs(diff);
+  const id = db.transaction((t) => {
+    const categoryId = unrecordedCategory(t, kind);
+    const txId = t
+      .insert(transactions)
+      .values({ kind, source: 'adjust', status: 'ok', occurredAt: toLocalIso(new Date()), total: amount, accountId })
+      .returning({ id: transactions.id })
+      .get().id;
+    t.insert(items).values({ transactionId: txId, position: 0, name: '', price: amount, sum: amount, categoryId, categorySource: 'user' }).run();
+    return txId;
+  });
+  return { id, diff };
 }

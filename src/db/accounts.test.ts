@@ -442,3 +442,46 @@ describe('a transfer', () => {
     expect(repo.getTransaction(id)).toBeUndefined();
   });
 });
+
+describe('«Поправить остаток»', () => {
+  beforeEach(() => {
+    for (const t of ['items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+    sqlite.exec("DELETE FROM categories WHERE key IN ('unrecorded', 'income.unrecorded')");
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9, 0, 0) });
+  });
+  afterEach(() => vi.useRealTimers());
+  const make = () => acc.createAccount({ name: 'Gold', icon: '💳', type: 'card', openingBalance: 1000000, rate: null, spendable: true, kaspiNumber: null });
+  const at = (h: number) => vi.setSystemTime(new Date(2026, 11, 5, h, 0, 0));
+
+  it('less than the app thought: an expense in «Не записано», seen in the stats; the balance is the real one', () => {
+    const id = make();
+    at(10);
+    const done = acc.adjustBalance(id, 957000)!;
+    expect(done.diff).toBe(-43000);
+    expect(repo.getTransaction(done.id)).toMatchObject({ kind: 'expense', source: 'adjust', total: 43000, accountId: id });
+    expect(acc.accountBalances().get(id)).toBe(957000);
+    expect(analytics.periodTotal({ start: '2026-12-01T00:00:00', end: '2027-01-01T00:00:00' } as Period, 'expense')).toBe(43000);
+    const category = sqlite.prepare("SELECT kind, archived, parent_id FROM categories WHERE key = 'unrecorded'").get();
+    expect(category).toEqual({ kind: 'expense', archived: 1, parent_id: null });
+  });
+
+  it('more is income; the same number twice adds nothing; «Не записано» is made once', () => {
+    const id = make();
+    at(10);
+    expect(acc.adjustBalance(id, 1050000)!.diff).toBe(50000);
+    at(11);
+    expect(acc.adjustBalance(id, 1050000)).toBeNull();
+    acc.adjustBalance(id, 1060000);
+    expect((sqlite.prepare("SELECT count(*) n FROM categories WHERE key = 'income.unrecorded'").get() as { n: number }).n).toBe(1);
+    expect(acc.accountBalances().get(id)).toBe(1060000);
+  });
+
+  it('edited as a manual entry, it stays a correction', () => {
+    const id = make();
+    at(10);
+    const done = acc.adjustBalance(id, 990000)!;
+    const categoryId = (sqlite.prepare("SELECT id FROM categories WHERE key = 'unrecorded'").get() as { id: number }).id;
+    repo.saveManual({ kind: 'expense', amount: 20000, categoryId, note: 'такси', store: null, counterparty: null, tags: [], occurredAt: '2026-12-05T10:00:00' }, done.id);
+    expect(repo.getTransaction(done.id)).toMatchObject({ source: 'adjust', accountId: id, total: 20000 });
+  });
+});

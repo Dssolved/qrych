@@ -1,12 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
 
+import { AdjustSheet } from '@/components/AdjustSheet';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
 import { TransferRow } from '@/components/TransferRow';
 import { TxRow, useRowStyles } from '@/components/TxRow';
-import { Card, EmojiTile, IconButton } from '@/components/ui';
+import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import { accountBalances, accountDelta, accountHistory, listAccounts } from '@/db/accounts';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
@@ -35,6 +36,7 @@ export default function AccountScreen() {
   const balance = useDbQuery(() => accountBalances().get(id) ?? 0, ['accounts', 'transactions'], id);
   const history = useDbQuery(() => accountHistory(id), ['transactions', 'items'], id);
   const receiptLabel = t('list.receipt');
+  const [adjusting, setAdjusting] = useState(false);
   const sections = useMemo(() => {
     const built = buildSections(history.txs, history.sums, cats, receiptLabel).sections;
     return built.map((d) => ({ day: d.day, data: d.data }));
@@ -71,7 +73,7 @@ export default function AccountScreen() {
           )
         }
         title={tx.title}
-        subtitle={tx.subtitle}
+        subtitle={tx.source === 'adjust' ? [t('accounts.adjustRow'), tx.subtitle].filter(Boolean).join(' · ') : tx.subtitle}
         tags={tx.tags}
         amount={money(delta, true)}
         // before the typed balance an operation is history only: it moved nothing the balance does not hold
@@ -108,6 +110,7 @@ export default function AccountScreen() {
                 </Text>
               </View>
             </View>
+            <Button title={t('accounts.adjust')} icon="edit" onPress={() => setAdjusting(true)} style={{ marginTop: 12 }} />
           </Card>
         }
         renderSectionHeader={({ section }) => <Text style={s.day}>{formatDay(section.day, loc)}</Text>}
@@ -130,6 +133,7 @@ export default function AccountScreen() {
         }
         ListEmptyComponent={<Text style={s.empty}>{t('accounts.historyEmpty')}</Text>}
       />
+      <AdjustSheet visible={adjusting} accountId={id} balance={balance} onClose={() => setAdjusting(false)} />
     </>
   );
 }

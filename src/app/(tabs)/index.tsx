@@ -293,7 +293,10 @@ function OperationLine({ tx, checking, s, r, c, t }: { tx: Row; checking: boolea
   // a receipt that loads while on screen fades into its new look; rows do not animate on first show
   const [initialStatus] = useState(tx.status);
   const subtitle = !pending
-    ? tx.subtitle
+    ? // a balance's correction says so: it is not a purchase
+      tx.source === 'adjust'
+      ? [t('accounts.adjustRow'), tx.subtitle].filter(Boolean).join(' · ')
+      : tx.subtitle
     : tx.status === 'error'
       ? // an OFD the app cannot ask yet: not a failure, the amount and time are kept
         tx.lastError?.startsWith('unsupportedHost') ? t('list.unsupported') : t('tx.errorTitle')

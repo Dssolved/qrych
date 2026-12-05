@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AdjustSheet } from '@/components/AdjustSheet';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Choice } from '@/components/CategoryLeave';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
@@ -29,7 +30,6 @@ import type { Account, AccountType } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { toExpression } from '@/lib/calc';
 import { ACCOUNT_EMOJI, ACCOUNT_TYPE_EMOJI } from '@/lib/categoryLooks';
-import { formatDate, fromLocalIso } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import { makeStyles, usePalette } from '@/lib/theme';
 
@@ -69,6 +69,11 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
   const [deleteAsk, setDeleteAsk] = useState(false);
   const [moveTo, setMoveTo] = useState<number | null>(null);
   const [pickingTarget, setPickingTarget] = useState(false);
+  const [adjusting, setAdjustingState] = useState(false);
+  const setAdjusting = (value: boolean) => {
+    if (value) Keyboard.dismiss();
+    setAdjustingState(value);
+  };
 
   const balance = useDbQuery(() => (id != null ? (accountBalances().get(id) ?? 0) : 0), ['accounts', 'transactions'], id ?? 'new');
   const movements = useDbQuery(() => (id != null ? accountMovements(id) : 0), ['accounts', 'transactions'], id ?? 'new');
@@ -178,15 +183,17 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
         {type === 'cash' && <Text style={s.hint}>{t('accounts.cashHint')}</Text>}
 
         <Card style={s.list}>
-          <Tap highlight disabled={!balanceTypable} onPress={() => setAsking('balance')} style={s.row}>
+          {/* while nothing went through the account the number is just typed again; after that it is corrected:
+              the difference is written to «Не записано» (step 6) */}
+          <Tap highlight onPress={() => (balanceTypable ? setAsking('balance') : setAdjusting(true))} style={s.row}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={s.rowTitle}>{t('accounts.balance')}</Text>
               {!balanceTypable && account && (
-                <Text style={s.hint}>{t('accounts.balanceSince', { date: formatDate(fromLocalIso(account.openedAt), { day: 'numeric', month: 'long' }) })}</Text>
+                <Text style={s.hint}>{t('accounts.balanceAdjust')}</Text>
               )}
             </View>
             <Text style={s.value}>{formatMoney(shownBalance, { sign: shownBalance < 0 })}</Text>
-            {balanceTypable && <Icon name="chevronRight" size={22} color={c.faint} />}
+            <Icon name="chevronRight" size={22} color={c.faint} />
           </Tap>
           {!account?.archived && (
             // one account is main while there are any: it is switched on another one's screen, not off here
@@ -377,6 +384,7 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
             ))}
         </Card>
       </BottomSheet>
+      {id != null && <AdjustSheet visible={adjusting} accountId={id} balance={balance} onClose={() => setAdjusting(false)} />}
       <KeyboardHideButton />
     </>
   );
