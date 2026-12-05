@@ -6,6 +6,7 @@ import { Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
+import { AccountPicker } from '@/components/AccountPicker';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
@@ -20,6 +21,7 @@ import { Tap } from '@/components/Tap';
 import { ItemSumSheet } from '@/components/ItemSumSheet';
 import { TextDialog } from '@/components/TextDialog';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
+import { listAccounts, setTransactionAccount } from '@/db/accounts';
 import { canEnterManually, checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
 import {
   deleteItem,
@@ -249,6 +251,7 @@ export default function TransactionScreen() {
           <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
         )}
+        <AccountRow tx={tx} />
 
         {onPage && (
           <Card style={{ gap: 8 }}>
@@ -656,6 +659,41 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
           </View>
         </Card>
       )}
+    </>
+  );
+}
+
+/**
+ * Where the money went from or came to (wave 11); changed right here, the balances follow. Only once there are
+ * accounts, or when the operation has one.
+ */
+function AccountRow({ tx }: { tx: Transaction }) {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const s = useStyles();
+  const [picking, setPicking] = useState(false);
+  const accounts = useDbQuery(listAccounts, ['accounts']);
+  const account = accounts.find((a) => a.id === tx.accountId);
+  if (!account && !accounts.some((a) => !a.archived)) return null;
+  return (
+    <>
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <Tap highlight onPress={() => setPicking(true)} style={s.categoryRow}>
+          {account ? <EmojiTile emoji={account.icon} size={40} /> : <Icon name="wallet" size={24} color={c.muted} />}
+          <View style={{ flex: 1 }}>
+            <Text style={s.meta}>{t('accounts.pick')}</Text>
+            <Text style={[s.itemName, !account && { color: c.muted }]}>{account?.name ?? t('accounts.none')}</Text>
+          </View>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      </Card>
+      <AccountPicker
+        visible={picking}
+        kind={spendKind(tx.kind)}
+        value={tx.accountId}
+        onPick={(accountId) => setTransactionAccount(tx.id, accountId)}
+        onClose={() => setPicking(false)}
+      />
     </>
   );
 }

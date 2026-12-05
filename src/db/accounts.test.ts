@@ -10,6 +10,7 @@ import type { Period } from '@/lib/period';
 
 import { type Backup, CURRENT_SCHEMA, dumpDatabase, parseBackup, restoreBackup, type Sql } from './backup';
 import { existingSignatures, readCsvExport, writeCsvImport } from './csvWrite';
+import type { ManualInput } from './repo';
 
 vi.hoisted(() => {
   (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
@@ -30,6 +31,8 @@ vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => nu
 
 const analytics = await import('./analytics');
 const acc = await import('./accounts');
+const repo = await import('./repo');
+const inbox = await import('./inbox');
 
 const files = readdirSync('drizzle').filter((f) => f.endsWith('.sql')).sort();
 const migrationSql: Record<number, string> = Object.fromEntries(files.map((f) => [Number(f.slice(0, 4)), readFileSync(`drizzle/${f}`, 'utf8')]));
@@ -272,5 +275,103 @@ describe('accounts in Settings', () => {
     expect(acc.listAccounts()[0].kaspiNumber).toBe('D-003');
     acc.updateAccount(id, { kaspiNumber: '  ' });
     expect(acc.listAccounts()[0].kaspiNumber).toBeNull();
+  });
+});
+
+describe('the account of an operation', () => {
+  beforeEach(() => {
+    for (const t of ['bank_notifications', 'items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+  });
+  const make = (name: string, type: 'card' | 'cash' | 'deposit', extra: { spendable?: boolean; kaspiNumber?: string } = {}) =>
+    acc.createAccount({ name, icon: '💳', type, openingBalance: 0, rate: null, spendable: extra.spendable ?? true, kaspiNumber: extra.kaspiNumber ?? null });
+  const accountOf = (id: number) => (sqlite.prepare('SELECT account_id a FROM transactions WHERE id = ?').get(id) as { a: number | null }).a;
+  const food = () => catId(sqlite, 'food');
+  const manual = (accountId?: number | null): ManualInput => ({
+    kind: 'expense',
+    amount: 10000,
+    categoryId: food(),
+    note: null,
+    store: null,
+    counterparty: null,
+    tags: [],
+    occurredAt: '2026-12-05T10:00:00',
+    accountId,
+  });
+
+  it('without accounts nothing gets one', () => {
+    expect(acc.defaultAccountId('expense')).toBeNull();
+    const id = repo.saveManual(manual(acc.defaultAccountId('expense')));
+    expect(accountOf(id)).toBeNull();
+  });
+
+  it('the main one by default; a deposit one can’t spend from is not offered for an expense', () => {
+    const locked = make('Несъёмный', 'deposit', { spendable: false });
+    const gold = make('Gold', 'card');
+    acc.setMainAccount(locked);
+    expect(acc.defaultAccountId('income')).toBe(locked);
+    expect(acc.defaultAccountId('expense')).toBe(gold);
+    expect(acc.pickableAccounts('expense').map((a) => a.id)).toEqual([gold]);
+    expect(acc.pickableAccounts('expense', locked).map((a) => a.id)).toEqual([locked, gold]);
+  });
+
+  it('a manual entry keeps the account it was given; edited without one, it keeps its own', () => {
+    const gold = make('Gold', 'card');
+    const cash = make('Наличные', 'cash');
+    const id = repo.saveManual(manual(cash));
+    expect(accountOf(id)).toBe(cash);
+    repo.saveManual(manual(undefined), id);
+    expect(accountOf(id)).toBe(cash);
+    repo.saveManual(manual(null), id);
+    expect(accountOf(id)).toBeNull();
+    acc.setTransactionAccount(id, gold);
+    expect(accountOf(id)).toBe(gold);
+  });
+
+  it('a scanned receipt goes to the main account, and to the cash one when OFD says it was paid in cash', async () => {
+    const { parseReceipt } = await import('@/lib/ofd');
+    const small = (await import('@/lib/__fixtures__/oofd-small.json')).default;
+    const gold = make('Gold', 'card');
+    const cash = make('Наличные', 'cash');
+    const scan = (fiscal: string) => repo.saveReceiptFromQr(`http://consumer.oofd.kz?i=${fiscal}&f=600700000001&s=5624.00&t=20261205T120000`).id;
+    const answer = (paymentType: string) => {
+      const json = JSON.parse(JSON.stringify(small));
+      json.ticket.payments = [{ paymentType, sum: 5624 }];
+      return json;
+    };
+    const byCard = scan('801');
+    expect(accountOf(byCard)).toBe(gold);
+    repo.saveParsedReceipt(repo.getTransaction(byCard)!, parseReceipt(answer('CARD'), { kkmId: '600700000001', fiscalId: '801' }), {});
+    expect(accountOf(byCard)).toBe(gold);
+    const byCash = scan('802');
+    repo.saveParsedReceipt(repo.getTransaction(byCash)!, parseReceipt(answer('CASH'), { kkmId: '600700000001', fiscalId: '802' }), {});
+    expect(accountOf(byCash)).toBe(cash);
+    // picked by hand before OFD answered: left as it is
+    const picked = scan('803');
+    const deposit = make('Депозит', 'deposit');
+    acc.setTransactionAccount(picked, deposit);
+    repo.saveParsedReceipt(repo.getTransaction(picked)!, parseReceipt(answer('CASH'), { kkmId: '600700000001', fiscalId: '803' }), {});
+    expect(accountOf(picked)).toBe(deposit);
+  });
+
+  it('pushes: interest to its deposit by number, the rest to Kaspi Gold’s account; a refund where the purchase was paid from', () => {
+    const deposit = make('Депозит', 'deposit', { kaspiNumber: 'D-003' });
+    const gold = make('Gold', 'card');
+    const cash = make('Наличные', 'cash');
+    sqlite.prepare('UPDATE accounts SET kaspi_gold = 1 WHERE id = ?').run(gold);
+    let n = 0;
+    const push = (title: string, text: string) => {
+      n++;
+      sqlite.prepare("INSERT INTO bank_notifications (uid, package, posted_at, title, text) VALUES (?, 'kz.kaspi.mobile', '2026-12-05T09:00:00', ?, ?)").run(`a${n}`, title, text);
+      return (sqlite.prepare('SELECT max(id) id FROM bank_notifications').get() as { id: number }).id;
+    };
+    const interest = inbox.recordPush(push('Kaspi Депозит D-003', 'Проценты за ноябрь: \n 7 207,00 ₸\nНа Депозите: 1 ₸'), catId(sqlite, 'income.deposit'))!;
+    expect(accountOf(interest)).toBe(deposit);
+    const other = inbox.recordPush(push('Kaspi Депозит D-009', 'Проценты за ноябрь: \n 1,00 ₸\nНа Депозите: 1 ₸'), catId(sqlite, 'income.deposit'))!;
+    expect(accountOf(other)).toBe(deposit); // no deposit D-009: the main one, the first account
+    const bought = inbox.recordPush(push('Kaspi Gold', 'Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 8 750 ₸'), food())!;
+    expect(accountOf(bought)).toBe(gold);
+    acc.setTransactionAccount(bought, cash);
+    const back = inbox.refundPush(push('Kaspi Gold', 'Пополнение: 500 ₸\nИван И.'), bought)!;
+    expect(accountOf(back)).toBe(cash);
   });
 });

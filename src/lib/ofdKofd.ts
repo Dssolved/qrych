@@ -122,6 +122,10 @@ export function parsePrintedTicket(
 
   if (start < 0 || !totalLine || !items.length) throw new OfdError('badFormat', false);
   const total = toTiyn(totalLine[1]);
+  // «Банковская карта: 2 800,00₸» is what they print for a card; cash is believed only as «Наличные: …» with money
+  // and nothing by card (no cash receipt seen yet — SOURCES)
+  const paid = (re: RegExp) => toTiyn(find(new RegExp(String.raw`${re.source}\s*${MONEY}`, 'i'))?.[1] ?? '0');
+  const paidInCash = paid(/Наличные:/) > 0 && paid(/карта:/) === 0;
 
   return {
     kkmId: kkmId || q.kkmId,
@@ -132,5 +136,6 @@ export function parsePrintedTicket(
     storeAddress: address ? cleanAddress(address) || null : null,
     total,
     ...settleReceipt(items, [], total),
+    ...(paidInCash && { paidInCash: true }),
   };
 }

@@ -25,6 +25,7 @@ import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
 import { Button, IconButton, Segmented } from '@/components/ui';
+import { defaultAccountId, pickableAccounts } from '@/db/accounts';
 import { getItems, getTransaction, type ManualInput, saveManual } from '@/db/repo';
 import { type Kind, spendKind } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
@@ -68,6 +69,7 @@ function draftInitial(key: number | undefined, date: string | undefined) {
     counterparty: '',
     tags: input?.tags ?? [],
     occurredAt: input?.occurredAt ?? date ?? toLocalIso(new Date()),
+    accountId: input && input.accountId !== undefined ? input.accountId : defaultAccountId('expense'),
   };
 }
 
@@ -83,6 +85,8 @@ function loadInitial(id?: number) {
     counterparty: tx?.counterparty ?? '',
     tags: unionTags(list.map((it) => it.tags)),
     occurredAt: tx?.occurredAt ?? toLocalIso(new Date()),
+    // an edited operation keeps its own, none included; a new one gets the default
+    accountId: tx ? tx.accountId : defaultAccountId('expense'),
   };
 }
 
@@ -113,6 +117,7 @@ export default function AddScreen() {
   const [note, setNote] = useState(init.note);
   const [store, setStore] = useState(init.store);
   const [counterparty, setCounterparty] = useState(init.counterparty);
+  const [accountId, setAccountId] = useState<number | null>(init.accountId);
   const [tags, setTags] = useState(init.tags);
   const [tagDraft, setTagDraft] = useState('');
   const [occurredAt, setOccurredAt] = useState(init.occurredAt);
@@ -143,6 +148,8 @@ export default function AddScreen() {
 
   const changeKind = (k: Kind) => {
     setKind(k);
+    // a deposit one can't spend from is no account for an expense: the default takes its place
+    if (accountId != null && !pickableAccounts(k).some((a) => a.id === accountId)) setAccountId(defaultAccountId(k));
     if (category && category.kind !== k) {
       setCategoryId(null);
       if (step === 'details') go('category');
@@ -230,6 +237,7 @@ export default function AddScreen() {
       counterparty: income ? counterparty : '',
       tags: withDraftTag(tags, tagDraft),
       occurredAt,
+      accountId,
     };
     try {
       if (!forGroup && !groupMode) saveManual(input, editId);
@@ -423,6 +431,9 @@ export default function AddScreen() {
             categoryId={categoryId}
             occurredAt={occurredAt}
             onDate={setOccurredAt}
+            kind={kind}
+            accountId={accountId}
+            onAccount={setAccountId}
             onSubmit={save}
           />
         )}

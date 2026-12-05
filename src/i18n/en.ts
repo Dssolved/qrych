@@ -746,6 +746,8 @@ export const en: Resources = {
     deleteOperations_many: '{{count}} operations with it.',
     deleteOperations_other: '{{count}} operations with it.',
     movePick: 'Which account?',
+    pick: 'Account',
+    none: 'No account',
   },
   hint: {
     byDay: 'Usually by {{day}} — {{value}}',

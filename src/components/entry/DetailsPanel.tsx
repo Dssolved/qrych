@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { AccountPicker } from '@/components/AccountPicker';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
+import { listAccounts } from '@/db/accounts';
 import { counterpartyUses, noteHistory } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useKnownPlaces } from '@/hooks/useKnownValues';
@@ -53,6 +55,9 @@ export function DetailsPanel({
   categoryId,
   occurredAt,
   onDate,
+  kind,
+  accountId,
+  onAccount,
   onSubmit,
 }: {
   income: boolean;
@@ -69,6 +74,9 @@ export function DetailsPanel({
   categoryId: number | null;
   occurredAt: string;
   onDate: (v: string) => void;
+  kind: 'expense' | 'income';
+  accountId: number | null;
+  onAccount: (id: number | null) => void;
   onSubmit: () => void;
 }) {
   const { t } = useTranslation();
@@ -79,6 +87,11 @@ export function DetailsPanel({
   const sources = useDbQuery(counterpartyUses, ['transactions', 'items']);
   const [field, setField] = useState<Field>(null);
   const [calendar, setCalendar] = useState(false);
+  const [pickingAccount, setPickingAccount] = useState(false);
+  // the row is there once there is an account to choose (wave 11): without accounts the entry is as before
+  const accounts = useDbQuery(listAccounts, ['accounts']);
+  const account = accounts.find((a) => a.id === accountId);
+  const withAccounts = accounts.some((a) => !a.archived) || account != null;
   const dayLabel = useDayLabel(occurredAt);
 
   const noteChips = suggestNotes(history, { query: field === 'note' ? note : '', categoryId, limit: 6 })
@@ -125,6 +138,15 @@ export function DetailsPanel({
         </Text>
         <Icon name="chevronRight" size={20} color={c.faint} />
       </Tap>
+      {withAccounts && (
+        <Tap highlight onPress={() => setPickingAccount(true)} style={[s.detailRow, s.detailDivider]} accessibilityLabel={t('accounts.pick')}>
+          <Icon name="wallet" size={20} color={c.muted} />
+          <Text style={[s.detailText, !account && { color: c.muted }]} numberOfLines={1}>
+            {account ? `${account.icon} ${account.name}` : t('accounts.none')}
+          </Text>
+          <Icon name="chevronRight" size={20} color={c.faint} />
+        </Tap>
+      )}
       <View style={[s.detailRow, s.detailDivider]}>
         <Icon name="note" size={20} color={c.muted} />
         {input('note', s.detailInput)}
@@ -150,6 +172,7 @@ export function DetailsPanel({
       {field === 'store' && storeChips.length > 0 && <Suggestions chips={storeChips} inset />}
       {field === 'from' && fromChips.length > 0 && <Suggestions chips={fromChips} inset />}
       {calendarSheet}
+      <AccountPicker visible={pickingAccount} kind={kind} value={accountId} onPick={onAccount} onClose={() => setPickingAccount(false)} />
     </Animated.View>
   );
 }

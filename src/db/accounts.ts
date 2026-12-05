@@ -156,3 +156,44 @@ export function deleteAccount(id: number, moveTo: number | null) {
     keepMain(t);
   });
 }
+
+// ---------- the account of an operation (step 3) ----------
+
+/** Can money be spent from it: a deposit one can't withdraw from is not offered for expenses. */
+const spendsFrom = (a: Account) => a.type !== 'deposit' || a.spendable;
+
+/** Accounts offered in an operation of this kind; the one it has now stays offered whatever it is. */
+export function pickableAccounts(kind: 'expense' | 'income', current: number | null = null): Account[] {
+  return listAccounts().filter((a) => a.id === current || (!a.archived && (kind === 'income' || spendsFrom(a))));
+}
+
+/** What a new operation gets by itself: the main account, or for an expense the first that can be spent from when the main can't. */
+export function defaultAccountId(kind: 'expense' | 'income'): number | null {
+  const active = listAccounts().filter((a) => !a.archived);
+  const main = active.find((a) => a.main);
+  if (main && (kind === 'income' || spendsFrom(main))) return main.id;
+  return active.find(spendsFrom)?.id ?? null;
+}
+
+/** Where a receipt paid in cash goes: the first cash account, if there is one. */
+export const cashAccountId = () => listAccounts().find((a) => !a.archived && a.type === 'cash')?.id ?? null;
+
+/**
+ * The account of a Kaspi push: deposit interest goes to the deposit with that number («D-003»), the rest to the
+ * account Kaspi Gold's pushes belong to; with neither, the default one.
+ */
+export function pushAccountId(kind: 'expense' | 'income', depositNumber: string | null): number | null {
+  const active = listAccounts().filter((a) => !a.archived);
+  const byNumber = depositNumber ? active.find((a) => a.kaspiNumber === depositNumber.toUpperCase()) : undefined;
+  if (byNumber) return byNumber.id;
+  if (!depositNumber) {
+    const gold = active.find((a) => a.kaspiGold);
+    if (gold) return gold.id;
+  }
+  return defaultAccountId(kind);
+}
+
+/** The account of an operation changed by hand (none = it moves no balance). */
+export function setTransactionAccount(id: number, accountId: number | null) {
+  db.update(transactions).set({ accountId }).where(eq(transactions.id, id)).run();
+}

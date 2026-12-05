@@ -745,6 +745,8 @@ export const ru = {
     deleteOperations_many: 'С ним {{count}} операций.',
     deleteOperations_other: 'С ним {{count}} операции.',
     movePick: 'На какой счёт?',
+    pick: 'Счёт',
+    none: 'Без счёта',
   },
   // the cards under the Stats tab's tiles: a title with the number, then what it stands on
   hint: {

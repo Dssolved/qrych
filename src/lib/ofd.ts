@@ -207,6 +207,8 @@ export type ParsedReceipt = {
   items: ParsedItem[];
   /** the items differ from the total by more than rounding and the receipt did not say why (an unnamed line) */
   mismatch: boolean;
+  /** the receipt says it was paid in cash only (wave 11: it goes to the cash account); absent = card or not said */
+  paidInCash?: boolean;
 };
 
 const LEGAL_FORMS: [RegExp, string][] = [
@@ -246,6 +248,8 @@ type OofdResponse = {
     transactionDate?: string;
     operationType?: number;
     totalSum?: number;
+    /** how it was paid: CARD (also Kaspi QR) or CASH, with the sum of each */
+    payments?: { paymentType?: string; sum?: number }[] | null;
     items?: {
       itemType?: number;
       /** a discount or markup: of the whole receipt in an entry without a commodity, else of that item */
@@ -309,7 +313,14 @@ export function parseReceipt(json: unknown, q: Pick<QrReceipt, 'kkmId' | 'fiscal
     storeAddress: d.retailPlaceAddress ? cleanAddress(d.retailPlaceAddress) || null : null,
     total,
     ...settleReceipt(items, receiptWide, total),
+    ...(paidInCashOnly(t.payments) && { paidInCash: true }),
   };
+}
+
+/** Every payment that carries money is in cash (a part by card, and it is the card's: the main account). */
+function paidInCashOnly(payments: { paymentType?: string; sum?: number }[] | null | undefined): boolean {
+  const paid = (payments ?? []).filter((p) => (p.sum ?? 0) > 0);
+  return paid.length > 0 && paid.every((p) => p.paymentType === 'CASH');
 }
 
 /** The discount and markup of an oofd entry, as adjustments (a discount is negative). */
