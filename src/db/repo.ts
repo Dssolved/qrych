@@ -24,6 +24,7 @@ import { cashAccountId, defaultAccountId } from './accounts';
 import { makeGuesser, reguessReceiptItems, typesLeaving, upsertRule } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
+import { isDuplicatePush, removeDuplicatePushes } from './pushDupes';
 import {
   accounts,
   bankNotifications,
@@ -1133,6 +1134,11 @@ export const getItems = (txId: number) =>
 export function importCollectedNotifications(): number {
   // codes kept before this filter existed go too (the collector stored them from 2026-11-01)
   db.delete(bankNotifications).where(like(bankNotifications.text, '%Код:%')).run();
+  // and the duplicates saved before 0.7.1, once
+  if (!Storage.getItemSync('pushDupesRemoved')) {
+    removeDuplicatePushes();
+    Storage.setItemSync('pushDupesRemoved', '1');
+  }
   const collected = drainCollected();
   if (!collected.length) return 0;
   const raw = collected.filter((n) => !isOneTimeCode(n.text));
@@ -1141,12 +1147,15 @@ export function importCollectedNotifications(): number {
     for (const n of raw) {
       const title = n.title ?? null;
       const text = n.text ?? null;
+      const postedAt = toLocalIso(new Date(n.postTime));
+      // Kaspi posts the same push 2–3 times within a second: one is enough
+      if (isDuplicatePush(t, { package: n.package, title, text, postedAt })) continue;
       const res = t
         .insert(bankNotifications)
         .values({
           uid: `${n.key}|${n.postTime}|${title ?? ''}|${text ?? ''}`,
           package: n.package,
-          postedAt: toLocalIso(new Date(n.postTime)),
+          postedAt,
           title,
           text,
           bigText: n.bigText ?? null,
