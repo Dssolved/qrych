@@ -697,11 +697,7 @@ export const en: Resources = {
   },
   accounts: {
     title: 'Accounts',
-    hint: 'Card, cash, deposit — how much where',
-    count_one: '{{count}} account · {{sum}}',
-    count_few: '{{count}} accounts · {{sum}}',
-    count_many: '{{count}} accounts · {{sum}}',
-    count_other: '{{count}} accounts · {{sum}}',
+    hint: 'Card, cash, deposit: add, pick the main one, correct the balance',
     empty: 'An account is where money is: a card, cash, a deposit. The main one goes into new operations by itself, and QRych knows how much is where.',
     add: 'Add account',
     new: 'New account',

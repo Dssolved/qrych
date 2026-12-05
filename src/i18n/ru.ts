@@ -696,11 +696,7 @@ export const ru = {
   // wave 11 (docs/ACCOUNTS.md): Settings → Accounts and an account's screen
   accounts: {
     title: 'Счета',
-    hint: 'Карта, наличные, депозит — сколько где',
-    count_one: '{{count}} счёт · {{sum}}',
-    count_few: '{{count}} счёта · {{sum}}',
-    count_many: '{{count}} счетов · {{sum}}',
-    count_other: '{{count}} счёта · {{sum}}',
+    hint: 'Карта, наличные, депозит: добавить, выбрать основной, поправить остаток',
     empty: 'Счёт — это где лежат деньги: карта, наличные, депозит. Основной сам подставится в новые операции, а QRych будет знать, сколько где.',
     add: 'Добавить счёт',
     new: 'Новый счёт',
