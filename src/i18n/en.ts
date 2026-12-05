@@ -574,9 +574,9 @@ export const en: Resources = {
   },
   bank: {
     title: 'Kaspi notifications',
-    hint: 'For now this collects samples: QRych keeps Kaspi notifications as they are to learn to turn them into transactions. No other app is read, everything stays on this phone.',
+    hint: 'Kaspi Gold purchases and top-ups go to the Inbox, deposit interest is written by itself. No other app is read, everything stays on this phone.',
     enable: 'Allow notification access',
-    enabled: 'Access granted, notifications are collected',
+    enabled: 'Access granted',
     collected: 'Collected notifications',
     empty: 'Nothing collected yet. New Kaspi notifications will show up here.',
     share: 'Share',

@@ -258,13 +258,16 @@ function ListsRow({
   );
 }
 
-/** Kaspi notification collector: access status and the samples gathered so far. */
+/**
+ * Kaspi notifications: only the access. The pushes as they came are a tool for learning their formats: a row in
+ * QRych Dev; in QRych — a long press on the card's title (as the scan log on the version).
+ */
 function CollectorCard() {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
   const [enabled, setEnabled] = useState(collectorEnabled);
-  const count = useDbQuery(() => listBankNotifications().length, ['bank_notifications']);
+  const count = useDbQuery(() => (__DEV__ ? listBankNotifications().length : 0), ['bank_notifications']);
 
   // access is granted in system settings: re-check when the user comes back
   useEffect(() => {
@@ -277,7 +280,9 @@ function CollectorCard() {
   return (
     <Card style={{ padding: 0, overflow: 'hidden' }}>
       <View style={{ padding: 16, gap: 10 }}>
-        <Text style={s.h}>{t('bank.title')}</Text>
+        <Tap onLongPress={() => openScreen('/bank-notifications')} delayLongPress={600} scaleTo={1} accessibilityHint={t('bank.collected')}>
+          <Text style={s.h}>{t('bank.title')}</Text>
+        </Tap>
         <Text style={s.muted}>{t('bank.hint')}</Text>
         {enabled ? (
           <Text style={[s.muted, { color: c.income }]}>{t('bank.enabled')}</Text>
@@ -285,11 +290,13 @@ function CollectorCard() {
           <Button title={t('bank.enable')} onPress={openCollectorSettings} />
         )}
       </View>
-      <Tap highlight onPress={() => openScreen('/bank-notifications')} style={[s.navRow, s.navDivider]}>
-        <Text style={[s.h, { flex: 1 }]}>{t('bank.collected')}</Text>
-        <Text style={s.muted}>{count}</Text>
-        <Icon name="chevronRight" size={22} color={c.faint} />
-      </Tap>
+      {__DEV__ && (
+        <Tap highlight onPress={() => openScreen('/bank-notifications')} style={[s.navRow, s.navDivider]}>
+          <Text style={[s.h, { flex: 1 }]}>{t('bank.collected')}</Text>
+          <Text style={s.muted}>{count}</Text>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      )}
     </Card>
   );
 }
