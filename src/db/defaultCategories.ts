@@ -105,3 +105,6 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
  * stay translated; a fresh install does not get them.
  */
 export const RETIRED_KEYS = ['subs.claude', 'subs.yandex', 'subs.youtube'];
+
+/** Built-in, but not in the template: made when first needed (wave 11 — «Не записано», where «Поправить остаток» writes). */
+export const ON_DEMAND_KEYS = { unrecorded: { expense: 'unrecorded', income: 'income.unrecorded' } } as const;

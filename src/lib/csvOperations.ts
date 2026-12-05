@@ -7,7 +7,7 @@ import { normName } from './mmImport';
 import { normalizeTag } from './notes';
 import type { XlsxSheet } from './xlsx';
 
-export type CsvColumn = 'date' | 'time' | 'kind' | 'amount' | 'category' | 'subcategory' | 'place' | 'from' | 'note' | 'tags' | 'item' | 'operation' | 'group' | 'currency';
+export type CsvColumn = 'date' | 'time' | 'kind' | 'amount' | 'category' | 'subcategory' | 'place' | 'from' | 'note' | 'tags' | 'item' | 'operation' | 'group' | 'currency' | 'account';
 
 /** Normalized header names by column: Russian, English, what other apps call them. */
 const ALIASES: Record<CsvColumn, string[]> = {
@@ -25,6 +25,7 @@ const ALIASES: Record<CsvColumn, string[]> = {
   operation: ['операция', 'operation', 'id'],
   group: ['группа', 'group', 'сплит', 'split'],
   currency: ['валюта', 'currency'],
+  account: ['счёт', 'счет', 'account', 'кошелёк', 'кошелек', 'wallet'],
 };
 const EXPENSE = ['расход', 'расходы', 'expense', 'expenses', 'exp'];
 const INCOME = ['доход', 'доходы', 'income'];
@@ -70,6 +71,8 @@ export function parseCsvAmount(raw: string): number | null {
   return Math.round(Number(s) * 100);
 }
 
+/** An account of the app, found by its name; a file's account the app does not have is left out (an account needs its balance). */
+export type CsvAccount = { id: number; name: string };
 export type CsvCategory = { id: number; key: string | null; kind: 'expense' | 'income'; parentId: number | null; deleted: boolean; names: string[] };
 
 /** A category of the file this app does not have yet: made when the import is written. */
@@ -83,6 +86,7 @@ export type CsvOperation = {
   note: string | null;
   store: string | null;
   counterparty: string | null;
+  accountId: number | null;
   items: CsvItem[];
 };
 export type CsvSummary = {
@@ -143,13 +147,15 @@ function columnsOf(titles: string[]) {
   ) as Record<CsvColumn, number>;
 }
 
-export const parseOperationsCsv = (text: string, categories: CsvCategory[], existing?: ReadonlyMap<string, number>) => parseOperationRows(parseCsv(text), categories, existing);
+export const parseOperationsCsv = (text: string, categories: CsvCategory[], existing?: ReadonlyMap<string, number>, accounts?: CsvAccount[]) =>
+  parseOperationRows(parseCsv(text), categories, existing, accounts);
 
 /** Reads a file. `existing`: signatures already in the database and how many of each, so a file read twice adds nothing. */
 export function parseOperationRows(
   rows: string[][],
   categories: CsvCategory[],
   existing: ReadonlyMap<string, number> = new Map(),
+  accounts: CsvAccount[] = [],
 ): { operations: CsvOperation[]; summary: CsvSummary } | { error: 'notCsv' } {
   const at = columnsOf(rows[0] ?? []);
   if (at.date < 0 || at.amount < 0) return { error: 'notCsv' };
@@ -159,6 +165,7 @@ export function parseOperationRows(
   // no type column: a file with negative amounts is a statement, where the positive ones came in
   const statement = at.kind < 0 && body.some((row) => (parseCsvAmount(cell(row, 'amount')) ?? 0) < 0);
   const find = categoryFinder(categories);
+  const accountOf = (raw: string) => (raw ? (accounts.find((a) => normName(a.name) === normName(raw))?.id ?? null) : null);
   const fallback = (kind: CsvCategory['kind']) => categories.find((c) => c.key === (kind === 'income' ? 'income.other' : 'other'));
 
   const summary: CsvSummary = { from: null, to: null, expense: { count: 0, sum: 0 }, income: { count: 0, sum: 0 }, bad: 0, otherCurrency: 0, already: 0, unmapped: [], created: [] };
@@ -217,6 +224,7 @@ export function parseOperationRows(
       note: note || null,
       store: cell(row, 'place') || null,
       counterparty: cell(row, 'from') || null,
+      accountId: accountOf(cell(row, 'account')),
       items: [item],
     };
     parsed.push(operation);
@@ -257,30 +265,35 @@ export type CsvExportRow = {
   tags: string[] | null;
   item: string | null;
   group: string | null;
+  /** the account's name; the column is in the file only when some operation has one */
+  account?: string | null;
   /** a receipt that counts but has no items yet: one row with its QR total, «ждёт чек» in the item column */
   waiting?: boolean;
 };
 
-const EXPORT_COLUMNS: CsvColumn[] = ['date', 'kind', 'amount', 'category', 'subcategory', 'place', 'from', 'note', 'tags', 'item', 'group', 'operation'];
+const EXPORT_COLUMNS: CsvColumn[] = ['date', 'kind', 'amount', 'account', 'category', 'subcategory', 'place', 'from', 'note', 'tags', 'item', 'group', 'operation'];
 const TITLES: Record<'ru' | 'en', Record<string, string>> = {
-  ru: { date: 'Дата', kind: 'Тип', amount: 'Сумма', category: 'Категория', subcategory: 'Подкатегория', place: 'Где', from: 'От кого', note: 'Комментарий', tags: 'Теги', item: 'Позиция', group: 'Группа', operation: 'Операция', expense: 'Расход', income: 'Доход', waiting: 'Ждёт чек' },
-  en: { date: 'Date', kind: 'Type', amount: 'Amount', category: 'Category', subcategory: 'Subcategory', place: 'Where', from: 'From', note: 'Note', tags: 'Tags', item: 'Item', group: 'Group', operation: 'Operation', expense: 'Expense', income: 'Income', waiting: 'Receipt pending' },
+  ru: { date: 'Дата', kind: 'Тип', amount: 'Сумма', account: 'Счёт', category: 'Категория', subcategory: 'Подкатегория', place: 'Где', from: 'От кого', note: 'Комментарий', tags: 'Теги', item: 'Позиция', group: 'Группа', operation: 'Операция', expense: 'Расход', income: 'Доход', waiting: 'Ждёт чек' },
+  en: { date: 'Date', kind: 'Type', amount: 'Amount', account: 'Account', category: 'Category', subcategory: 'Subcategory', place: 'Where', from: 'From', note: 'Note', tags: 'Tags', item: 'Item', group: 'Group', operation: 'Operation', expense: 'Expense', income: 'Income', waiting: 'Receipt pending' },
 };
 
-/** One row per item. Russian spreadsheets expect ";" and a decimal comma, English ones "," and a dot. */
+/** One row per item; no «Счёт» column for someone without accounts. Russian spreadsheets expect ";" and a decimal comma, English ones "," and a dot. */
 export function operationsToCsv(rows: CsvExportRow[], lang: 'ru' | 'en'): string {
   const titles = TITLES[lang];
   const money = (tiyn: number) => {
     const text = (tiyn / 100).toFixed(2);
     return lang === 'ru' ? text.replace('.', ',') : text;
   };
+  const withAccount = rows.some((r) => r.account);
+  const columns = EXPORT_COLUMNS.filter((column) => withAccount || column !== 'account');
   return toCsv(
     [
-      EXPORT_COLUMNS.map((column) => titles[column]),
+      columns.map((column) => titles[column]),
       ...rows.map((r) => [
         r.occurredAt.replace('T', ' '),
         titles[r.kind],
         money(r.sum),
+        ...(withAccount ? [protectCell(r.account ?? '')] : []),
         protectCell(r.category),
         protectCell(r.subcategory),
         protectCell(r.place ?? ''),

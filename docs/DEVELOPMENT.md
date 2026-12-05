@@ -180,6 +180,17 @@ adb shell dumpsys window | grep mCurrentFocus   # должно быть kz.qrych
 Готовые помощники с этой проверкой — `scripts/phone.sh` (в bash: `. scripts/phone.sh`, затем `openapp`, `tap X Y`, `swipe`, `key`, `text`, `shot имя`). Каждое действие сначала проверяет фокус и останавливается, если на экране не QRych Dev. Для настоящего QRych: `PHONE_APP=kz.qrych.app`. Посмотреть базу QRych Dev с компьютера: скачать `files/SQLite/qrych.db` (+ `-wal`, `-shm`) через `adb exec-out run-as kz.qrych.app.dev cat …` и открыть `node:sqlite` (`new (require('node:sqlite').DatabaseSync)(path)`).
 Нижние вкладки: Операции (180, 2200), Статистика (540, 2200), Настройки (900, 2200). Кнопки на главном: «+» (944, 1794), скан (944, 1975).
 
+**Посмотреть базу QRych Dev** (проверить, что сделала правка, без тапов): скопировать её во временную папку **вне репозитория** — там история из MM и чеки — и открыть через `node:sqlite`; после проверки папку удалить:
+```bash
+D=<временная папка вне репозитория>; mkdir -p "$D"
+for f in qrych.db qrych.db-wal qrych.db-shm; do adb exec-out run-as kz.qrych.app.dev cat files/SQLite/$f > "$D/$f"; done
+node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]+'/qrych.db'); console.log(db.prepare('SELECT id, name FROM categories ORDER BY id DESC LIMIT 5').all())" "$D"
+```
+
+**Тестовые данные в Dev** называть узнаваемо (латиницей, «QA-…») и удалять только их, сразу после проверки: Артём заводит в Dev и свои тестовые категории, а номер удалённой строки база отдаёт следующей новой. Кириллицу через `adb shell input text` не набрать.
+
+**Prettier в проекте не настроен** — `npx prettier --write` переформатирует файл целиком не по стилю проекта (2026-12-04 пришлось откатывать); формат держит ESLint (`npm run lint`).
+
 ## Когда что-то зависло
 | Симптом | Что делать |
 | --- | --- |
@@ -189,7 +200,7 @@ adb shell dumpsys window | grep mCurrentFocus   # должно быть kz.qrych
 | После остановки фоновой задачи `npm run dev` порт 8081 всё ещё занят | Остался «осиротевший» `node ... expo start` — убить его по PID (см. строку выше) |
 | `/status` отвечает, но бандл не собирается (приложение висит на загрузке) | Metro застрял на кэше — обычно после `npm install`/`expo install`. Остановить и запустить `npm run dev -- --clear` |
 | В bash `curl localhost:8081` молчит, а Metro жив | Проверять через `127.0.0.1` — `localhost` может уйти в IPv6 |
-| `adb devices` висит | Висят старые `adb.exe`: `Get-Process adb \| Stop-Process -Force`, затем `adb start-server` |
+| `adb devices` висит | Висят старые `adb.exe`: `Get-Process adb \| Stop-Process -Force`, затем `adb start-server`. Если PowerShell отвечает «Access is denied» (2026-12-04) — из Git Bash `taskkill //F //IM adb.exe` |
 | Gradle: `llvm-strip` не запускается / ninja CMake падает без причины | Разовый сбой на Windows (файл занят). `scripts/build-apk.mjs` сам повторяет Gradle один раз; если упало дважды — запустить сборку ещё раз |
 | Скрипты висят на первом вызове `adb` | Завис adb-сервер (обычно после прерванных команд): перезапустить его, см. строку про `adb devices` |
 | Установка висит, а на телефоне окно Google Play Protect «Send app for a security check?» | Установка ждёт ответа в этом окне — его выбирает Артём (это настройка безопасности телефона), после ответа установка продолжается сама. Проверка фокуса: `adb shell dumpsys window | grep mCurrentFocus` → `PlayProtectDialogsActivity` |
@@ -257,4 +268,5 @@ adb logcat -s ReactNativeJS | grep "\[perf\]"                   # или смо�
 ## Генераторы
 - `npm run palette` — цвета из `scripts/palette/oklch.mjs` → `src/lib/palette.generated.ts` (проверяет контраст).
 - `npm run icons` — все иконки и заставка из глифа в `scripts/icons.mjs` (нужен `@resvg/resvg-js`, уже в devDependencies).
-- `npm run db:generate` — миграция из `src/db/schema.ts`; данные — `npx drizzle-kit generate --custom`.
+- `npm run db:generate` — миграция из `src/db/schema.ts`; данные — `npx drizzle-kit generate --custom`. **Проверить SQL глазами:** если в той же миграции создаётся таблица, на которую ссылается новая колонка, drizzle-kit 0.31 теряет `ON DELETE …` в `ALTER TABLE … REFERENCES` (в снимке оно есть) — дописать руками (так было с 0021, `accounts`).
+- **Новый экран в `src/app/` — typecheck ругается на его путь** (`'"/account"' is not assignable…`): типы маршрутов (`.expo/types/router.d.ts`) Metro на лету не пересобирает. Остановить Metro (процесс на порту 8081 — `Get-NetTCPConnection -LocalPort 8081`, затем `taskkill //F //PID <pid> //T`), удалить `.expo/types/router.d.ts`, `npm run dev` заново — после старта typecheck чистый. В CI этого нет: там `.expo` нет, пути не проверяются.

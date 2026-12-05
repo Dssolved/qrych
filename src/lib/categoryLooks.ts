@@ -17,6 +17,13 @@ export const CATEGORY_EMOJI: Record<Kind, string[]> = {
   ],
 };
 
+/** An account's emoji (wave 11); the first of a type is what a new account of that type starts with. */
+export const ACCOUNT_EMOJI = [
+  '💳', '💵', '🏦', '💰', '👛', '🪙', '🐷', '💼', '🏧', '📈', '💎', '🎯',
+  '🏠', '🚗', '✈️', '🎓', '🎁', '👶', '❤️', '⭐', '🔒', '🌱', '🧾', '📱',
+];
+export const ACCOUNT_TYPE_EMOJI = { card: '💳', cash: '💵', deposit: '🏦' } as const;
+
 /** A category created without picking an icon (the quick "＋", a CSV import). */
 export const NO_ICON = '📁';
 

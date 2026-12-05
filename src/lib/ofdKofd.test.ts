@@ -58,3 +58,17 @@ describe('parseKofdReceipt', () => {
     expect(() => parseKofdReceipt(ret, q)).toThrow(/unsupportedOperation/);
   });
 });
+
+describe('how a printed receipt was paid (wave 11: cash goes to the cash account)', () => {
+  const paidWith = (line: string) => {
+    const json = JSON.parse(JSON.stringify(receipt));
+    json.data.ticket = json.data.ticket.map((l: { text: string }) => (/Банковская карта:/.test(l.text) ? { ...l, text: line } : l));
+    return parseKofdReceipt(json, q).paidInCash;
+  };
+
+  it('a card is no cash; «Наличные» with money and nothing by card is', () => {
+    expect(parseKofdReceipt(receipt, q).paidInCash).toBeUndefined();
+    expect(paidWith('    Наличные:                          3 590,00₸')).toBe(true);
+    expect(paidWith('    Наличные:                              0,00₸')).toBeUndefined();
+  });
+});

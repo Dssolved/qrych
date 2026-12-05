@@ -5,7 +5,7 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import journal from '../../drizzle/meta/_journal.json';
 
-import { bankNotifications, categories, categoryRules, items, merchants, products, transactions } from './schema';
+import { accounts, bankNotifications, categories, categoryRules, items, merchants, products, transactions } from './schema';
 
 /** What restore needs from a database: run SQL, read rows. */
 export type Sql = {
@@ -28,6 +28,7 @@ export const DATA_MIGRATIONS = [3, 6, 8, 10, 15, 19, 20];
 // table key in the file → table; the order is the insert order (parents first)
 const TABLES = {
   categories,
+  accounts,
   transactions,
   items,
   categoryRules,
@@ -39,7 +40,7 @@ const TABLES = {
 type TableKey = keyof typeof TABLES;
 const TABLE_KEYS = Object.keys(TABLES) as TableKey[];
 /** may be missing in backups older than the table */
-const OPTIONAL: TableKey[] = ['bankNotifications', 'products'];
+const OPTIONAL: TableKey[] = ['bankNotifications', 'products', 'accounts'];
 
 export type Backup = {
   app: 'qrych';

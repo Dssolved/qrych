@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { en } from './en';
 import { ru } from './ru';
-import { RETIRED_KEYS } from '@/db/defaultCategories';
+import { ON_DEMAND_KEYS, RETIRED_KEYS } from '@/db/defaultCategories';
 
 // Every built-in category a fresh install ends up with must have a translation in both languages.
 function builtInKeys(): string[] {
@@ -30,7 +30,8 @@ describe('category translations', () => {
   });
 
   it('has no leftovers of removed categories', () => {
-    const keys = new Set([...builtInKeys(), ...RETIRED_KEYS].map((k) => k.replaceAll('.', '/')));
+    const onDemand = Object.values(ON_DEMAND_KEYS).flatMap((byKind) => Object.values(byKind));
+    const keys = new Set([...builtInKeys(), ...RETIRED_KEYS, ...onDemand].map((k) => k.replaceAll('.', '/')));
     expect(Object.keys(ru.cat).filter((k) => !keys.has(k))).toEqual([]);
   });
 });

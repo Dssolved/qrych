@@ -1,12 +1,16 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
 
+import { listAccounts } from '@/db/accounts';
+import { useDbQuery } from '@/db/useDbQuery';
 import { usePalette, useTypography } from '@/lib/theme';
 
 export default function TabsLayout() {
   const c = usePalette();
   const type = useTypography();
   const { t } = useTranslation();
+  // the tab is there once there is an account: without accounts the app is as before (docs/ACCOUNTS.md)
+  const walletTab = useDbQuery(() => listAccounts().some((a) => !a.archived), ['accounts']);
   return (
     <NativeTabs
       backgroundColor={c.bg}
@@ -14,6 +18,8 @@ export default function TabsLayout() {
       indicatorColor={c.surfaceAlt}
       // the default ripple is a bright white flash on the dark bar
       rippleColor={c.ripple}
+      // four tabs: Material would hide the labels of the unselected ones
+      labelVisibilityMode="labeled"
       labelStyle={{ color: c.muted, fontFamily: type.family, fontWeight: '500' }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t('tabs.transactions')}</NativeTabs.Trigger.Label>
@@ -22,6 +28,11 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="stats">
         <NativeTabs.Trigger.Label>{t('tabs.stats')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="chart.pie" md="pie_chart" />
+      </NativeTabs.Trigger>
+      {/* wave 11: the accounts screen (Artyom chose a tab over a card on the main screen, 2026-12-05) */}
+      <NativeTabs.Trigger name="wallet" hidden={!walletTab}>
+        <NativeTabs.Trigger.Label>{t('tabs.accounts')}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="wallet.bifold" md="account_balance_wallet" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <NativeTabs.Trigger.Label>{t('tabs.settings')}</NativeTabs.Trigger.Label>

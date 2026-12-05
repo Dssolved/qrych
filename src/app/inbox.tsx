@@ -21,6 +21,7 @@ import {
   undoPush,
   waitingPurchase,
 } from '@/db/inbox';
+import { listAccounts } from '@/db/accounts';
 import type { Kind } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
@@ -28,6 +29,7 @@ import { useLocale } from '@/i18n';
 import { formatDate, formatDay, fromLocalIso } from '@/lib/dates';
 import { formatMoney, toTiyn } from '@/lib/money';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 import { showUndo } from '@/lib/undo';
 
 const ease = LinearTransition.duration(220);
@@ -158,6 +160,13 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
   const record = (category: number, kind?: Kind) => {
     if (recordPush(entry.id, category, { amount, kind }) != null) done(t('inbox.recorded'), entry.id);
   };
+  // «Свой перевод»: with accounts it is written as a transfer (wave 11) — the screen opens with the push's amount and
+  // time; without accounts there is nowhere for it to go, and the push just leaves the Inbox as before
+  const hasAccounts = useDbQuery(() => listAccounts().some((a) => !a.archived), ['accounts']);
+  const ownTransfer = () =>
+    hasAccounts
+      ? openScreen({ pathname: '/transfer', params: { push: String(entry.id), amount: String(amount), at: entry.postedAt } })
+      : skip();
   const skip = (...more: number[]) => {
     skipPush(entry.id, ...more);
     done(t('inbox.skipped'), entry.id, ...more);
@@ -255,12 +264,12 @@ function EntryCard({ entry, onPick, onRefund }: { entry: InboxEntry; onPick: (ki
           </>
         ) : push.kind === 'interest' || (push.kind === 'unknown' && deposit) ? (
           <>
-            <Action title={push.kind === 'interest' ? t('inbox.skip') : t('inbox.ownTransfer')} quiet onPress={() => skip()} />
+            <Action title={push.kind === 'interest' ? t('inbox.skip') : t('inbox.ownTransfer')} quiet onPress={() => (push.kind === 'interest' ? skip() : ownTransfer())} />
             <Action title={t('inbox.income')} primary onPress={() => onPick('income', (id) => record(id, 'income'))} />
           </>
         ) : push.kind === 'bank' ? (
           <>
-            <Action title={t('inbox.ownTransfer')} quiet onPress={() => skip()} />
+            <Action title={t('inbox.ownTransfer')} quiet onPress={ownTransfer} />
             <Action title={t('inbox.income')} primary onPress={() => onPick('income', (id) => record(id))} />
           </>
         ) : (

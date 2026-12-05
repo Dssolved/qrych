@@ -69,7 +69,8 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
     }
     const subtitle = [tx.note, ...details].filter(Boolean).join(' · ');
 
-    if (countsInTotals(tx)) {
+    // a transfer only moves money between one's own accounts: it is in the list, not in what came or went (wave 11)
+    if (tx.kind !== 'transfer' && countsInTotals(tx)) {
       if (tx.kind === 'income') {
         income += tx.total;
         section.income += tx.total;

@@ -20,10 +20,12 @@ import {
 import { parseStoredReceipt, parseTtcReceipt, TTC_PROVIDER, ttcReceiptBlock } from '@/lib/ofdTtc';
 
 import { monthRange, withTopCategory } from './analytics';
+import { cashAccountId, defaultAccountId } from './accounts';
 import { makeGuesser, reguessReceiptItems, typesLeaving, upsertRule } from './autocat';
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
+  accounts,
   bankNotifications,
   categories,
   categoryRules,
@@ -296,6 +298,8 @@ export function saveReceiptFromQr(raw: string): { status: 'duplicate' | 'new'; i
       status: q.supported ? 'pending' : 'error',
       occurredAt: q.occurredAt,
       total: q.total,
+      // the default account; a receipt OFD says was paid in cash moves to the cash one (saveParsedReceipt)
+      accountId: defaultAccountId('expense'),
       qrUrl: q.url,
       kkmId: q.kkmId,
       fiscalId: q.fiscalId,
@@ -415,6 +419,9 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
   delete json?.ticket?.requestPayload;
 
   const guess = makeGuesser(parsed.storeBin);
+  // paid in cash: from the default account to the cash one, unless someone picked another meanwhile
+  const cash = parsed.paidInCash ? cashAccountId() : null;
+  const toCash = cash != null && tx.accountId != null && tx.accountId === defaultAccountId('expense');
   const alias = parsed.storeBin
     ? db.select().from(merchants).where(eq(merchants.bin, parsed.storeBin)).get()
     : undefined;
@@ -451,6 +458,7 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
         storeName: alias?.name ?? parsed.storeName,
         storeBin: parsed.storeBin,
         storeAddress: parsed.storeAddress,
+        ...(toCash && { accountId: cash }),
         rawJson: JSON.stringify(json),
         lastError: parsed.mismatch ? 'mismatch' : null,
         attempts: tx.attempts + 1,
@@ -580,6 +588,8 @@ export type ManualInput = {
   counterparty: string | null;
   tags: string[];
   occurredAt: string;
+  /** the account (wave 11); undefined leaves an edited entry's as it was */
+  accountId?: number | null;
 };
 
 /** Saves a manual entry: one item in its category (a purchase across categories is a group of operations). */
@@ -606,8 +616,9 @@ function writeManual(t: Tx, input: ManualInput, id?: number): number {
     storeName: input.store?.trim() || null,
     counterparty: input.counterparty?.trim() || null,
     occurredAt: input.occurredAt,
+    accountId: input.accountId,
     // a receipt OFD never gave, entered by hand, is an ordinary manual entry from now on
-    source: previous === 'mm' || previous === 'csv' || previous === 'kaspi' ? previous : ('manual' as const),
+    source: previous === 'mm' || previous === 'csv' || previous === 'kaspi' || previous === 'adjust' ? previous : ('manual' as const),
     status: 'ok' as const,
     // a receipt of an OFD the app cannot ask yet keeps saying so: when a version learns it, its items come (requeueNowSupported)
     lastError: before?.lastError?.startsWith('unsupportedHost|') ? before.lastError : null,
@@ -1095,6 +1106,11 @@ export function clearAllData() {
     t.delete(merchants).run();
     t.delete(products).run();
   });
+}
+
+/** Accounts are settings, like categories: «Удалить все операции» keeps them, a reset of the app does not. */
+export function clearAccounts() {
+  db.delete(accounts).run();
 }
 
 // ---------- reads ----------

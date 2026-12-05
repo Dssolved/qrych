@@ -18,11 +18,14 @@ import { Tap } from './Tap';
  */
 export function EmojiChooser({
   kind,
+  items,
   value,
   onPick,
   onOwn,
 }: {
   kind: Kind;
+  /** another set than the category's (an account's) */
+  items?: string[];
   value?: string | null;
   onPick: (icon: string, own: boolean) => void;
   onOwn?: () => void;
@@ -34,7 +37,7 @@ export function EmojiChooser({
   return (
     <View style={{ gap: 8 }}>
       <Grid
-        items={CATEGORY_EMOJI[kind]}
+        items={items ?? CATEGORY_EMOJI[kind]}
         columns={8}
         render={(e) => (
           <Tap highlight onPress={() => onPick(e, false)} style={[s.emoji, value === e && s.emojiActive]} accessibilityLabel={e}>

@@ -46,13 +46,14 @@ export function writeCsvImport(sql: Sql, operations: CsvOperation[]): number {
   try {
     const categoryOf = categoryMaker(sql);
     for (const op of operations) {
-      sql.run("INSERT INTO transactions (kind, source, status, occurred_at, total, note, store_name, counterparty) VALUES (?, 'csv', 'ok', ?, ?, ?, ?, ?)", [
+      sql.run("INSERT INTO transactions (kind, source, status, occurred_at, total, note, store_name, counterparty, account_id) VALUES (?, 'csv', 'ok', ?, ?, ?, ?, ?, ?)", [
         op.kind,
         op.occurredAt,
         op.total,
         op.note,
         op.store,
         op.counterparty,
+        op.accountId,
       ]);
       const txId = Number(sql.all('SELECT last_insert_rowid() AS id')[0].id);
       op.items.forEach((item, position) =>
@@ -99,15 +100,17 @@ export function readCsvExport(sql: Sql, nameOf: (categoryId: number | null) => {
     .all(
       `SELECT t.id AS operation, t.occurred_at AS occurredAt, t.kind, i.sum + i.adjust AS sum, i.category_id AS categoryId, t.store_name AS place,
         t.counterparty AS "from", t.note, i.tags, CASE WHEN t.source = 'qr' THEN i.name END AS item, p.title AS "group",
-        0 AS waiting, i.position
+        a.name AS account, 0 AS waiting, i.position
       FROM items i
       JOIN transactions t ON t.id = i.transaction_id
       LEFT JOIN transactions p ON p.id = t.parent_id
+      LEFT JOIN accounts a ON a.id = t.account_id
       WHERE t.status = 'ok'
       UNION ALL
-      SELECT t.id, t.occurred_at, t.kind, t.total, NULL, t.store_name, t.counterparty, t.note, NULL, NULL, p.title, 1, 0
+      SELECT t.id, t.occurred_at, t.kind, t.total, NULL, t.store_name, t.counterparty, t.note, NULL, NULL, p.title, a.name, 1, 0
       FROM transactions t
       LEFT JOIN transactions p ON p.id = t.parent_id
+      LEFT JOIN accounts a ON a.id = t.account_id
       WHERE t.source <> 'group' AND (t.status = 'pending' OR (t.status = 'error' AND (${waitingErrors})))
         AND NOT EXISTS (SELECT 1 FROM items x WHERE x.transaction_id = t.id)
       ORDER BY occurredAt, operation, position`,

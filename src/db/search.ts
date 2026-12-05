@@ -18,7 +18,8 @@ export const searchRows = (): SearchRow[] =>
     .select({
       itemId: items.id,
       transactionId: items.transactionId,
-      kind: transactions.kind,
+      // lines are never a transfer's: it has none
+      kind: sql<'expense' | 'income'>`${transactions.kind}`,
       source: transactions.source,
       occurredAt: transactions.occurredAt,
       storeName: transactions.storeName,

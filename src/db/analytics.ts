@@ -28,7 +28,7 @@ export function monthRange(month: string): { start: string; end: string } {
  * What an item was paid: its shelf sum and its share of the receipt's discounts, markups and rounding
  * (lib/adjust.ts). Every sum by category, tag, place or product reads this, so they add up to the totals.
  */
-const itemPaid = sql<number>`(${items.sum} + ${items.adjust})`;
+export const itemPaid = sql<number>`(${items.sum} + ${items.adjust})`;
 
 const inMonth = (month: string) => {
   const { start, end } = monthRange(month);
@@ -73,7 +73,7 @@ const countedError = and(eq(transactions.status, 'error'), or(...COUNTED_ERROR_P
  * Loaded receipts and manual entries, receipts still waiting for OFD and receipts that did not load but
  * whose amount is known (lib/counted.ts — the list reads the same rule); a group counts through its operations.
  */
-const counted = and(or(inArray(transactions.status, ['ok', 'pending']), countedError), ne(transactions.source, 'group'));
+export const counted = and(or(inArray(transactions.status, ['ok', 'pending']), countedError), ne(transactions.source, 'group'));
 
 export function categorySums(p: Period, kind: Kind) {
   return db

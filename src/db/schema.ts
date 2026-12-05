@@ -17,10 +17,17 @@ import type { ProductType } from '@/lib/productTypes';
 // so month filters are plain string prefixes and there is no timezone shifting.
 
 export type Kind = 'expense' | 'income';
+/** an operation's kind: a transfer moves money between accounts and is neither spent nor earned (docs/ACCOUNTS.md) */
+export type TxKind = Kind | 'transfer';
+/** Expense or income, for screens of a spending or an earning: a transfer has a screen of its own and never comes to them. */
+export const spendKind = (kind: TxKind): Kind => (kind === 'income' ? 'income' : 'expense');
+/** card: a card or a bank account; cash: cash receipts go here by themselves; deposit: interest, forecast, check by push */
+export type AccountType = 'card' | 'cash' | 'deposit';
 /** mm: imported from Money Manager (DECISIONS «Импорт из Money Manager») */
 /** group: a named group of other operations, which point at it with parent_id */
 /** kaspi: a Kaspi push confirmed in the Inbox (DECISIONS «Пуши Kaspi: Входящие, всё с подтверждением») */
-export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group' | 'kaspi';
+/** adjust: «Поправить остаток» — the difference between an account's real balance and the app's (wave 11) */
+export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group' | 'kaspi' | 'adjust';
 export type TxStatus = 'ok' | 'pending' | 'error';
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */
@@ -57,13 +64,44 @@ export const categories = sqliteTable('categories', {
   fromImport: integer('from_import', { mode: 'boolean' }).notNull().default(false),
 });
 
+// Where money is (wave 11, docs/ACCOUNTS.md). Optional: with no accounts the app shows none of it.
+// The balance is opening_balance as of opened_at plus the operations with this account after that moment:
+// the number typed in already holds everything before it.
+export const accounts = sqliteTable(
+  'accounts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    icon: text('icon').notNull().default(''),
+    type: text('type').$type<AccountType>().notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    // put into new operations by itself; one at most (the index below)
+    main: integer('main', { mode: 'boolean' }).notNull().default(false),
+    // tiyn, as of opened_at (a local wall-clock ISO string, like operations' dates)
+    openingBalance: integer('opening_balance').notNull().default(0),
+    openedAt: text('opened_at').notNull(),
+    // a deposit's nominal yearly rate in hundredths of a percent: 14,1% = 1410; Kaspi changes it, the person types it
+    rate: integer('rate'),
+    // a deposit money is spent from (Kaspi's «съёмный»); one that is not is not offered for expenses
+    spendable: integer('spendable', { mode: 'boolean' }).notNull().default(true),
+    // the deposit's number in Kaspi's pushes («D-003»): interest and balances from them go to this account
+    kaspiNumber: text('kaspi_number'),
+    // the account Kaspi Gold's pushes («Доступно: …») check
+    kaspiGold: integer('kaspi_gold', { mode: 'boolean' }).notNull().default(false),
+    // gone from pickers, kept in history and in the total
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull().default(sql`(datetime('now', 'localtime'))`),
+  },
+  (t) => [uniqueIndex('accounts_main_uq').on(t.main).where(sql`${t.main} = 1`)],
+);
+
 // One transaction = one purchase (a receipt or a manual entry).
 // The amount is split into items, each with its own category; analytics always sums items.
 export const transactions = sqliteTable(
   'transactions',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    kind: text('kind').$type<Kind>().notNull(),
+    kind: text('kind').$type<TxKind>().notNull(),
     source: text('source').$type<TxSource>().notNull(),
     status: text('status').$type<TxStatus>().notNull().default('ok'),
     occurredAt: text('occurred_at').notNull(),
@@ -81,6 +119,11 @@ export const transactions = sqliteTable(
     // money given back for a purchase (a friend's share, a cancelled payment): an expense with a negative
     // total in the purchase's categories, so the spending is what was really spent; goes with the purchase
     refundOf: integer('refund_of').references((): AnySQLiteColumn => transactions.id, { onDelete: 'cascade' }),
+    // the account the money left (expense, transfer) or came to (income); none = it moves no balance.
+    // A transfer has no items: account_id is where from, to_account_id where to; one side may be none
+    // («не из счетов»), and a deleted account leaves its side empty
+    accountId: integer('account_id').references((): AnySQLiteColumn => accounts.id, { onDelete: 'set null' }),
+    toAccountId: integer('to_account_id').references((): AnySQLiteColumn => accounts.id, { onDelete: 'set null' }),
     // receipt-only fields
     qrUrl: text('qr_url'),
     kkmId: text('kkm_id'),
@@ -96,6 +139,8 @@ export const transactions = sqliteTable(
   (t) => [
     index('transactions_occurred_at_idx').on(t.occurredAt),
     index('transactions_parent_idx').on(t.parentId),
+    index('transactions_account_idx').on(t.accountId),
+    index('transactions_to_account_idx').on(t.toAccountId),
     uniqueIndex('transactions_receipt_uq').on(t.kkmId, t.fiscalId),
     // partial: only imported rows have it, and queries by source alone must not pick this index
     uniqueIndex('transactions_external_uq').on(t.source, t.externalId).where(sql`${t.externalId} IS NOT NULL`),
@@ -186,6 +231,7 @@ export const bankNotifications = sqliteTable('bank_notifications', {
 });
 
 export type Category = typeof categories.$inferSelect;
+export type Account = typeof accounts.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type Item = typeof items.$inferSelect;
 export type Product = typeof products.$inferSelect;

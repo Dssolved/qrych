@@ -6,6 +6,7 @@ import { Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
+import { AccountPicker } from '@/components/AccountPicker';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { CategoryPicker } from '@/components/CategoryPicker';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
@@ -20,6 +21,7 @@ import { Tap } from '@/components/Tap';
 import { ItemSumSheet } from '@/components/ItemSumSheet';
 import { TextDialog } from '@/components/TextDialog';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
+import { listAccounts, setTransactionAccount } from '@/db/accounts';
 import { canEnterManually, checkReceipt, isStale, setViewing, useChecking } from '@/db/receiptChecks';
 import {
   deleteItem,
@@ -45,7 +47,7 @@ import {
   setTransactionDate,
   setTransactionNote,
 } from '@/db/repo';
-import type { Item, Transaction } from '@/db/schema';
+import { type Item, spendKind, type Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { productKey, productPurchases } from '@/db/analytics';
 import { useCategories } from '@/hooks/useCategories';
@@ -148,6 +150,7 @@ export default function TransactionScreen() {
 
   if (!tx) return null;
   if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;
+  if (tx.kind === 'transfer') return <Redirect href={{ pathname: '/transfer', params: { id: String(id) } }} />;
 
   const isReceipt = tx.source === 'qr';
   // an operation of several items comes only from an import now (manual entry is one item, «Разделить» is gone):
@@ -208,7 +211,7 @@ export default function TransactionScreen() {
     <>
       <Stack.Screen
         options={{
-          title: isReceipt ? t('tx.receipt') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
+          title: isReceipt ? t('tx.receipt') : tx.source === 'adjust' ? t('accounts.adjustRow') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
           headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />
@@ -224,7 +227,7 @@ export default function TransactionScreen() {
           {!!tx.storeName && (
             // the name opens the place, the pencil renames the store
             <View style={s.storeRow}>
-              <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: tx.kind })} style={{ flexShrink: 1 }}>
+              <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: spendKind(tx.kind) })} style={{ flexShrink: 1 }}>
                 <Text style={s.store} numberOfLines={2}>
                   {tx.storeName}
                 </Text>
@@ -249,6 +252,7 @@ export default function TransactionScreen() {
           <Text style={[s.total, { color: tx.kind === 'income' ? c.income : c.expense }]}>{formatMoney(tx.total)}</Text>
         </Card>
         )}
+        <AccountRow tx={tx} />
 
         {onPage && (
           <Card style={{ gap: 8 }}>
@@ -412,7 +416,7 @@ export default function TransactionScreen() {
 
       <CategoryPicker
         visible={!!picking}
-        kind={tx.kind}
+        kind={spendKind(tx.kind)}
         title={pickedItem ? pickedItem.name : t('tx.allOneTitle')}
         // the line as the receipt has it, under the cleaned name (DECISIONS «Названия позиций из чека»)
         subtitle={
@@ -471,7 +475,7 @@ export default function TransactionScreen() {
                 onPress={() => {
                   const item = pickedItem;
                   setPicking(undefined);
-                  setTimeout(() => openSlice({ by: 'product', value: productKey(item) }, { title: item.name, kind: tx.kind }), SHEET_CLOSE_MS);
+                  setTimeout(() => openSlice({ by: 'product', value: productKey(item) }, { title: item.name, kind: spendKind(tx.kind) }), SHEET_CLOSE_MS);
                 }}
               />
               <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
@@ -632,7 +636,7 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
           {formatMoney(Math.abs(tx.total), { sign: tx.total < 0 })}
         </Text>
         {tx.storeName && (
-          <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: tx.kind })} style={{ alignSelf: 'flex-start' }}>
+          <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: spendKind(tx.kind) })} style={{ alignSelf: 'flex-start' }}>
             <Text style={s.store}>{tx.storeName}</Text>
           </Tap>
         )}
@@ -656,6 +660,41 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
           </View>
         </Card>
       )}
+    </>
+  );
+}
+
+/**
+ * Where the money went from or came to (wave 11); changed right here, the balances follow. Only once there are
+ * accounts, or when the operation has one.
+ */
+function AccountRow({ tx }: { tx: Transaction }) {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const s = useStyles();
+  const [picking, setPicking] = useState(false);
+  const accounts = useDbQuery(listAccounts, ['accounts']);
+  const account = accounts.find((a) => a.id === tx.accountId);
+  if (!account && !accounts.some((a) => !a.archived)) return null;
+  return (
+    <>
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <Tap highlight onPress={() => setPicking(true)} style={s.categoryRow}>
+          {account ? <EmojiTile emoji={account.icon} size={40} /> : <Icon name="wallet" size={24} color={c.muted} />}
+          <View style={{ flex: 1 }}>
+            <Text style={s.meta}>{t('accounts.pick')}</Text>
+            <Text style={[s.itemName, !account && { color: c.muted }]}>{account?.name ?? t('accounts.none')}</Text>
+          </View>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      </Card>
+      <AccountPicker
+        visible={picking}
+        kind={spendKind(tx.kind)}
+        value={tx.accountId}
+        onPick={(accountId) => setTransactionAccount(tx.id, accountId)}
+        onClose={() => setPicking(false)}
+      />
     </>
   );
 }

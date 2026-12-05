@@ -7,7 +7,7 @@ import { devLog } from '@/lib/perf';
 import { listMonthItemSums, listMonthTransactions } from './analytics';
 import { getTablesVersion, type TableName } from './useDbQuery';
 
-export const MONTH_TABLES: readonly TableName[] = ['transactions', 'items'];
+export const MONTH_TABLES: readonly TableName[] = ['transactions', 'items', 'accounts'];
 
 type Cats = Parameters<typeof buildSections>[2];
 export type MonthView = ReturnType<typeof buildSections> & ReturnType<typeof listItems>;

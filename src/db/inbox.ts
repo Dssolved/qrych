@@ -8,6 +8,7 @@ import { paidOf, spread } from '@/lib/adjust';
 import { toLocalIso } from '@/lib/dates';
 import { type KaspiPush, parseKaspiPush } from '@/lib/kaspiPush';
 
+import { pushAccountId } from './accounts';
 import { db } from './client';
 import { bankNotifications, categories, categoryRules, items, transactions, type TxSource } from './schema';
 
@@ -120,7 +121,18 @@ export function recordPush(id: number, categoryId: number, opts: { amount?: numb
   return db.transaction((t) => {
     const txId = t
       .insert(transactions)
-      .values({ kind, source: 'kaspi', status: 'ok', occurredAt: row.postedAt, total: sum, note, storeName: store, counterparty })
+      .values({
+        kind,
+        source: 'kaspi',
+        status: 'ok',
+        occurredAt: row.postedAt,
+        total: sum,
+        note,
+        storeName: store,
+        counterparty,
+        // interest to the deposit of its number, the rest to Kaspi Gold's account or the default (wave 11)
+        accountId: pushAccountId(kind, push.kind === 'interest' ? push.account : null),
+      })
       .returning({ id: transactions.id })
       .get().id;
     t.insert(items).values({ transactionId: txId, position: 0, name: note ?? '', price: sum, sum, categoryId, categorySource: 'user' }).run();
@@ -236,6 +248,8 @@ export function refundPush(id: number, purchaseId: number): number | null {
         storeName: purchase.storeName,
         counterparty: push.kind === 'transfer' ? push.from : null,
         refundOf: purchaseId,
+        // the money comes back where the purchase was paid from
+        accountId: purchase.accountId,
       })
       .returning({ id: transactions.id })
       .get().id;
