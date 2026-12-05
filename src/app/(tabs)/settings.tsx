@@ -16,11 +16,9 @@ import { writeSnapshot } from '@/db/backupFiles';
 import { clearMonthCache } from '@/db/monthCache';
 import { checkPending, countRecheckable } from '@/db/receiptChecks';
 import { resetApp } from '@/db/resetApp';
-import { accountBalances, listAccounts } from '@/db/accounts';
 import { clearAllData, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
-import { formatMoney } from '@/lib/money';
 import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -45,14 +43,6 @@ function SettingsScreen() {
   // receipts of the last two weeks still waiting for OFD: the button says how many it will ask about
   const recheckable = useDbQuery(countRecheckable, ['transactions']);
   const backupProblem = useBackupAlertText(backupAlert);
-  // «3 счёта · 1 250 000 ₸» once there are any (wave 11)
-  const accountsHint = useDbQuery(() => {
-    const active = listAccounts().filter((x) => !x.archived);
-    if (!active.length) return t('accounts.hint');
-    const balances = accountBalances();
-    const sum = active.reduce((total, x) => total + (balances.get(x.id) ?? 0), 0);
-    return t('accounts.count', { count: active.length, sum: formatMoney(sum, { sign: sum < 0 }) });
-  }, ['accounts', 'transactions']);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   // deleting everything asks twice; 0 = not asking
@@ -139,7 +129,7 @@ function SettingsScreen() {
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <ListsRow icon="category" title={t('categories.title')} hint={t('categories.hint')} onPress={() => openScreen('/categories')} />
-        <ListsRow icon="wallet" title={t('accounts.title')} hint={accountsHint} onPress={() => openScreen('/accounts')} divider />
+        <ListsRow icon="wallet" title={t('accounts.title')} hint={t('accounts.hint')} onPress={() => openScreen('/accounts')} divider />
         <ListsRow icon="tag" title={t('tags.title')} hint={t('tags.hint')} onPress={() => openScreen('/tags')} divider />
         <ListsRow icon="place" title={t('places.title')} hint={t('places.hint')} onPress={() => openScreen('/places')} divider />
         <ListsRow
@@ -268,13 +258,16 @@ function ListsRow({
   );
 }
 
-/** Kaspi notification collector: access status and the samples gathered so far. */
+/**
+ * Kaspi notifications: only the access. The pushes as they came are a tool for learning their formats: a row in
+ * QRych Dev; in QRych — a long press on the card's title (as the scan log on the version).
+ */
 function CollectorCard() {
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
   const [enabled, setEnabled] = useState(collectorEnabled);
-  const count = useDbQuery(() => listBankNotifications().length, ['bank_notifications']);
+  const count = useDbQuery(() => (__DEV__ ? listBankNotifications().length : 0), ['bank_notifications']);
 
   // access is granted in system settings: re-check when the user comes back
   useEffect(() => {
@@ -287,7 +280,9 @@ function CollectorCard() {
   return (
     <Card style={{ padding: 0, overflow: 'hidden' }}>
       <View style={{ padding: 16, gap: 10 }}>
-        <Text style={s.h}>{t('bank.title')}</Text>
+        <Tap onLongPress={() => openScreen('/bank-notifications')} delayLongPress={600} scaleTo={1} accessibilityHint={t('bank.collected')}>
+          <Text style={s.h}>{t('bank.title')}</Text>
+        </Tap>
         <Text style={s.muted}>{t('bank.hint')}</Text>
         {enabled ? (
           <Text style={[s.muted, { color: c.income }]}>{t('bank.enabled')}</Text>
@@ -295,11 +290,13 @@ function CollectorCard() {
           <Button title={t('bank.enable')} onPress={openCollectorSettings} />
         )}
       </View>
-      <Tap highlight onPress={() => openScreen('/bank-notifications')} style={[s.navRow, s.navDivider]}>
-        <Text style={[s.h, { flex: 1 }]}>{t('bank.collected')}</Text>
-        <Text style={s.muted}>{count}</Text>
-        <Icon name="chevronRight" size={22} color={c.faint} />
-      </Tap>
+      {__DEV__ && (
+        <Tap highlight onPress={() => openScreen('/bank-notifications')} style={[s.navRow, s.navDivider]}>
+          <Text style={[s.h, { flex: 1 }]}>{t('bank.collected')}</Text>
+          <Text style={s.muted}>{count}</Text>
+          <Icon name="chevronRight" size={22} color={c.faint} />
+        </Tap>
+      )}
     </Card>
   );
 }

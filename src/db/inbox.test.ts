@@ -52,6 +52,7 @@ vi.mock('expo-sqlite', () => ({ addDatabaseChangeListener: () => {} }));
 vi.mock('@/i18n', () => ({ default: { t: (k: string) => k }, i18n: { t: (k: string) => k }, useLocale: () => 'ru' }));
 
 const inbox = await import('./inbox');
+const dupes = await import('./pushDupes');
 
 for (const f of readdirSync('drizzle').filter((name) => name.endsWith('.sql')).sort()) {
   for (const stmt of readFileSync(`drizzle/${f}`, 'utf8').split('--> statement-breakpoint')) if (stmt.trim()) sqlite.exec(stmt);
@@ -212,3 +213,36 @@ describe('Inbox', () => {
     expect(stateOf(id)).toBe('old');
   });
 });
+
+describe('Kaspi duplicates', () => {
+  const ids = () => (sqlite.prepare('SELECT id FROM bank_notifications ORDER BY id').all() as { id: number }[]).map((r) => r.id);
+  const topUp = 'Пополнение: 1 000 ₸\nИван И.';
+  const buy = 'Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 8 750 ₸';
+  const gold = (text: string, postedAt: string) => ({ package: 'kz.kaspi.mobile', title: 'Kaspi Gold', text, postedAt });
+
+  it('the same title and text within 10 s is the same push; later, another title or another balance is not', () => {
+    push(topUp, '2026-11-15T15:00:00');
+    expect(dupes.isDuplicatePush(db, gold(topUp, '2026-11-15T15:00:01'))).toBe(true);
+    expect(dupes.isDuplicatePush(db, gold(topUp, '2026-11-15T14:59:55'))).toBe(true);
+    expect(dupes.isDuplicatePush(db, gold(topUp, '2026-11-15T15:00:30'))).toBe(false);
+    expect(dupes.isDuplicatePush(db, { ...gold(topUp, '2026-11-15T15:00:01'), title: 'Депозиты' })).toBe(false);
+    push(buy, '2026-11-15T16:00:00');
+    expect(dupes.isDuplicatePush(db, gold('Покупка: 1 250 ₸\nTAXI.CO\nДоступно: 7 500 ₸', '2026-11-15T16:00:02'))).toBe(false);
+  });
+
+  it('cleans the saved ones: the furthest gone stays, nothing written is lost', () => {
+    const ad = [push('Скидки', '2026-11-15T10:00:00', 'Ура'), push('Скидки', '2026-11-15T10:00:00', 'Ура'), push('Скидки', '2026-11-15T10:00:01', 'Ура')];
+    push(topUp, '2026-11-15T11:00:00');
+    const skipped = push(topUp, '2026-11-15T11:00:01', 'Kaspi Gold', 'skipped');
+    push(buy, '2026-11-15T12:00:00');
+    const written = push(buy, '2026-11-15T12:00:00');
+    const txId = inbox.recordPush(written, transport)!;
+    const nextDay = push('Скидки', '2026-11-16T10:00:00', 'Ура');
+    dupes.removeDuplicatePushes();
+    expect(ids()).toEqual([ad[0], skipped, written, nextDay]);
+    expect(stateOf(skipped)).toBe('skipped');
+    expect(tx(txId)).toBeTruthy();
+    expect(inbox.inboxEntries()).toEqual([]);
+  });
+});
+
