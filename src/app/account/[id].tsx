@@ -1,9 +1,10 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
+import { TransferRow } from '@/components/TransferRow';
 import { TxRow, useRowStyles } from '@/components/TxRow';
 import { Card, EmojiTile, IconButton } from '@/components/ui';
 import { accountBalances, accountDelta, accountHistory, listAccounts } from '@/db/accounts';
@@ -39,6 +40,11 @@ export default function AccountScreen() {
     return built.map((d) => ({ day: d.day, data: d.data }));
   }, [history, cats, receiptLabel]);
 
+  // deleted from its settings screen, which closes back to here: nothing to show, so this closes too
+  useEffect(() => {
+    if (!account && router.canGoBack()) router.back();
+  }, [account]);
+
   if (!account) return null;
   const money = (tiyn: number, sign = false) => formatMoney(tiyn, { hidden, sign });
   // the typed balance stands between the operations after it, which moved it, and those before, which it already holds
@@ -48,6 +54,7 @@ export default function AccountScreen() {
   const openingText = t('accounts.opening', { sum: money(account.openingBalance), date: formatDate(fromLocalIso(opening), { day: 'numeric', month: 'long' }, loc) });
 
   const row = (tx: Row) => {
+    if (tx.kind === 'transfer') return <TransferRow tx={tx} s={r} forAccount={id} />;
     const delta = accountDelta(tx, id);
     const before = tx.occurredAt <= opening;
     return (

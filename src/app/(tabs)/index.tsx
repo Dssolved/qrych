@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackupAlert } from '@/components/BackupAlert';
 import { InboxCard } from '@/components/InboxCard';
+import { TransferRow } from '@/components/TransferRow';
 import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, CONTENT_INSET, LIST_INSET } from '@/components/listLayout';
 import { Icon } from '@/components/Icon';
@@ -283,6 +284,11 @@ const DayCard = memo(
 );
 
 function TransactionRow({ tx, checking, s, r, c, t }: { tx: Row; checking: boolean; s: Styles; r: RowStyles; c: Palette; t: T }) {
+  if (tx.kind === 'transfer') return <TransferRow tx={tx} s={r} />;
+  return <OperationLine tx={tx} checking={checking} s={s} r={r} c={c} t={t} />;
+}
+
+function OperationLine({ tx, checking, s, r, c, t }: { tx: Row; checking: boolean; s: Styles; r: RowStyles; c: Palette; t: T }) {
   const pending = tx.status !== 'ok';
   // a receipt that loads while on screen fades into its new look; rows do not animate on first show
   const [initialStatus] = useState(tx.status);

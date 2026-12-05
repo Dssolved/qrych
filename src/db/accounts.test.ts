@@ -395,3 +395,50 @@ describe('the accounts screen', () => {
     expect(acc.accountsTotal()).toBe(50000000 - 150000 + 30000000 - 1000000 + 500000 + 1000000);
   });
 });
+
+describe('a transfer', () => {
+  beforeEach(() => {
+    for (const t of ['bank_notifications', 'items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9, 0, 0) });
+  });
+  afterEach(() => vi.useRealTimers());
+  const make = (name: string, openingBalance: number) =>
+    acc.createAccount({ name, icon: '🏦', type: 'card', openingBalance, rate: null, spendable: true, kaspiNumber: null });
+  const transfer = (from: number | null, to: number | null, amount = 1000000) => ({ from, to, amount, occurredAt: '2026-12-03T10:00:00', note: null });
+
+  it('moves money between accounts and stays out of every total', async () => {
+    const deposit = make('Депозит', 50000000);
+    const cash = make('Наличные', 0);
+    const id = acc.saveTransfer(transfer(deposit, cash));
+    expect(acc.accountBalances().get(deposit)).toBe(49000000);
+    expect(acc.accountBalances().get(cash)).toBe(1000000);
+    const { buildSections } = await import('@/lib/listSections');
+    const tx = repo.getTransaction(id)!;
+    const built = buildSections([tx], [], { fullName: () => '', icon: () => '', colorKey: () => null }, 'Чек');
+    expect([built.expense, built.income]).toEqual([0, 0]);
+    expect(analytics.periodTotal({ start: '2026-12-01T00:00:00', end: '2027-01-01T00:00:00' } as Period, 'expense')).toBe(0);
+  });
+
+  it('one side may be «не из счетов», not both; not onto itself', () => {
+    const gold = make('Gold', 0);
+    expect(acc.transferReady(transfer(null, gold))).toBe(true);
+    expect(acc.transferReady(transfer(null, null))).toBe(false);
+    expect(acc.transferReady(transfer(gold, gold))).toBe(false);
+    expect(acc.transferReady(transfer(gold, null, 0))).toBe(false);
+    acc.saveTransfer(transfer(null, gold, 500000));
+    expect(acc.accountBalances().get(gold)).toBe(500000);
+  });
+
+  it('edited in place; told from a push, the push is done and undone with it', () => {
+    const gold = make('Gold', 0);
+    sqlite.prepare("INSERT INTO bank_notifications (uid, package, posted_at, title, text) VALUES ('t1', 'kz.kaspi.mobile', '2026-12-03T10:00:00', 'Kaspi Gold', 'Пополнение: 10 000 ₸\nс карты другого банка')").run();
+    const pushId = (sqlite.prepare('SELECT max(id) id FROM bank_notifications').get() as { id: number }).id;
+    const id = acc.saveTransfer(transfer(null, gold), undefined, pushId);
+    expect(sqlite.prepare('SELECT state, transaction_id t FROM bank_notifications WHERE id = ?').get(pushId)).toEqual({ state: 'done', t: id });
+    expect(repo.getTransaction(id)).toMatchObject({ kind: 'transfer', source: 'kaspi' });
+    acc.saveTransfer(transfer(null, gold, 300000), id);
+    expect(acc.accountBalances().get(gold)).toBe(300000);
+    inbox.undoPush(pushId);
+    expect(repo.getTransaction(id)).toBeUndefined();
+  });
+});

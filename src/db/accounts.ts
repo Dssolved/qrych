@@ -5,7 +5,7 @@ import { toLocalIso } from '@/lib/dates';
 
 import { counted, itemPaid } from './analytics';
 import { db } from './client';
-import { type Account, type AccountType, accounts, items, type Transaction, transactions } from './schema';
+import { type Account, type AccountType, accounts, bankNotifications, items, type Transaction, transactions } from './schema';
 
 export type AccountDraft = {
   name: string;
@@ -228,4 +228,47 @@ export function accountHistory(id: number) {
         .all()
     : [];
   return { txs, sums };
+}
+
+// ---------- transfers (step 5) ----------
+
+export type TransferInput = {
+  /** none: «не из счетов» — money from a bank or a wallet the app does not keep */
+  from: number | null;
+  to: number | null;
+  /** tiyn, > 0 */
+  amount: number;
+  occurredAt: string;
+  note: string | null;
+};
+
+/** A transfer moves money and nothing else: both sides set and different, or one of them «не из счетов». */
+export const transferReady = (input: TransferInput) => input.amount > 0 && (input.from != null || input.to != null) && input.from !== input.to;
+
+/**
+ * Writes a transfer, new or edited: an operation of kind «transfer» with no items, so no stats see it. pushId: the
+ * Kaspi push it was told from («Свой перевод» in the Inbox) — the push is done and points at it, as a recorded one.
+ */
+export function saveTransfer(input: TransferInput, id?: number, pushId?: number): number {
+  if (!transferReady(input)) throw new Error('not a transfer');
+  const values = {
+    kind: 'transfer' as const,
+    status: 'ok' as const,
+    total: input.amount,
+    accountId: input.from,
+    toAccountId: input.to,
+    occurredAt: input.occurredAt,
+    note: input.note?.trim() || null,
+  };
+  return db.transaction((t) => {
+    const txId = id
+      ? (t.update(transactions).set(values).where(eq(transactions.id, id)).run(), id)
+      : t
+          .insert(transactions)
+          .values({ ...values, source: pushId != null ? 'kaspi' : 'manual' })
+          .returning({ id: transactions.id })
+          .get().id;
+    if (pushId != null) t.update(bankNotifications).set({ state: 'done', transactionId: txId }).where(eq(bankNotifications.id, pushId)).run();
+    return txId;
+  });
 }

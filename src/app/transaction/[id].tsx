@@ -150,6 +150,7 @@ export default function TransactionScreen() {
 
   if (!tx) return null;
   if (tx.source === 'group') return <Redirect href={`/group/${id}`} />;
+  if (tx.kind === 'transfer') return <Redirect href={{ pathname: '/transfer', params: { id: String(id) } }} />;
 
   const isReceipt = tx.source === 'qr';
   // an operation of several items comes only from an import now (manual entry is one item, «Разделить» is gone):

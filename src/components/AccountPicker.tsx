@@ -19,12 +19,18 @@ export function AccountPicker({
   visible,
   kind,
   value,
+  title,
+  noneLabel,
   onPick,
   onClose,
 }: {
   visible: boolean;
   kind: 'expense' | 'income';
   value: number | null;
+  /** another title than «Счёт» (a transfer's «Откуда» / «Куда») */
+  title?: string;
+  /** what no account means here: «Без счёта» in an operation, «Не из счетов» in a transfer */
+  noneLabel?: string;
   onPick: (accountId: number | null) => void;
   onClose: () => void;
 }) {
@@ -38,7 +44,7 @@ export function AccountPicker({
     onClose();
   };
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={<Text style={s.title}>{t('accounts.pick')}</Text>}>
+    <BottomSheet visible={visible} onClose={onClose} title={<Text style={s.title}>{title ?? t('accounts.pick')}</Text>}>
       <Card style={s.list}>
         {list.map((a, i) => (
           <Tap key={a.id} highlight onPress={() => pick(a.id)} style={[s.row, i > 0 && s.divider]}>
@@ -56,7 +62,7 @@ export function AccountPicker({
           <View style={s.none}>
             <Icon name="close" size={20} color={c.muted} />
           </View>
-          <Text style={[s.name, { flex: 1, color: c.muted }]}>{t('accounts.none')}</Text>
+          <Text style={[s.name, { flex: 1, color: c.muted }]}>{noneLabel ?? t('accounts.none')}</Text>
           {value == null && <Icon name="check" size={22} color={c.text} />}
         </Tap>
       </Card>

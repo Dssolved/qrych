@@ -754,6 +754,18 @@ export const en: Resources = {
     opening: 'Balance {{sum}} on {{date}}',
     historyEmpty: 'No operations with this account yet',
   },
+  transfer: {
+    title: 'Transfer',
+    own: 'Own transfer',
+    from: 'From',
+    to: 'To',
+    outside: 'Not from accounts',
+    amount: 'How much?',
+    hint: 'Neither spent nor earned: only balances change',
+    deleted: 'Transfer deleted',
+    row: '{{from}} → {{to}}',
+    swap: 'Swap',
+  },
   hint: {
     byDay: 'Usually by {{day}} — {{value}}',
     usualMonth: 'Usually a month — {{value}}',

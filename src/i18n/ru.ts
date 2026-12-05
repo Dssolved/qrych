@@ -753,6 +753,19 @@ export const ru = {
     opening: 'Остаток {{sum}} на {{date}}',
     historyEmpty: 'Операций с этим счётом пока нет',
   },
+  // wave 11: a transfer between one's own accounts
+  transfer: {
+    title: 'Перевод',
+    own: 'Свой перевод',
+    from: 'Откуда',
+    to: 'Куда',
+    outside: 'Не из счетов',
+    amount: 'Сколько перевёл?',
+    hint: 'Не расход и не доход: меняются только остатки',
+    deleted: 'Перевод удалён',
+    row: '{{from}} → {{to}}',
+    swap: 'Поменять местами',
+  },
   // the cards under the Stats tab's tiles: a title with the number, then what it stands on
   hint: {
     byDay: 'Обычно к {{day}} — {{value}}',

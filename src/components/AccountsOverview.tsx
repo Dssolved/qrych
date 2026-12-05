@@ -10,7 +10,7 @@ import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
 import { Tap } from './Tap';
-import { Card, EmojiTile } from './ui';
+import { Button, Card, EmojiTile } from './ui';
 
 /**
  * How much is where (wave 11, docs/ACCOUNTS.md): everything together on top, then each account with what is on it;
@@ -59,6 +59,8 @@ export function AccountsOverview({ title }: { title?: boolean }) {
           ))}
         </Card>
       )}
+
+      {shown.length > 0 && <Button title={t('transfer.title')} icon="transfer" onPress={() => openScreen('/transfer')} />}
 
       <Tap highlight onPress={() => openScreen('/accounts')} style={s.manage}>
         <Icon name="settings" size={18} color={c.muted} />

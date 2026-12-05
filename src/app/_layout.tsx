@@ -163,6 +163,7 @@ export default function RootLayout() {
         <Stack.Screen name="categories/[id]" options={{ title: '' }} />
         <Stack.Screen name="accounts/index" options={{ title: t('accounts.title') }} />
         <Stack.Screen name="account/[id]" options={{ title: '' }} />
+        <Stack.Screen name="transfer" options={{ title: '' }} />
         <Stack.Screen name="accounts/[id]" options={{ title: '' }} />
         <Stack.Screen name="backup" options={{ title: t('settings.backup') }} />
         <Stack.Screen name="tags" options={{ title: t('tags.title') }} />
