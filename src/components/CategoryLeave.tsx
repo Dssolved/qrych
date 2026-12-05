@@ -52,7 +52,8 @@ export function DeleteChoice({
   );
 }
 
-function Choice({ on, danger = false, title, onPress, children }: { on: boolean; danger?: boolean; title: string; onPress: () => void; children: ReactNode }) {
+/** One answer of a radio list in a sheet: a title and what it means under it. */
+export function Choice({ on, danger = false, title, onPress, children }: { on: boolean; danger?: boolean; title: string; onPress: () => void; children: ReactNode }) {
   const s = useStyles();
   const c = usePalette();
   return (

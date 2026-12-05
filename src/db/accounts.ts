@@ -1,0 +1,158 @@
+// Accounts (wave 11, docs/ACCOUNTS.md): the list in Settings, their balances, the main one.
+import { and, asc, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
+
+import { toLocalIso } from '@/lib/dates';
+
+import { counted } from './analytics';
+import { db } from './client';
+import { type Account, type AccountType, accounts, transactions } from './schema';
+
+export type AccountDraft = {
+  name: string;
+  icon: string;
+  type: AccountType;
+  /** tiyn, now */
+  openingBalance: number;
+  rate: number | null;
+  spendable: boolean;
+  kaspiNumber: string | null;
+};
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Active ones in their order, then the archived. */
+export const listAccounts = (): Account[] => db.select().from(accounts).orderBy(asc(accounts.archived), asc(accounts.sortOrder), asc(accounts.id)).all();
+
+/**
+ * What is on each account now: the balance typed in, plus every counted operation with it after that moment —
+ * income in, expense out (a refund, a negative expense, comes back), a transfer out of one and into the other.
+ * Operations before the moment are already in the typed number.
+ */
+export function accountBalances(): Map<number, number> {
+  const rows = db
+    .select({
+      id: accounts.id,
+      delta: sql<number>`coalesce(sum(CASE WHEN ${transactions.toAccountId} = ${accounts.id} THEN ${transactions.total}
+        WHEN ${transactions.kind} = 'income' THEN ${transactions.total} ELSE -${transactions.total} END), 0)`,
+    })
+    .from(accounts)
+    .leftJoin(
+      transactions,
+      and(or(eq(transactions.accountId, accounts.id), eq(transactions.toAccountId, accounts.id)), gt(transactions.occurredAt, accounts.openedAt), counted),
+    )
+    .groupBy(accounts.id)
+    .all();
+  const opening = new Map(listAccounts().map((a) => [a.id, a.openingBalance]));
+  return new Map(rows.map((r) => [r.id, (opening.get(r.id) ?? 0) + r.delta]));
+}
+
+/** Operations and transfers with the account, at any date: what deleting it touches. */
+export const accountOperations = (id: number) =>
+  db
+    .select({ n: sql<number>`count(*)` })
+    .from(transactions)
+    .where(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)))
+    .get()?.n ?? 0;
+
+/** Operations with the account after its balance was typed in: while there are none, the number can simply be typed again. */
+export const accountMovements = (id: number) =>
+  db
+    .select({ n: sql<number>`count(*)` })
+    .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, id))
+    .where(and(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)), gt(transactions.occurredAt, accounts.openedAt), counted))
+    .get()?.n ?? 0;
+
+const cleanNumber = (value: string | null) => value?.trim().toUpperCase() || null;
+
+/** The main account goes into new operations: while there are active accounts, one of them is main. */
+function keepMain(t: Tx) {
+  const main = t.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.main, true), eq(accounts.archived, false))).get();
+  if (main) return;
+  const first = t.select({ id: accounts.id }).from(accounts).where(eq(accounts.archived, false)).orderBy(asc(accounts.sortOrder), asc(accounts.id)).get();
+  t.update(accounts).set({ main: false }).where(eq(accounts.main, true)).run();
+  if (first) t.update(accounts).set({ main: true }).where(eq(accounts.id, first.id)).run();
+}
+
+/** A new account at the end of the list; the first one becomes main. */
+export function createAccount(draft: AccountDraft): number {
+  let id = 0;
+  db.transaction((t) => {
+    const last = t.select({ v: max(accounts.sortOrder) }).from(accounts).get()?.v;
+    const row = t
+      .insert(accounts)
+      .values({
+        name: draft.name.trim(),
+        icon: draft.icon,
+        type: draft.type,
+        openingBalance: draft.openingBalance,
+        openedAt: toLocalIso(new Date()),
+        rate: draft.rate,
+        spendable: draft.spendable,
+        kaspiNumber: cleanNumber(draft.kaspiNumber),
+        sortOrder: (last ?? -1) + 1,
+      })
+      .returning({ id: accounts.id })
+      .get();
+    id = row.id;
+    keepMain(t);
+  });
+  return id;
+}
+
+export function updateAccount(id: number, patch: Partial<Pick<Account, 'name' | 'icon' | 'type' | 'rate' | 'spendable' | 'kaspiNumber'>>) {
+  const values = { ...patch };
+  if (values.name !== undefined) values.name = values.name.trim();
+  if (values.kaspiNumber !== undefined) values.kaspiNumber = cleanNumber(values.kaspiNumber);
+  db.update(accounts).set(values).where(eq(accounts.id, id)).run();
+}
+
+/** The balance typed again: it is what is there now, so it counts from now. */
+export function setOpeningBalance(id: number, tiyn: number) {
+  db.update(accounts).set({ openingBalance: tiyn, openedAt: toLocalIso(new Date()) }).where(eq(accounts.id, id)).run();
+}
+
+export function setMainAccount(id: number) {
+  db.transaction((t) => {
+    t.update(accounts).set({ main: false }).where(eq(accounts.main, true)).run();
+    t.update(accounts).set({ main: true }).where(eq(accounts.id, id)).run();
+  });
+}
+
+/** An archived account is gone from choice, stays in history; the main one hands «main» to the first active. */
+export function setAccountArchived(id: number, archived: boolean) {
+  db.transaction((t) => {
+    t.update(accounts).set(archived ? { archived, main: false } : { archived }).where(eq(accounts.id, id)).run();
+    keepMain(t);
+  });
+}
+
+export function reorderAccounts(ids: number[]) {
+  db.transaction((t) => {
+    ids.forEach((id, i) => t.update(accounts).set({ sortOrder: i }).where(eq(accounts.id, id)).run());
+  });
+}
+
+/**
+ * Deletes the account. moveTo: its operations and its side of transfers go to that account; null: they stay
+ * without an account (the database empties the side). A transfer left with the same account on both sides, or
+ * with none, moves nothing any more and goes too.
+ */
+export function deleteAccount(id: number, moveTo: number | null) {
+  db.transaction((t) => {
+    if (moveTo != null && moveTo !== id) {
+      t.update(transactions).set({ accountId: moveTo }).where(eq(transactions.accountId, id)).run();
+      t.update(transactions).set({ toAccountId: moveTo }).where(eq(transactions.toAccountId, id)).run();
+    }
+    t.delete(accounts).where(eq(accounts.id, id)).run();
+    t.delete(transactions)
+      .where(
+        and(
+          eq(transactions.kind, 'transfer'),
+          or(and(isNull(transactions.accountId), isNull(transactions.toAccountId)), eq(transactions.accountId, transactions.toAccountId)),
+        ),
+      )
+      .run();
+    keepMain(t);
+  });
+}

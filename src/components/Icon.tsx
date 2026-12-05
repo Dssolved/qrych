@@ -45,6 +45,7 @@ const ICONS = {
   price: { md: 'payments', sf: 'banknote' },
   emoji: { md: 'add_reaction', sf: 'face.smiling' },
   inbox: { md: 'inbox', sf: 'tray' },
+  wallet: { md: 'account_balance_wallet', sf: 'wallet.bifold' },
   // the Inbox's kinds of Kaspi pushes
   pushPurchase: { md: 'shopping_bag', sf: 'bag' },
   pushCancel: { md: 'undo', sf: 'arrow.uturn.backward' },

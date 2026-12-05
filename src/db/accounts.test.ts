@@ -3,7 +3,7 @@
 // what a deleted account leaves, backups and CSV with accounts and without them.
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { operationsToCsv, parseOperationsCsv } from '@/lib/csvOperations';
 import type { Period } from '@/lib/period';
@@ -29,6 +29,7 @@ vi.mock('@/lib/kaspiNotifications', () => ({ drainCollected: () => [] }));
 vi.mock('./useDbQuery', () => ({ getTablesVersion: () => 0, useDbQuery: () => null }));
 
 const analytics = await import('./analytics');
+const acc = await import('./accounts');
 
 const files = readdirSync('drizzle').filter((f) => f.endsWith('.sql')).sort();
 const migrationSql: Record<number, string> = Object.fromEntries(files.map((f) => [Number(f.slice(0, 4)), readFileSync(`drizzle/${f}`, 'utf8')]));
@@ -180,5 +181,96 @@ describe('CSV with accounts', () => {
     const parsed = parseOperationsCsv('Дата;Сумма;Счёт\n2026-12-01;100;Халык', csvCategories(d), new Map(), []);
     if ('error' in parsed) throw new Error(parsed.error);
     expect(parsed.operations[0].accountId).toBeNull();
+  });
+});
+
+describe('accounts in Settings', () => {
+  afterEach(() => vi.useRealTimers());
+  beforeEach(() => {
+    for (const t of ['items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9, 0, 0) });
+  });
+  const draft = (name: string, type: 'card' | 'cash' | 'deposit' = 'card', openingBalance = 0) =>
+    ({ name, icon: '💳', type, openingBalance, rate: null, spendable: true, kaspiNumber: null }) as const;
+  const tx = (id: number, kind: string, at: string, total: number, from: number | null, to: number | null = null, extra = '') =>
+    sqlite.exec(`INSERT INTO transactions (id, kind, source, occurred_at, total, account_id, to_account_id${extra ? ', status' : ''}) VALUES (${id}, '${kind}', 'manual', '${at}', ${total}, ${from}, ${to}${extra ? `, '${extra}'` : ''})`);
+  const mainId = () => acc.listAccounts().find((a) => a.main)?.id;
+
+  it('the balance: the typed number, then what came and went after it', () => {
+    const deposit = acc.createAccount(draft('Депозит', 'deposit', 50000000));
+    const cash = acc.createAccount(draft('Наличные', 'cash', 500000));
+    tx(1, 'expense', '2026-11-30T10:00:00', 999999, deposit); // before: already in the typed number
+    tx(2, 'expense', '2026-12-02T10:00:00', 150000, deposit);
+    tx(3, 'expense', '2026-12-02T11:00:00', -20000, deposit); // a refund comes back
+    tx(4, 'income', '2026-12-03T10:00:00', 30000000, deposit);
+    tx(5, 'transfer', '2026-12-04T10:00:00', 1000000, deposit, cash);
+    tx(6, 'transfer', '2026-12-04T11:00:00', 200000, null, cash); // from outside the accounts
+    tx(7, 'expense', '2026-12-05T10:00:00', 70000, cash, null, 'pending'); // a receipt waiting for OFD counts
+    tx(8, 'expense', '2026-12-05T11:00:00', 1, null); // no account: no balance
+    const balances = acc.accountBalances();
+    expect(balances.get(deposit)).toBe(50000000 - 150000 + 20000 + 30000000 - 1000000);
+    expect(balances.get(cash)).toBe(500000 + 1000000 + 200000 - 70000);
+    expect(acc.accountOperations(deposit)).toBe(5);
+    expect(acc.accountMovements(deposit)).toBe(4);
+  });
+
+  it('typing the balance again counts from now', () => {
+    const id = acc.createAccount(draft('Gold', 'card', 100000));
+    tx(1, 'expense', '2026-12-02T10:00:00', 30000, id);
+    vi.setSystemTime(new Date(2026, 11, 3, 9, 0, 0));
+    acc.setOpeningBalance(id, 500000);
+    expect(acc.accountBalances().get(id)).toBe(500000);
+    expect(acc.accountMovements(id)).toBe(0);
+  });
+
+  it('the first account is main; main moves; an archived main hands it to the first active', () => {
+    const a = acc.createAccount(draft('A'));
+    const b = acc.createAccount(draft('B'));
+    expect(mainId()).toBe(a);
+    acc.setMainAccount(b);
+    expect(mainId()).toBe(b);
+    acc.setAccountArchived(b, true);
+    expect(mainId()).toBe(a);
+    acc.setAccountArchived(b, false);
+    expect(mainId()).toBe(a);
+    acc.setAccountArchived(a, true);
+    acc.setAccountArchived(b, true);
+    expect(mainId()).toBeUndefined();
+    expect(acc.listAccounts().map((x) => x.name)).toEqual(['A', 'B']);
+  });
+
+  it('deleting with «move»: operations and transfer sides go over, a transfer onto itself goes away', () => {
+    const a = acc.createAccount(draft('A'));
+    const b = acc.createAccount(draft('B'));
+    const c = acc.createAccount(draft('C'));
+    tx(1, 'expense', '2026-12-02T10:00:00', 100, a);
+    tx(2, 'transfer', '2026-12-02T11:00:00', 100, a, b);
+    tx(3, 'transfer', '2026-12-02T12:00:00', 100, c, a);
+    acc.deleteAccount(a, b);
+    expect(sqlite.prepare('SELECT id, account_id, to_account_id FROM transactions ORDER BY id').all()).toEqual([
+      { id: 1, account_id: b, to_account_id: null },
+      { id: 3, account_id: c, to_account_id: b },
+    ]);
+    expect(mainId()).toBe(b);
+  });
+
+  it('deleting with «keep»: operations stay without an account, a transfer with no account left goes away', () => {
+    const a = acc.createAccount(draft('A'));
+    const b = acc.createAccount(draft('B'));
+    tx(1, 'expense', '2026-12-02T10:00:00', 100, a);
+    tx(2, 'transfer', '2026-12-02T11:00:00', 100, a, b);
+    tx(3, 'transfer', '2026-12-02T12:00:00', 100, a, null);
+    acc.deleteAccount(a, null);
+    expect(sqlite.prepare('SELECT id, account_id, to_account_id FROM transactions ORDER BY id').all()).toEqual([
+      { id: 1, account_id: null, to_account_id: null },
+      { id: 2, account_id: null, to_account_id: b },
+    ]);
+  });
+
+  it('a Kaspi number is kept as Kaspi writes it', () => {
+    const id = acc.createAccount({ ...draft('Депозит', 'deposit'), kaspiNumber: ' d-003 ' });
+    expect(acc.listAccounts()[0].kaspiNumber).toBe('D-003');
+    acc.updateAccount(id, { kaspiNumber: '  ' });
+    expect(acc.listAccounts()[0].kaspiNumber).toBeNull();
   });
 });

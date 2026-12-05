@@ -73,7 +73,7 @@ const countedError = and(eq(transactions.status, 'error'), or(...COUNTED_ERROR_P
  * Loaded receipts and manual entries, receipts still waiting for OFD and receipts that did not load but
  * whose amount is known (lib/counted.ts — the list reads the same rule); a group counts through its operations.
  */
-const counted = and(or(inArray(transactions.status, ['ok', 'pending']), countedError), ne(transactions.source, 'group'));
+export const counted = and(or(inArray(transactions.status, ['ok', 'pending']), countedError), ne(transactions.source, 'group'));
 
 export function categorySums(p: Period, kind: Kind) {
   return db
