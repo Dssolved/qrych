@@ -28,7 +28,7 @@ export function monthRange(month: string): { start: string; end: string } {
  * What an item was paid: its shelf sum and its share of the receipt's discounts, markups and rounding
  * (lib/adjust.ts). Every sum by category, tag, place or product reads this, so they add up to the totals.
  */
-const itemPaid = sql<number>`(${items.sum} + ${items.adjust})`;
+export const itemPaid = sql<number>`(${items.sum} + ${items.adjust})`;
 
 const inMonth = (month: string) => {
   const { start, end } = monthRange(month);

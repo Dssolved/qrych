@@ -7,6 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackupAlert } from '@/components/BackupAlert';
+import { AccountsCard } from '@/components/AccountsCard';
 import { InboxCard } from '@/components/InboxCard';
 import { DayHeader } from '@/components/DayHeader';
 import { CARD_BORDER, CONTENT_INSET, LIST_INSET } from '@/components/listLayout';
@@ -123,6 +124,7 @@ export default function TransactionsScreen() {
       {/* outside the month layers: it does not slide with the month */}
       <BackupAlert />
       <InboxCard />
+      <AccountsCard />
       {/* the month on screen stays until the new one is laid out, then they swap with a slide + fade */}
       <PeriodSwap
         periodKey={shown.month}

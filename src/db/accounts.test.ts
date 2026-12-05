@@ -375,3 +375,23 @@ describe('the account of an operation', () => {
     expect(accountOf(back)).toBe(cash);
   });
 });
+
+describe('the accounts screen', () => {
+  beforeEach(() => {
+    for (const t of ['items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+    fill(sqlite);
+  });
+
+  it('a history: every operation with the account, newest first, each with how it moved this account', () => {
+    const { txs, sums } = acc.accountHistory(1);
+    expect(txs.map((t) => t.id)).toEqual([3, 2, 1]);
+    expect(txs.map((t) => acc.accountDelta(t, 1))).toEqual([-1000000, 30000000, -150000]);
+    expect(acc.accountDelta(txs[0], 2)).toBe(1000000);
+    expect(sums.map((s) => s.transactionId).sort()).toEqual([1, 2]);
+    expect(acc.accountHistory(2).txs.map((t) => t.id)).toEqual([3]);
+  });
+
+  it('the total is every account together', () => {
+    expect(acc.accountsTotal()).toBe(50000000 - 150000 + 30000000 - 1000000 + 500000 + 1000000);
+  });
+});

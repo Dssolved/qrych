@@ -1,7 +1,7 @@
 import type { Resources } from './ru';
 
 export const en: Resources = {
-  tabs: { transactions: 'Activity', stats: 'Stats', settings: 'Settings' },
+  tabs: { transactions: 'Activity', stats: 'Stats', accounts: 'Accounts', settings: 'Settings' },
   common: { hideKeyboard: 'Hide keyboard', back: 'Back', ok: 'OK', undo: 'Undo', cancel: 'Cancel', delete: 'Delete', save: 'Save', edit: 'Edit', no: 'No' },
   // units of a receipt's quantity: what OFDs write, in the interface language
   units: { pcs: 'pcs', kg: 'kg', g: 'g', l: 'l', ml: 'ml', m: 'm', pack: 'pack' },
@@ -748,6 +748,14 @@ export const en: Resources = {
     movePick: 'Which account?',
     pick: 'Account',
     none: 'No account',
+    total: 'On all accounts',
+    manage: 'Set up accounts',
+    edit: 'Set up the account',
+    opening: 'Balance {{sum}} on {{date}}',
+    historyEmpty: 'No operations with this account yet',
+    devTab: 'As a tab',
+    devHome: 'From main',
+    homeCard: 'On accounts',
   },
   hint: {
     byDay: 'Usually by {{day}} — {{value}}',

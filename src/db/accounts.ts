@@ -1,11 +1,11 @@
 // Accounts (wave 11, docs/ACCOUNTS.md): the list in Settings, their balances, the main one.
-import { and, asc, eq, gt, isNull, max, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, max, or, sql } from 'drizzle-orm';
 
 import { toLocalIso } from '@/lib/dates';
 
-import { counted } from './analytics';
+import { counted, itemPaid } from './analytics';
 import { db } from './client';
-import { type Account, type AccountType, accounts, transactions } from './schema';
+import { type Account, type AccountType, accounts, items, type Transaction, transactions } from './schema';
 
 export type AccountDraft = {
   name: string;
@@ -196,4 +196,36 @@ export function pushAccountId(kind: 'expense' | 'income', depositNumber: string 
 /** The account of an operation changed by hand (none = it moves no balance). */
 export function setTransactionAccount(id: number, accountId: number | null) {
   db.update(transactions).set({ accountId }).where(eq(transactions.id, id)).run();
+}
+
+// ---------- the accounts screen (step 4) ----------
+
+/** What is on all accounts together, archived ones included: money does not vanish when an account leaves the choice. */
+export function accountsTotal(): number {
+  let total = 0;
+  for (const balance of accountBalances().values()) total += balance;
+  return total;
+}
+
+/** How an operation moved this account: + came in (income, a transfer to it), − went out (an expense, a transfer from it). */
+export const accountDelta = (tx: Pick<Transaction, 'kind' | 'total' | 'toAccountId'>, accountId: number) =>
+  tx.toAccountId === accountId || tx.kind === 'income' ? tx.total : -tx.total;
+
+/** Every operation with the account, newest first, and its items' sums by category for the list's lines. */
+export function accountHistory(id: number) {
+  const txs = db
+    .select()
+    .from(transactions)
+    .where(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)))
+    .orderBy(desc(transactions.occurredAt), desc(transactions.id))
+    .all();
+  const ids = txs.map((t) => t.id);
+  const sums = ids.length
+    ? db
+        .select({ transactionId: items.transactionId, categoryId: items.categoryId, sum: itemPaid, tags: items.tags })
+        .from(items)
+        .where(inArray(items.transactionId, ids))
+        .all()
+    : [];
+  return { txs, sums };
 }

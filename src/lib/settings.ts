@@ -26,6 +26,8 @@ type Settings = {
   devBackupAlert: 'real' | 'folderLost' | 'failing';
   /** QRych Dev: show the failed-migration screen without breaking the database (until «Close (dev)») */
   devFailMigration: boolean;
+  /** QRych Dev, wave 11: where the accounts screen lives while Artyom picks — a fourth tab or a card on the main screen */
+  devAccountsPlace: 'tab' | 'home';
   /** the month summary's amounts are hidden right now: a tap on it switches this */
   hideAmounts: boolean;
   /** added by hand in settings: suggested even before any operation has them */
@@ -58,6 +60,7 @@ const DEFAULTS: Settings = {
   backupFailedAt: null,
   devBackupAlert: 'real',
   devFailMigration: false,
+  devAccountsPlace: 'tab',
 };
 const listeners = new Set<() => void>();
 
