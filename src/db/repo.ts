@@ -24,6 +24,7 @@ import { makeGuesser, reguessReceiptItems, typesLeaving, upsertRule } from './au
 import { db } from './client';
 import { DEFAULT_CATEGORIES } from './defaultCategories';
 import {
+  accounts,
   bankNotifications,
   categories,
   categoryRules,
@@ -1095,6 +1096,11 @@ export function clearAllData() {
     t.delete(merchants).run();
     t.delete(products).run();
   });
+}
+
+/** Accounts are settings, like categories: «Удалить все операции» keeps them, a reset of the app does not. */
+export function clearAccounts() {
+  db.delete(accounts).run();
 }
 
 // ---------- reads ----------

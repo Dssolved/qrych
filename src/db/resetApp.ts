@@ -5,11 +5,12 @@ import { resetSettings } from '@/lib/settings';
 
 import { deleteSnapshot } from './backupFiles';
 import { clearMonthCache } from './monthCache';
-import { clearAllData, clearBankNotifications, resetCategories } from './repo';
+import { clearAccounts, clearAllData, clearBankNotifications, resetCategories } from './repo';
 
 export function resetApp() {
   clearAllData();
   clearBankNotifications();
+  clearAccounts();
   resetCategories();
   deleteSnapshot();
   clearScanLog();

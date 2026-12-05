@@ -4,7 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import type { CategoryIndex } from '@/hooks/useCategories';
 import i18n from '@/i18n';
-import { type CsvCategory, type CsvOperation, type CsvSummary, operationSheet, operationsToCsv, parseOperationRows, parseOperationsCsv } from '@/lib/csvOperations';
+import { type CsvAccount, type CsvCategory, type CsvOperation, type CsvSummary, operationSheet, operationsToCsv, parseOperationRows, parseOperationsCsv } from '@/lib/csvOperations';
 import { toLocalIso } from '@/lib/dates';
 import { isZip, readXlsx } from '@/lib/xlsx';
 
@@ -48,15 +48,17 @@ function categoriesForImport(): CsvCategory[] {
   });
 }
 
+const accountsForImport = (): CsvAccount[] => sql.all('SELECT id, name FROM accounts').map((r) => ({ id: Number(r.id), name: String(r.name) }));
+
 /** Lets the user pick a file and prepares the import; null when the picker was closed. */
 export async function pickCsv(): Promise<CsvPicked> {
   const res = await File.pickFileAsync({ mimeTypes: ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '*/*'] });
   if (res.canceled) return null;
   try {
     const bytes = await res.result.bytes();
-    if (!isZip(bytes)) return parseOperationsCsv(await res.result.text(), categoriesForImport(), existingSignatures(sql));
+    if (!isZip(bytes)) return parseOperationsCsv(await res.result.text(), categoriesForImport(), existingSignatures(sql), accountsForImport());
     const rows = operationSheet(readXlsx(bytes));
-    return rows ? parseOperationRows(rows, categoriesForImport(), existingSignatures(sql)) : { error: 'notCsv' };
+    return rows ? parseOperationRows(rows, categoriesForImport(), existingSignatures(sql), accountsForImport()) : { error: 'notCsv' };
   } catch (e) {
     if (__DEV__) console.warn('[csv] import failed', e);
     return { error: 'notCsv' };

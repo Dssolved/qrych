@@ -26,7 +26,7 @@ import { Keypad } from '@/components/Keypad';
 import { Tap } from '@/components/Tap';
 import { Button, IconButton, Segmented } from '@/components/ui';
 import { getItems, getTransaction, type ManualInput, saveManual } from '@/db/repo';
-import type { Kind } from '@/db/schema';
+import { type Kind, spendKind } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { evaluate, formatExpression, hasOperator, toExpression } from '@/lib/calc';
@@ -75,7 +75,7 @@ function loadInitial(id?: number) {
   const tx = id ? getTransaction(id) : undefined;
   const list = id ? getItems(id) : [];
   return {
-    kind: tx?.kind ?? ('expense' as Kind),
+    kind: tx ? spendKind(tx.kind) : ('expense' as Kind),
     expr: tx ? toExpression(tx.total / 100) : '',
     categoryId: list[0]?.categoryId ?? null,
     note: tx?.note ?? '',

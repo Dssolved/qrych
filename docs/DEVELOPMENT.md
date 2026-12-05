@@ -268,4 +268,4 @@ adb logcat -s ReactNativeJS | grep "\[perf\]"                   # или смо�
 ## Генераторы
 - `npm run palette` — цвета из `scripts/palette/oklch.mjs` → `src/lib/palette.generated.ts` (проверяет контраст).
 - `npm run icons` — все иконки и заставка из глифа в `scripts/icons.mjs` (нужен `@resvg/resvg-js`, уже в devDependencies).
-- `npm run db:generate` — миграция из `src/db/schema.ts`; данные — `npx drizzle-kit generate --custom`.
+- `npm run db:generate` — миграция из `src/db/schema.ts`; данные — `npx drizzle-kit generate --custom`. **Проверить SQL глазами:** если в той же миграции создаётся таблица, на которую ссылается новая колонка, drizzle-kit 0.31 теряет `ON DELETE …` в `ALTER TABLE … REFERENCES` (в снимке оно есть) — дописать руками (так было с 0021, `accounts`).

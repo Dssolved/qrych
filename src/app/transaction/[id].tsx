@@ -45,7 +45,7 @@ import {
   setTransactionDate,
   setTransactionNote,
 } from '@/db/repo';
-import type { Item, Transaction } from '@/db/schema';
+import { type Item, spendKind, type Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
 import { productKey, productPurchases } from '@/db/analytics';
 import { useCategories } from '@/hooks/useCategories';
@@ -224,7 +224,7 @@ export default function TransactionScreen() {
           {!!tx.storeName && (
             // the name opens the place, the pencil renames the store
             <View style={s.storeRow}>
-              <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: tx.kind })} style={{ flexShrink: 1 }}>
+              <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: spendKind(tx.kind) })} style={{ flexShrink: 1 }}>
                 <Text style={s.store} numberOfLines={2}>
                   {tx.storeName}
                 </Text>
@@ -412,7 +412,7 @@ export default function TransactionScreen() {
 
       <CategoryPicker
         visible={!!picking}
-        kind={tx.kind}
+        kind={spendKind(tx.kind)}
         title={pickedItem ? pickedItem.name : t('tx.allOneTitle')}
         // the line as the receipt has it, under the cleaned name (DECISIONS «Названия позиций из чека»)
         subtitle={
@@ -471,7 +471,7 @@ export default function TransactionScreen() {
                 onPress={() => {
                   const item = pickedItem;
                   setPicking(undefined);
-                  setTimeout(() => openSlice({ by: 'product', value: productKey(item) }, { title: item.name, kind: tx.kind }), SHEET_CLOSE_MS);
+                  setTimeout(() => openSlice({ by: 'product', value: productKey(item) }, { title: item.name, kind: spendKind(tx.kind) }), SHEET_CLOSE_MS);
                 }}
               />
               <TagField tags={pickedItem.tags ?? []} onChange={(next) => setItemTags(pickedItem.id, next)} />
@@ -632,7 +632,7 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
           {formatMoney(Math.abs(tx.total), { sign: tx.total < 0 })}
         </Text>
         {tx.storeName && (
-          <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: tx.kind })} style={{ alignSelf: 'flex-start' }}>
+          <Tap onPress={() => openSlice({ by: 'place', value: tx.storeName! }, { kind: spendKind(tx.kind) })} style={{ alignSelf: 'flex-start' }}>
             <Text style={s.store}>{tx.storeName}</Text>
           </Tap>
         )}
