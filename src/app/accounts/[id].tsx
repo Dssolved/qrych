@@ -27,6 +27,7 @@ import {
   updateAccount,
 } from '@/db/accounts';
 import type { Account, AccountType } from '@/db/schema';
+import { setKaspiGold } from '@/db/reconcile';
 import { useDbQuery } from '@/db/useDbQuery';
 import { toExpression } from '@/lib/calc';
 import { ACCOUNT_EMOJI, ACCOUNT_TYPE_EMOJI } from '@/lib/categoryLooks';
@@ -56,6 +57,7 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
   const [rate, setRate] = useState<number | null>(account?.rate ?? null);
   const [spendable, setSpendable] = useState(account?.spendable ?? true);
   const [kaspiNumber, setKaspiNumber] = useState(account?.kaspiNumber ?? '');
+  const [kaspiGold, setGold] = useState(account?.kaspiGold ?? false);
   // the first account is main by itself; a later one only if asked
   const firstOne = !others.some((a) => !a.archived);
   const [mainDraft, setMainDraft] = useState(firstOne);
@@ -126,6 +128,7 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
       kaspiNumber: deposit ? kaspiNumber : null,
     });
     if (mainDraft && !firstOne) setMainAccount(newId);
+    if (type === 'card' && kaspiGold) setKaspiGold(newId, true);
     router.back();
   };
 
@@ -212,6 +215,27 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
             </Tap>
           )}
         </Card>
+
+        {/* Kaspi Gold's pushes come to this account and check its balance: only Android reads them */}
+        {type === 'card' && Platform.OS === 'android' && (
+          <Card style={s.list}>
+            <Tap
+              highlight
+              onPress={() => {
+                setGold(!kaspiGold);
+                if (id != null) setKaspiGold(id, !kaspiGold);
+              }}
+              style={s.row}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: kaspiGold }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.rowTitle}>{t('accounts.kaspiGold')}</Text>
+                <Text style={s.hint}>{t('accounts.kaspiGoldHint')}</Text>
+              </View>
+              <Toggle value={kaspiGold} />
+            </Tap>
+          </Card>
+        )}
 
         {type === 'deposit' && (
           <Card style={s.list}>

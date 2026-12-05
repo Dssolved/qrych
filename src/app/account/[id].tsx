@@ -5,11 +5,13 @@ import { SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { AdjustSheet } from '@/components/AdjustSheet';
 import { DepositCard } from '@/components/DepositCard';
+import { ReconcileCard } from '@/components/ReconcileCard';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
 import { TransferRow } from '@/components/TransferRow';
 import { TxRow, useRowStyles } from '@/components/TxRow';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import { accountBalances, accountDelta, accountHistory, listAccounts } from '@/db/accounts';
+import { accountMismatch, hideMismatch } from '@/db/reconcile';
 import { useDbQuery } from '@/db/useDbQuery';
 import { useCategories } from '@/hooks/useCategories';
 import { useLocale } from '@/i18n';
@@ -17,7 +19,7 @@ import { formatDate, formatDay, fromLocalIso } from '@/lib/dates';
 import { buildSections, type Row } from '@/lib/listSections';
 import { formatMoney } from '@/lib/money';
 import { openScreen } from '@/lib/nav';
-import { useAmountsHidden } from '@/lib/settings';
+import { useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 const TYPE_KEY = { card: 'accounts.typeCard', cash: 'accounts.typeCash', deposit: 'accounts.typeDeposit' } as const;
@@ -37,7 +39,10 @@ export default function AccountScreen() {
   const balance = useDbQuery(() => accountBalances().get(id) ?? 0, ['accounts', 'transactions'], id);
   const history = useDbQuery(() => accountHistory(id), ['transactions', 'items'], id);
   const receiptLabel = t('list.receipt');
-  const [adjusting, setAdjusting] = useState(false);
+  // «Поправить остаток»: from the app's balance, or from the bank's number when the push check found one
+  const [adjusting, setAdjusting] = useState<number | null>(null);
+  const hiddenChecks = useSettings().reconcileHidden;
+  const off = useDbQuery(() => accountMismatch(id), ['accounts', 'transactions', 'bank_notifications'], `${id}:${JSON.stringify(hiddenChecks)}`);
   const sections = useMemo(() => {
     const built = buildSections(history.txs, history.sums, cats, receiptLabel).sections;
     return built.map((d) => ({ day: d.day, data: d.data }));
@@ -112,8 +117,9 @@ export default function AccountScreen() {
                   </Text>
                 </View>
               </View>
-              <Button title={t('accounts.adjust')} icon="edit" onPress={() => setAdjusting(true)} style={{ marginTop: 12 }} />
+              <Button title={t('accounts.adjust')} icon="edit" onPress={() => setAdjusting(balance)} style={{ marginTop: 12 }} />
             </Card>
+            {off && <ReconcileCard m={off} onFix={() => setAdjusting(off.expected)} onHide={() => hideMismatch(off)} style={{ marginBottom: 8 }} />}
             {account.type === 'deposit' && <DepositCard accountId={id} />}
           </>
         }
@@ -137,7 +143,7 @@ export default function AccountScreen() {
         }
         ListEmptyComponent={<Text style={s.empty}>{t('accounts.historyEmpty')}</Text>}
       />
-      <AdjustSheet visible={adjusting} accountId={id} balance={balance} onClose={() => setAdjusting(false)} />
+      <AdjustSheet visible={adjusting != null} accountId={id} balance={adjusting ?? balance} onClose={() => setAdjusting(null)} />
     </>
   );
 }

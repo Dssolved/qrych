@@ -731,6 +731,8 @@ export const ru = {
     spendableHint: 'Выключи для несъёмного депозита: в расходах его не будет',
     kaspiNumber: 'Номер в Kaspi',
     kaspiNumberHint: 'Как в уведомлениях о вознаграждении — по нему QRych сверит остаток',
+    kaspiGold: 'Это Kaspi Gold',
+    kaspiGoldHint: 'Уведомления Kaspi Gold пишутся на этот счёт, остаток сверяется по «Доступно»',
     icon: 'Эмодзи',
     create: 'Создать',
     archive: 'Убрать в архив',
@@ -778,6 +780,14 @@ export const ru = {
     year: 'За {{year}} год — {{sum}}',
     rates: '{{rate}}% годовых · {{effective}}% с капитализацией',
     noRate: 'Укажи ставку — посчитаю, сколько набежит',
+  },
+  reconcile: {
+    title: '{{name}} не сходится с банком',
+    body: 'В банке {{bank}}, в QRych {{ours}} — по уведомлению {{date}}',
+    fix: 'Поправить остаток',
+    hide: 'Скрыть',
+    whose: 'Проценты пришли на депозит {{number}}. Какой это счёт?',
+    notMine: 'Не мой',
   },
   hint: {
     byDay: 'Обычно к {{day}} — {{value}}',

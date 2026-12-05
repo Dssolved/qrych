@@ -2,13 +2,15 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { accountBalances, listAccounts } from '@/db/accounts';
+import { mismatches } from '@/db/reconcile';
 import { useDbQuery } from '@/db/useDbQuery';
 import { formatMoney } from '@/lib/money';
 import { openScreen } from '@/lib/nav';
-import { useAmountsHidden } from '@/lib/settings';
+import { useAmountsHidden, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
+import { DepositAskCard, ReconcileCard } from './ReconcileCard';
 import { Tap } from './Tap';
 import { Button, Card, EmojiTile } from './ui';
 
@@ -25,6 +27,9 @@ export function AccountsOverview({ title }: { title?: boolean }) {
   const list = useDbQuery(listAccounts, ['accounts']);
   const balances = useDbQuery(accountBalances, ['accounts', 'transactions']);
   const balanceOf = (id: number) => balances.get(id) ?? 0;
+  // accounts that don't agree with Kaspi's pushes (Android; nothing on iPhone, which has no pushes)
+  const hiddenChecks = useSettings().reconcileHidden;
+  const off = useDbQuery(mismatches, ['accounts', 'transactions', 'bank_notifications'], JSON.stringify(hiddenChecks));
   // an archived account still holding money is still money: shown, dimmed, until it is empty
   const shown = list.filter((a) => !a.archived || balanceOf(a.id) !== 0);
   const total = list.reduce((sum, a) => sum + balanceOf(a.id), 0);
@@ -40,6 +45,11 @@ export function AccountsOverview({ title }: { title?: boolean }) {
           {money(total)}
         </Text>
       </Card>
+
+      {off.map((m) => (
+        <ReconcileCard key={m.accountId} m={m} onPress={() => openScreen({ pathname: '/account/[id]', params: { id: String(m.accountId) } })} />
+      ))}
+      <DepositAskCard />
 
       {shown.length > 0 && (
         <Card style={s.list}>

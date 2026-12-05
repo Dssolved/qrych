@@ -732,6 +732,8 @@ export const en: Resources = {
     spendableHint: 'Turn off for a deposit you can’t withdraw from: it won’t be offered for expenses',
     kaspiNumber: 'Number in Kaspi',
     kaspiNumberHint: 'As in the interest notifications — QRych checks the balance by it',
+    kaspiGold: 'This is Kaspi Gold',
+    kaspiGoldHint: 'Kaspi Gold notifications go to this account, its balance is checked by «Доступно»',
     icon: 'Emoji',
     create: 'Create',
     archive: 'Archive',
@@ -777,6 +779,14 @@ export const en: Resources = {
     year: 'In {{year}} — {{sum}}',
     rates: '{{rate}}% a year · {{effective}}% compounded',
     noRate: 'Set the rate to see what is coming',
+  },
+  reconcile: {
+    title: '{{name}} differs from the bank',
+    body: 'Bank {{bank}}, QRych {{ours}} — by the notification of {{date}}',
+    fix: 'Fix the balance',
+    hide: 'Hide',
+    whose: 'Interest came to deposit {{number}}. Which account is it?',
+    notMine: 'Not mine',
   },
   hint: {
     byDay: 'Usually by {{day}} — {{value}}',

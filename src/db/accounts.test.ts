@@ -33,6 +33,8 @@ const analytics = await import('./analytics');
 const acc = await import('./accounts');
 const repo = await import('./repo');
 const inbox = await import('./inbox');
+const rec = await import('./reconcile');
+const settings = await import('@/lib/settings');
 
 const files = readdirSync('drizzle').filter((f) => f.endsWith('.sql')).sort();
 const migrationSql: Record<number, string> = Object.fromEntries(files.map((f) => [Number(f.slice(0, 4)), readFileSync(`drizzle/${f}`, 'utf8')]));
@@ -518,5 +520,87 @@ describe('the deposit', () => {
     expect(acc.depositSummary(id)!.last!.counted).toBeNull();
     const card = acc.createAccount({ name: 'Gold', icon: '💳', type: 'card', openingBalance: 0, rate: null, spendable: true, kaspiNumber: null });
     expect(acc.depositSummary(card)).toBeNull();
+  });
+});
+
+describe('checking against Kaspi pushes', () => {
+  beforeEach(() => {
+    for (const t of ['bank_notifications', 'items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+    settings.updateSettings({ reconcileHidden: {}, depositNotMine: [] });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9, 0, 0) });
+  });
+  afterEach(() => vi.useRealTimers());
+  let n = 0;
+  const push = (at: string, title: string, text: string, state = 'new') => {
+    sqlite.prepare('INSERT INTO bank_notifications (uid, package, posted_at, title, text, state) VALUES (?, ?, ?, ?, ?, ?)').run(`r${n++}`, 'kz.kaspi.mobile', at, title, text, state);
+    return (sqlite.prepare('SELECT max(id) id FROM bank_notifications').get() as { id: number }).id;
+  };
+  const interest = (number: string, balance: string) => push('2027-01-01T08:00:00', `Kaspi Депозит ${number}`, `Проценты за декабрь:\n12 129,41 ₸\nНа Депозите: ${balance} ₸`);
+  const deposit = (kaspiNumber: string | null) =>
+    acc.createAccount({ name: 'Kaspi Депозит', icon: '🏦', type: 'deposit', openingBalance: 100000000, rate: 1410, spendable: true, kaspiNumber });
+
+  it('interest whose «На Депозите» agrees: nothing to say', () => {
+    deposit('D-003');
+    interest('D-003', '1 012 129,41');
+    expect(inbox.autoRecordPushes()).toBe(1);
+    vi.setSystemTime(new Date(2027, 0, 2, 10, 0, 0));
+    expect(rec.mismatches()).toEqual([]);
+  });
+
+  it('the bank has less: the card with the ready number; «Поправить остаток» with it closes it', () => {
+    const id = deposit('D-003');
+    interest('D-003', '950 000');
+    inbox.autoRecordPushes();
+    vi.setSystemTime(new Date(2027, 0, 2, 10, 0, 0));
+    const [m] = rec.mismatches();
+    expect(m).toMatchObject({ accountId: id, bank: 95000000, ours: 101212941, diff: -6212941, expected: 95000000 });
+    acc.adjustBalance(id, m.expected);
+    expect(rec.mismatches()).toEqual([]);
+  });
+
+  it('«Скрыть» hides it until the next push; a push from before the account was started checks nothing', () => {
+    const id = deposit('D-003');
+    interest('D-003', '950 000');
+    inbox.autoRecordPushes();
+    rec.hideMismatch(rec.accountMismatch(id)!);
+    expect(rec.mismatches()).toEqual([]);
+    sqlite.exec("UPDATE accounts SET opened_at = '2027-01-05T00:00:00'");
+    settings.updateSettings({ reconcileHidden: {} });
+    expect(rec.mismatches()).toEqual([]);
+  });
+
+  it("Kaspi Gold: «Доступно» after a handled purchase; one still in the Inbox is no point; one Gold account", () => {
+    const gold = acc.createAccount({ name: 'Gold', icon: '💳', type: 'card', openingBalance: 500000, rate: null, spendable: true, kaspiNumber: null });
+    const other = acc.createAccount({ name: 'Другая', icon: '💳', type: 'card', openingBalance: 0, rate: null, spendable: true, kaspiNumber: null });
+    rec.setKaspiGold(other, true);
+    rec.setKaspiGold(gold, true);
+    expect(acc.listAccounts().filter((a) => a.kaspiGold).map((a) => a.id)).toEqual([gold]);
+    const p = push('2026-12-03T12:00:00', 'Kaspi Gold', 'Покупка: 1 890 ₸\nYANDEX.GO\nДоступно: 3 110 ₸');
+    expect(rec.mismatches()).toEqual([]);
+    const taxi = catId(sqlite, 'transport');
+    inbox.recordPush(p, taxi);
+    expect(rec.mismatches()).toEqual([]);
+    // a receipt of 500 ₸ the bank never saw: Gold is off by it
+    repo.saveManual({ kind: 'expense', amount: 50000, categoryId: taxi, note: null, store: null, counterparty: null, tags: [], occurredAt: '2026-12-03T11:00:00', accountId: gold });
+    expect(rec.mismatches()).toMatchObject([{ accountId: gold, diff: 50000, expected: 311000 }]);
+  });
+
+  it('interest to a number no account has: asks which deposit it is; «это он» moves the interest onto it; «не мой» asks no more', () => {
+    const id = deposit(null);
+    const card = acc.createAccount({ name: 'Gold', icon: '💳', type: 'card', openingBalance: 0, rate: null, spendable: true, kaspiNumber: null });
+    acc.setMainAccount(card);
+    interest('D-007', '1 012 129,41');
+    inbox.autoRecordPushes();
+    expect(rec.depositToBind()).toMatchObject({ number: 'D-007', candidates: [{ id }] });
+    rec.bindDeposit(id, 'D-007');
+    expect(acc.listAccounts().find((a) => a.id === id)!.kaspiNumber).toBe('D-007');
+    expect(acc.accountBalances().get(id)).toBe(101212941);
+    expect(rec.depositToBind()).toBeNull();
+    deposit(null);
+    interest('D-009', '1 000');
+    inbox.autoRecordPushes();
+    expect(rec.depositToBind()!.number).toBe('D-009');
+    rec.refuseDeposit('D-009');
+    expect(rec.depositToBind()).toBeNull();
   });
 });

@@ -39,6 +39,10 @@ type Settings = {
   statsBlocks: StatsBlock[];
   /** the search screen's last searches, newest first: the text and the filters with it */
   recentSearches: { query: string; filters: SearchFilters }[];
+  /** an account's mismatch with the bank the user hid: account id → the push it was found by (wave 11) */
+  reconcileHidden: Record<string, number>;
+  /** deposit numbers from interest pushes the user said are not theirs: not asked about again */
+  depositNotMine: string[];
 };
 
 const DEFAULTS: Settings = {
@@ -51,6 +55,8 @@ const DEFAULTS: Settings = {
   tagColors: {},
   statsBlocks: DEFAULT_STATS_BLOCKS,
   recentSearches: [],
+  reconcileHidden: {},
+  depositNotMine: [],
   autoBackup: false,
   backupDir: null,
   lastBackupAt: null,
