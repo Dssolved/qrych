@@ -753,9 +753,6 @@ export const en: Resources = {
     edit: 'Set up the account',
     opening: 'Balance {{sum}} on {{date}}',
     historyEmpty: 'No operations with this account yet',
-    devTab: 'As a tab',
-    devHome: 'From main',
-    homeCard: 'On accounts',
   },
   hint: {
     byDay: 'Usually by {{day}} — {{value}}',

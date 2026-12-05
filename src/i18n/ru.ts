@@ -752,9 +752,6 @@ export const ru = {
     edit: 'Настроить счёт',
     opening: 'Остаток {{sum}} на {{date}}',
     historyEmpty: 'Операций с этим счётом пока нет',
-    devTab: 'Вкладкой',
-    devHome: 'С главной',
-    homeCard: 'На счетах',
   },
   // the cards under the Stats tab's tiles: a title with the number, then what it stands on
   hint: {

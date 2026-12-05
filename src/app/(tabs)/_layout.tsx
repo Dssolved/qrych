@@ -3,16 +3,14 @@ import { useTranslation } from 'react-i18next';
 
 import { listAccounts } from '@/db/accounts';
 import { useDbQuery } from '@/db/useDbQuery';
-import { useSettings } from '@/lib/settings';
 import { usePalette, useTypography } from '@/lib/theme';
 
 export default function TabsLayout() {
   const c = usePalette();
   const type = useTypography();
   const { t } = useTranslation();
-  const place = useSettings().devAccountsPlace;
-  const any = useDbQuery(() => listAccounts().some((a) => !a.archived), ['accounts']);
-  const walletTab = place === 'tab' && any;
+  // the tab is there once there is an account: without accounts the app is as before (docs/ACCOUNTS.md)
+  const walletTab = useDbQuery(() => listAccounts().some((a) => !a.archived), ['accounts']);
   return (
     <NativeTabs
       backgroundColor={c.bg}
@@ -31,7 +29,7 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{t('tabs.stats')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="chart.pie" md="pie_chart" />
       </NativeTabs.Trigger>
-      {/* wave 11: the accounts screen as a tab, once there are accounts (QRych Dev compares it with a card on the main screen) */}
+      {/* wave 11: the accounts screen (Artyom chose a tab over a card on the main screen, 2026-12-05) */}
       <NativeTabs.Trigger name="wallet" hidden={!walletTab}>
         <NativeTabs.Trigger.Label>{t('tabs.accounts')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="wallet.bifold" md="account_balance_wallet" />

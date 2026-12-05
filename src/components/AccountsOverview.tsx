@@ -5,16 +5,16 @@ import { accountBalances, listAccounts } from '@/db/accounts';
 import { useDbQuery } from '@/db/useDbQuery';
 import { formatMoney } from '@/lib/money';
 import { openScreen } from '@/lib/nav';
-import { updateSettings, useAmountsHidden, useSettings } from '@/lib/settings';
+import { useAmountsHidden } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { Icon } from './Icon';
 import { Tap } from './Tap';
-import { Card, EmojiTile, Segmented } from './ui';
+import { Card, EmojiTile } from './ui';
 
 /**
  * How much is where (wave 11, docs/ACCOUNTS.md): everything together on top, then each account with what is on it;
- * a tap opens its history. The same screen as a tab and as a screen from the main one (QRych Dev picks which).
+ * a tap opens its history. The fourth tab, there once there is an account.
  * Amounts hide with the month summary's switch.
  */
 export function AccountsOverview({ title }: { title?: boolean }) {
@@ -22,7 +22,6 @@ export function AccountsOverview({ title }: { title?: boolean }) {
   const c = usePalette();
   const s = useStyles();
   const hidden = useAmountsHidden();
-  const place = useSettings().devAccountsPlace;
   const list = useDbQuery(listAccounts, ['accounts']);
   const balances = useDbQuery(accountBalances, ['accounts', 'transactions']);
   const balanceOf = (id: number) => balances.get(id) ?? 0;
@@ -34,16 +33,6 @@ export function AccountsOverview({ title }: { title?: boolean }) {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
       {title && <Text style={s.title}>{t('accounts.title')}</Text>}
-      {__DEV__ && (
-        <Segmented<'tab' | 'home'>
-          value={place}
-          onChange={(devAccountsPlace) => updateSettings({ devAccountsPlace })}
-          options={[
-            { value: 'tab', label: t('accounts.devTab') },
-            { value: 'home', label: t('accounts.devHome') },
-          ]}
-        />
-      )}
 
       <Card style={s.totalCard}>
         <Text style={s.label}>{t('accounts.total')}</Text>
