@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, max, or, sql } from 'drizzle-orm';
 
 import { toLocalIso } from '@/lib/dates';
+import { effectiveRate, monthInterest } from '@/lib/deposit';
 
 import { counted, itemPaid } from './analytics';
 import { db } from './client';
@@ -322,4 +323,67 @@ export function adjustBalance(accountId: number, actual: number): { id: number; 
     return txId;
   });
   return { id, diff };
+}
+
+// ---------- the deposit (step 7) ----------
+
+/** The interest written to a deposit: its income in the built-in «Депозит» (pushes write it there by themselves). */
+const interestOf = (id: number) =>
+  db
+    .select({ at: transactions.occurredAt, sum: sql<number>`sum(${itemPaid})` })
+    .from(transactions)
+    .innerJoin(items, eq(items.transactionId, transactions.id))
+    .innerJoin(categories, eq(categories.id, items.categoryId))
+    .where(and(eq(transactions.accountId, id), eq(transactions.kind, 'income'), eq(categories.key, 'income.deposit'), counted))
+    .groupBy(transactions.id)
+    .orderBy(desc(transactions.occurredAt))
+    .all();
+
+export type DepositSummary = {
+  /** this month */
+  month: string;
+  /** ≈ what this month brings, null without a rate */
+  forecast: number | null;
+  /** the last interest that came: when, how much, for which month (the one before it came), and our count for that month — only when the account was kept all that month */
+  last: { at: string; amount: number; month: string; counted: number | null } | null;
+  /** interest this calendar year */
+  year: number;
+  rate: number | null;
+  effective: number | null;
+};
+
+/** The deposit's interest: the forecast for this month by Kaspi's rule, the last real accrual, the year's sum, the rates. */
+export function depositSummary(id: number, now = new Date()): DepositSummary | null {
+  const account = listAccounts().find((a) => a.id === id);
+  if (!account || account.type !== 'deposit') return null;
+  const month = toLocalIso(now).slice(0, 7);
+  const balanceNow = accountBalances().get(id) ?? 0;
+  // every operation, those before the typed balance too: walking back from now they say what was there on a day
+  const moves = db
+    .select({ at: transactions.occurredAt, kind: transactions.kind, total: transactions.total, toAccountId: transactions.toAccountId })
+    .from(transactions)
+    .where(and(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)), counted))
+    .all()
+    .map((tx) => ({ at: tx.at, delta: accountDelta(tx, id) }));
+  const rate = account.rate;
+
+  const paid = interestOf(id);
+  const lastRow = paid[0];
+  let last: DepositSummary['last'] = null;
+  if (lastRow) {
+    const [y, m] = lastRow.at.slice(0, 7).split('-').map(Number);
+    const forMonth = toLocalIso(new Date(y, m - 2, 1)).slice(0, 7);
+    // Kaspi counts a day by its end: kept from the 1st is kept all through. A month that was not is a guess from history the app may not have: no comparison
+    const kept = account.openedAt <= `${forMonth}-01T23:59:59`;
+    last = { at: lastRow.at, amount: lastRow.sum, month: forMonth, counted: rate != null && kept ? monthInterest(forMonth, rate, balanceNow, moves) : null };
+  }
+  const yearStart = `${month.slice(0, 4)}-01-01T00:00:00`;
+  return {
+    month,
+    forecast: rate != null ? monthInterest(month, rate, balanceNow, moves) : null,
+    last,
+    year: paid.filter((p) => p.at >= yearStart).reduce((sum, p) => sum + p.sum, 0),
+    rate,
+    effective: rate != null ? effectiveRate(rate) : null,
+  };
 }

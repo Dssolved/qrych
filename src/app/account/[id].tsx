@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { AdjustSheet } from '@/components/AdjustSheet';
+import { DepositCard } from '@/components/DepositCard';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
 import { TransferRow } from '@/components/TransferRow';
 import { TxRow, useRowStyles } from '@/components/TxRow';
@@ -100,18 +101,21 @@ export default function AccountScreen() {
         stickySectionHeadersEnabled={false}
         initialNumToRender={20}
         ListHeaderComponent={
-          <Card style={s.head}>
-            <View style={s.headRow}>
-              <EmojiTile emoji={account.icon} size={44} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.label}>{[t(TYPE_KEY[account.type]), account.main ? t('accounts.mainBadge') : null].filter(Boolean).join(' · ')}</Text>
-                <Text style={[s.balance, balance < 0 && { color: c.expense }]} numberOfLines={1} adjustsFontSizeToFit>
-                  {money(balance)}
-                </Text>
+          <>
+            <Card style={s.head}>
+              <View style={s.headRow}>
+                <EmojiTile emoji={account.icon} size={44} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.label}>{[t(TYPE_KEY[account.type]), account.main ? t('accounts.mainBadge') : null].filter(Boolean).join(' · ')}</Text>
+                  <Text style={[s.balance, balance < 0 && { color: c.expense }]} numberOfLines={1} adjustsFontSizeToFit>
+                    {money(balance)}
+                  </Text>
+                </View>
               </View>
-            </View>
-            <Button title={t('accounts.adjust')} icon="edit" onPress={() => setAdjusting(true)} style={{ marginTop: 12 }} />
-          </Card>
+              <Button title={t('accounts.adjust')} icon="edit" onPress={() => setAdjusting(true)} style={{ marginTop: 12 }} />
+            </Card>
+            {account.type === 'deposit' && <DepositCard accountId={id} />}
+          </>
         }
         renderSectionHeader={({ section }) => <Text style={s.day}>{formatDay(section.day, loc)}</Text>}
         renderItem={({ item, section, index }) => {

@@ -770,6 +770,15 @@ export const ru = {
     swap: 'Поменять местами',
   },
   // the cards under the Stats tab's tiles: a title with the number, then what it stands on
+  deposit: {
+    title: 'Проценты',
+    forecast: 'набежит за {{month}}',
+    last: 'За {{month}} пришло {{sum}}',
+    lastCounted: 'по расчёту ≈ {{sum}}',
+    year: 'За {{year}} год — {{sum}}',
+    rates: '{{rate}}% годовых · {{effective}}% с капитализацией',
+    noRate: 'Укажи ставку — посчитаю, сколько набежит',
+  },
   hint: {
     byDay: 'Обычно к {{day}} — {{value}}',
     usualMonth: 'Обычно за месяц — {{value}}',

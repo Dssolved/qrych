@@ -485,3 +485,38 @@ describe('«Поправить остаток»', () => {
     expect(repo.getTransaction(done.id)).toMatchObject({ source: 'adjust', accountId: id, total: 20000 });
   });
 });
+
+describe('the deposit', () => {
+  beforeEach(() => {
+    for (const t of ['items', 'transactions', 'accounts']) sqlite.exec(`DELETE FROM ${t}`);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 1, 9, 0, 0) });
+  });
+  afterEach(() => vi.useRealTimers());
+  const interest = (accountId: number, at: string, tiyn: number) =>
+    repo.saveManual({ kind: 'income', amount: tiyn, categoryId: catId(sqlite, 'income.deposit'), note: null, store: null, counterparty: null, tags: [], occurredAt: at, accountId });
+
+  it('the forecast by Kaspi\'s rule, the last accrual against our count, the year, the rates', () => {
+    const id = acc.createAccount({ name: 'Депозит', icon: '🏦', type: 'deposit', openingBalance: 100000000, rate: 1410, spendable: true, kaspiNumber: 'D-003' });
+    // November at a million all through; interest for it comes on 1 December
+    interest(id, '2026-12-01T08:00:00', 1175000);
+    vi.setSystemTime(new Date(2026, 11, 10, 12, 0, 0));
+    const s = acc.depositSummary(id)!;
+    expect(s.last).toEqual({ at: '2026-12-01T08:00:00', amount: 1175000, month: '2026-11', counted: 1175000 });
+    // December: 1 011 750 ₸ from the 1st on, every day
+    expect(s.forecast).toBe(Math.round((101175000 * 30 * 1410) / 10000 / 360));
+    expect(s.year).toBe(1175000);
+    expect(s.effective).toBe(1505);
+  });
+
+  it('no rate: no forecast; a month not kept all through: no comparison; not a deposit: nothing', () => {
+    vi.setSystemTime(new Date(2026, 10, 20, 9, 0, 0));
+    const id = acc.createAccount({ name: 'Депозит', icon: '🏦', type: 'deposit', openingBalance: 100000000, rate: null, spendable: true, kaspiNumber: null });
+    interest(id, '2026-12-01T08:00:00', 1175000);
+    vi.setSystemTime(new Date(2026, 11, 2, 9, 0, 0));
+    expect(acc.depositSummary(id)).toMatchObject({ forecast: null, effective: null, last: { counted: null } });
+    acc.updateAccount(id, { rate: 1410 });
+    expect(acc.depositSummary(id)!.last!.counted).toBeNull();
+    const card = acc.createAccount({ name: 'Gold', icon: '💳', type: 'card', openingBalance: 0, rate: null, spendable: true, kaspiNumber: null });
+    expect(acc.depositSummary(card)).toBeNull();
+  });
+});

@@ -769,6 +769,15 @@ export const en: Resources = {
     row: '{{from}} → {{to}}',
     swap: 'Swap',
   },
+  deposit: {
+    title: 'Interest',
+    forecast: 'coming for {{month}}',
+    last: '{{sum}} came for {{month}}',
+    lastCounted: 'counted ≈ {{sum}}',
+    year: 'In {{year}} — {{sum}}',
+    rates: '{{rate}}% a year · {{effective}}% compounded',
+    noRate: 'Set the rate to see what is coming',
+  },
   hint: {
     byDay: 'Usually by {{day}} — {{value}}',
     usualMonth: 'Usually a month — {{value}}',
