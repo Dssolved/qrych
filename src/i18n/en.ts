@@ -572,6 +572,15 @@ export const en: Resources = {
     returnedBy: 'Paid back by {{who}}',
     cancelled: 'Cancelled purchase',
   },
+  lock: {
+    title: 'Fingerprint entry',
+    titleIos: 'Face ID entry',
+    hint: 'On opening and after 5 minutes in the background QRych asks for a fingerprint or the phone PIN',
+    hintIos: 'On opening and after 5 minutes in the background QRych asks for Face ID or the phone passcode',
+    unavailable: 'Turn on the screen lock in the phone settings first',
+    prompt: 'Unlock QRych',
+    unlock: 'Unlock',
+  },
   bank: {
     title: 'Kaspi notifications',
     hint: 'Kaspi Gold purchases and top-ups go to the Inbox, deposit interest is written by itself. No other app is read, everything stays on this phone.',

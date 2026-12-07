@@ -2,7 +2,7 @@
 // behind the sheet follow — and the button says how many there are now; it only closes the sheet.
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { Kind } from '@/db/schema';
 import { useCategories } from '@/hooks/useCategories';
@@ -16,7 +16,6 @@ import { EMOJI } from '@/lib/typography';
 import { BottomSheet } from '../BottomSheet';
 import { CalendarPicker } from '../CalendarSheet';
 import { Icon } from '../Icon';
-import { pickDateAndroid } from '../PeriodBar';
 import { TagPills } from '../TagPills';
 import { Tap } from '../Tap';
 import { Button, EmojiTile } from '../ui';
@@ -175,7 +174,7 @@ function PeriodChoice({ value, onPick, onClose, footer }: { value: SearchFilters
   const { t } = useTranslation();
   const loc = useLocale();
   const [today] = useState(() => new Date());
-  // iOS: the two days are picked right in this sheet; `from` is null until the first one is
+  // the two days are picked right in this sheet (both platforms since wave 12); `from` is null until the first one is
   const [picking, setPicking] = useState<{ from: Date | null } | null>(null);
   const thisMonth = periodAt('month', today);
   const thisYear = periodAt('year', today);
@@ -190,14 +189,7 @@ function PeriodChoice({ value, onPick, onClose, footer }: { value: SearchFilters
   const preset = presets.find((p) => (p.period ? periodKey(p.period) : null) === key);
   const custom = value && !preset ? { kind: 'custom' as const, start: value.start, end: value.end } : null;
 
-  const pickDates = async () => {
-    if (Platform.OS !== 'android') return setPicking({ from: null });
-    onClose();
-    const from = await pickDateAndroid(value ? parseDay(value.start) : today);
-    if (!from) return;
-    const to = await pickDateAndroid(from > today ? from : today);
-    if (to) onPick(from <= to ? customPeriod(from, to) : customPeriod(to, from));
-  };
+  const pickDates = () => setPicking({ from: null });
 
   if (picking) {
     return (

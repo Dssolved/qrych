@@ -19,6 +19,16 @@ export type RawNotification = {
   lines?: string[];
 };
 
+/** The Kaspi.kz app. Only its pushes are taken: deposit interest is written by itself, so another app
+ * with "kaspi" in its name could otherwise slip in an income (DECISIONS 2026-12-07 «Безопасность»). */
+export const KASPI_PACKAGE = 'kz.kaspi.mobile';
+
+/** What the collector itself adds to the queue (a line telling how many it dropped when the queue grew too long). */
+export const COLLECTOR_PACKAGE = 'qrych';
+
+/** A collected notification QRych keeps: from Kaspi.kz, or the collector's own note. */
+export const isTakenPackage = (pkg: string) => pkg === KASPI_PACKAGE || pkg === COLLECTOR_PACKAGE;
+
 /** The collector exists in this build (Android with the native module). */
 export const collectorAvailable = native != null;
 

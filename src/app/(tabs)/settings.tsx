@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
@@ -10,7 +10,7 @@ import { LazyTab } from '@/components/LazyTab';
 import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
-import { Button, Card, Segmented } from '@/components/ui';
+import { Button, Card, Segmented, Toggle } from '@/components/ui';
 import { addDemoAdjustedReceipt, addDemoKaspiPushes, addDemoLoadingReceipt, addDemoPendingReceipt, addDemoPriceHistory, seedDemoData, seedThreeYears } from '@/db/demo';
 import { writeSnapshot } from '@/db/backupFiles';
 import { clearMonthCache } from '@/db/monthCache';
@@ -19,6 +19,7 @@ import { resetApp } from '@/db/resetApp';
 import { clearAllData, listBankNotifications } from '@/db/repo';
 import { useDbQuery } from '@/db/useDbQuery';
 import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/lib/kaspiNotifications';
+import { askUnlock, lockAvailable } from '@/lib/appLock';
 import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
@@ -142,6 +143,8 @@ function SettingsScreen() {
         />
       </Card>
 
+      <LockCard />
+
       {collectorAvailable && <CollectorCard />}
 
       <Card style={{ gap: 10 }}>
@@ -255,6 +258,48 @@ function ListsRow({
       </View>
       <Icon name="chevronRight" size={22} color={c.faint} />
     </Tap>
+  );
+}
+
+/**
+ * Entry by fingerprint: turning it on or off asks the prompt first — on, to be sure it works on this phone;
+ * off, so that whoever holds the unlocked phone can't just switch it off. Without a screen lock there is nothing to ask.
+ */
+function LockCard() {
+  const { t } = useTranslation();
+  const s = useStyles();
+  const { appLock } = useSettings();
+  const [available, setAvailable] = useState<boolean | null>(null);
+
+  // the screen lock is set in system settings: re-check when the user comes back
+  useEffect(() => {
+    const check = () => void lockAvailable().then(setAvailable);
+    check();
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && check());
+    return () => sub.remove();
+  }, []);
+
+  const ios = Platform.OS === 'ios';
+  const usable = available === true || appLock;
+  return (
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
+      <Tap
+        highlight
+        disabled={!usable}
+        onPress={async () => {
+          if ((await askUnlock(t('lock.prompt'), t('common.cancel'))) === 'failed') return;
+          updateSettings({ appLock: !appLock });
+        }}
+        style={s.navRow}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: appLock, disabled: !usable }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.h}>{t(ios ? 'lock.titleIos' : 'lock.title')}</Text>
+          <Text style={s.muted}>{available === false && !appLock ? t('lock.unavailable') : t(ios ? 'lock.hintIos' : 'lock.hint')}</Text>
+        </View>
+        <Toggle value={appLock} />
+      </Tap>
+    </Card>
   );
 }
 

@@ -21,7 +21,8 @@ class KaspiNotificationListener : NotificationListenerService() {
   }
 
   private fun record(sbn: StatusBarNotification) {
-    if (!sbn.packageName.contains("kaspi", ignoreCase = true)) return
+    // Kaspi.kz only: another app with "kaspi" in its name must not slip in a push (KASPI_PACKAGE in kaspiNotifications.ts)
+    if (sbn.packageName != "kz.kaspi.mobile") return
     val notification = sbn.notification
     // a group summary repeats its children
     if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return

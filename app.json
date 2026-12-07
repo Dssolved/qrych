@@ -3,7 +3,7 @@
     "name": "QRych",
     "slug": "qrych",
     "scheme": "qrych",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -51,6 +51,14 @@
         }
       ],
       "./plugins/withMaterial3Theme",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID нужен, чтобы открывать QRych, если вход по Face ID включён в настройках"
+        }
+      ],
+      "./plugins/withAppShortcuts",
+      "./plugins/withReleaseSigning",
       [
         "expo-font",
         {
