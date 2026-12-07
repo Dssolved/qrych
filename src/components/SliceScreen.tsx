@@ -102,8 +102,8 @@ export function SliceScreen({ slice, title, params }: { slice: Slice; title: str
       monthTotals.set(month, (monthTotals.get(month) ?? 0) + row.sum);
     }
     // no outline of the current month here: the pace it drew is gone, «by this day» for a slice is a later step (ROADMAP)
-    return { months: plan.trend, strong: plan.strong, monthTotals, monthFixed: new Map<string, number>(), currentMonth: monthOf(dayKey(today)), usual: null, partialMonth: plan.partial, forecast: null };
-  }, [all, plan, today]);
+    return { months: plan.trend, strong: plan.strong, monthTotals, monthFixed: new Map<string, number>(), currentMonth: monthOf(dayKey(today)), usual: null, partialMonth: plan.partial, firstMonth: first ? first.slice(0, 7) : null, forecast: null };
+  }, [all, plan, today, first]);
 
   const color = kind === 'income' ? c.income : c.expense;
   const setPeriod = (p: Period) => {

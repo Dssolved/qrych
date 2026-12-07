@@ -373,9 +373,20 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
           const fact = pick(factBy.root, factBy.category) ?? 0;
           const level = pick(toDay.byRoot, toDay.byCategory) ?? 0;
           const whole = pick(usual.byRoot, usual.byCategory) ?? 0;
-          // a fixed category ends up at least at its usual month (Д1); another adds what usually comes after today
-          const fixed = id != null && isFixed(id);
-          const forecast = period.kind === 'month' ? (fixed ? Math.max(fact, whole) : fact + Math.max(0, whole - level)) : null;
+          // a fixed category ends up at least at its usual month (Д1); another adds what usually comes after today.
+          // A section goes category by category, as the month's forecast does: its fixed subcategory («Аренда» in
+          // «Жильё») keeps its usual month even when the section itself is not fixed (wave 13)
+          const ends = (c: number | null, f: number, lv: number, wh: number) => (c != null && isFixed(c) ? Math.max(f, wh) : f + Math.max(0, wh - lv));
+          let forecast: number | null = null;
+          if (period.kind === 'month') {
+            if (by === 'root') {
+              const inSection = new Set([...usual.byCategory.keys(), ...factBy.category.keys()].filter((c) => rootKey(c) === id));
+              forecast = [...inSection].reduce<number>(
+                (a, c) => a + ends(c, factBy.category.get(c) ?? 0, toDay.byCategory.get(c) ?? 0, usual.byCategory.get(c) ?? 0),
+                0,
+              );
+            } else forecast = ends(id, fact, level, whole);
+          }
           return { change: shownChange(fact, level), level, forecast };
         }
         case 'usual':
@@ -441,6 +452,8 @@ export function useStatsTimeline(period: Period, kind: Kind, today: Date, ids?: 
       monthSums,
       currentMonth,
       fullMonths: plan.full,
+      /** the month of the first operation ("YYYY-MM"): averages start there */
+      firstMonth: first ? first.slice(0, 7) : null,
       partialMonth: plan.partial,
     };
   }, [

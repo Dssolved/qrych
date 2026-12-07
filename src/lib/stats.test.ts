@@ -191,6 +191,16 @@ describe('average month by year', () => {
     expect(s.yearsCompared(s.yearlyAverages(short, totals))).toBeNull();
   });
 
+  it('the average month counts a month with nothing as zero, from the first month of history', () => {
+    const t = new Map([['2026-01', 0], ['2026-02', 30_000_00], ['2026-04', 30_000_00]]);
+    // bought in 2 of 4 months: 15 000 a month, as «обычно» counts it — not 30 000
+    expect(s.averageMonth(['2026-01', '2026-02', '2026-03', '2026-04'], t, '2026-01')).toBe(15_000_00);
+    // months before history say nothing
+    expect(s.averageMonth(['2025-11', '2025-12', '2026-01', '2026-02'], t, '2026-01')).toBe(15_000_00);
+    expect(s.averageMonth(['2026-01', '2026-03'], t, '2026-01')).toBeNull();
+    expect(s.averageMonth([], t, null)).toBeNull();
+  });
+
   it('per month average skips empty months', () => {
     expect(s.monthlyAverage(['2024-05', '2024-06', '2024-07'], totals)).toBe(150);
     expect(s.monthlyAverage(['2025-01'], totals)).toBeNull();

@@ -41,7 +41,7 @@ import { useSettings } from '@/lib/settings';
 import type { StatsBlock } from '@/lib/statsBlocks';
 import {
   foldSmall,
-  monthlyAverage,
+  averageMonth,
   percent,
   rollUp,
   roundLevel,
@@ -620,7 +620,7 @@ function HeroTiles({
   }
   // a long period: an average month instead
   if (long && !focus) {
-    const avg = monthlyAverage(tl.fullMonths, tl.monthTotals);
+    const avg = averageMonth(tl.fullMonths, tl.monthTotals, tl.firstMonth);
     if (avg != null)
       tiles.push({
         key: 'usual',

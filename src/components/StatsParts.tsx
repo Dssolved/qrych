@@ -12,7 +12,7 @@ import {
   chartStep,
   millions,
   roundLevel,
-  monthlyAverage,
+  averageMonth,
   type Step,
   stepBars,
   wholeTenge,
@@ -182,6 +182,8 @@ type TrendData = {
   usual: { total: number; fixed: number } | null;
   /** the incomplete first month of history: not part of any average */
   partialMonth: string | null;
+  /** the month of the first operation: averages start there */
+  firstMonth: string | null;
   /** the current month «usually by this day»: where it ends up (all / everyday) and its usual month; null — no outline */
   forecast: { all: number; everyday: number; usualMonth: number } | null;
 };
@@ -234,9 +236,10 @@ export function TrendCard({
     level = roundLevel(everyday ? Math.max(0, data.usual.total - data.usual.fixed) : data.usual.total);
     levelText = t('stats.usually', { value: money(level, { currency: false }) });
   } else if (kind === 'year') {
-    const avg = monthlyAverage(
+    const avg = averageMonth(
       data.months.filter((m) => m < data.currentMonth && m !== data.partialMonth),
       values,
+      data.firstMonth,
     );
     if (avg != null) {
       level = roundLevel(avg);
