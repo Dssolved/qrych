@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, AppState, View } from 'react-native';
 
+import { AppLock } from '@/components/AppLock';
 import { CrashScreen, MigrationFailedScreen } from '@/components/RescueScreen';
 import { ResolvedBanner } from '@/components/ResolvedBanner';
 import { UndoBanner } from '@/components/UndoBanner';
@@ -27,6 +28,9 @@ import { perfMark, perfReport } from '@/lib/perf';
 import migrations from '../../drizzle/migrations';
 
 perfMark('app');
+
+// opened straight on a screen (an icon shortcut, a link), the main screen stays under it: Back leads there
+export const unstable_settings = { anchor: '(tabs)' };
 
 /**
  * Any error while drawing — in this layout or any screen — lands here instead of a white screen
@@ -178,6 +182,7 @@ export default function RootLayout() {
       </Stack>
       <ResolvedBanner />
       <UndoBanner />
+      <AppLock />
       </CategoriesProvider>
     </ThemeProvider>
     </KeyboardProvider>

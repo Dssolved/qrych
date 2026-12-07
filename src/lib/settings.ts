@@ -43,6 +43,8 @@ type Settings = {
   reconcileHidden: Record<string, number>;
   /** deposit numbers from interest pushes the user said are not theirs: not asked about again */
   depositNotMine: string[];
+  /** entry by fingerprint / face / the phone's PIN (components/AppLock); not in the backup: it belongs to this phone */
+  appLock: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -57,6 +59,7 @@ const DEFAULTS: Settings = {
   recentSearches: [],
   reconcileHidden: {},
   depositNotMine: [],
+  appLock: false,
   autoBackup: false,
   backupDir: null,
   lastBackupAt: null,
