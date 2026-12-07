@@ -3,8 +3,6 @@ import { type ComponentRef, useCallback, useRef, useSyncExternalStore } from 're
 import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSettings } from './settings';
-
 // The banners («Отменить», «Чек загрузился») sit at the bottom, under the thumb (wave 13, like Material's snackbar).
 // They live in the root layout, above every screen, so they need to know two things:
 //   floor — how far from the window's bottom the screen's own content ends: on a tab, the tab bar's top;
@@ -20,11 +18,8 @@ const ISLAND_GAP = 8;
 /** From the window's bottom to the island's top: the screens scroll under it and keep this much room at the end. */
 export const islandSpace = (bottomInset: number) => bottomInset + ISLAND_GAP + ISLAND_HEIGHT;
 
-/** The island is on: Android, and QRych Dev did not switch back to the system bar. */
-export const useIsland = () => {
-  const { devTabBar } = useSettings();
-  return Platform.OS === 'android' && devTabBar === 'island';
-};
+/** The island tab bar is Android's (Артём chose it over the system bar, 2026-12-07); iPhone keeps the system one. */
+export const useIsland = () => Platform.OS === 'android';
 
 /** Room a tab's scrolling content keeps at its end so its last line comes out from under the island; 0 without it. */
 export function useTabBottomSpace(): number {

@@ -24,8 +24,6 @@ type Settings = {
   backupFailedAt: string | null;
   /** QRych Dev: show the backup alert without breaking the folder */
   devBackupAlert: 'real' | 'folderLost' | 'failing';
-  /** QRych Dev: the tab bar on Android — the system one or the floating island (wave 13, two looks to compare) */
-  devTabBar: 'native' | 'island';
   /** QRych Dev: show the failed-migration screen without breaking the database (until «Close (dev)») */
   devFailMigration: boolean;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
@@ -69,7 +67,6 @@ const DEFAULTS: Settings = {
   backupFailedAt: null,
   devBackupAlert: 'real',
   devFailMigration: false,
-  devTabBar: 'island',
 };
 const listeners = new Set<() => void>();
 
