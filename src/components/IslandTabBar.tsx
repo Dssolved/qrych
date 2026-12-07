@@ -21,6 +21,12 @@ const TABS: Record<string, { icon: IconName; label: 'tabs.transactions' | 'tabs.
 /** The pill under the picked tab slides to the next one: quick, with a small overshoot (Артём: «живее»). */
 const PILL_SPRING = { damping: 18, stiffness: 420, mass: 0.6 };
 
+/** One tab: «Статистика» fits, and the island keeps the size it had with Russian labels. */
+const TAB_WIDTH = 86;
+
+/** Inside the island, between its wall and the tabs. */
+const ISLAND_PADDING = 6;
+
 /** How far above the island the screen starts to fade into the background. */
 const FADE_ABOVE = 32;
 
@@ -43,24 +49,25 @@ export function IslandTabBar({ state, emitter, navigateToTab, insets, walletTab 
   const litKey = touched && touched.from === state.index ? touched.key : focusedKey;
   const pillX = useSharedValue(-1);
   const pillW = useSharedValue(0);
-  // the island's inner walls: the first tab's left edge and the last one's right edge
+  // the island's inner walls, from the island's own size (its padding inside): the tabs' spots went stale when the
+  // language changed the island's width, and the pill flew past the wall in English (Артём, 2026-12-07)
   const wallLeft = useSharedValue(0);
   const wallRight = useSharedValue(0);
   useEffect(() => {
     const spot = litKey ? spots[litKey] : undefined;
     if (!spot) return;
-    const all = Object.values(spots);
-    wallLeft.set(Math.min(...all.map((o) => o.x)));
-    wallRight.set(Math.max(...all.map((o) => o.x + o.width)));
-    // the first time in place, after that sliding
+    // the first time in place, after that sliding; to the first or the last tab without the bounce — it would hit the wall
+    const shown = state.routes.map((r) => spots[r.key]).filter((o): o is { x: number; width: number } => o != null);
+    const atEnd = spot.x <= Math.min(...shown.map((o) => o.x)) || spot.x + spot.width >= Math.max(...shown.map((o) => o.x + o.width));
+    const spring = atEnd ? { ...PILL_SPRING, overshootClamping: true } : PILL_SPRING;
     if (pillX.get() < 0) {
       pillX.set(spot.x);
       pillW.set(spot.width);
     } else {
-      pillX.set(withSpring(spot.x, PILL_SPRING));
-      pillW.set(withSpring(spot.width, PILL_SPRING));
+      pillX.set(withSpring(spot.x, spring));
+      pillW.set(withSpring(spot.width, spring));
     }
-  }, [litKey, spots, pillX, pillW, wallLeft, wallRight]);
+  }, [litKey, spots, state.routes, pillX, pillW]);
   // the spring may overshoot between tabs, but never through the island's wall: at the ends the pill stops against it
   const pill = useAnimatedStyle(() => {
     const room = wallRight.get() - wallLeft.get();
@@ -81,7 +88,12 @@ export function IslandTabBar({ state, emitter, navigateToTab, insets, walletTab 
         </Defs>
         <Rect x="0" y="0" width="100%" height={fade} fill="url(#islandFade)" />
       </Svg>
-      <View style={[s.island, { marginTop: FADE_ABOVE, marginBottom: insets.bottom + 8 }]}>
+      <View
+        style={[s.island, { marginTop: FADE_ABOVE, marginBottom: insets.bottom + 8 }]}
+        onLayout={(e) => {
+          wallLeft.set(ISLAND_PADDING);
+          wallRight.set(e.nativeEvent.layout.width - ISLAND_PADDING);
+        }}>
         <Animated.View pointerEvents="none" style={[s.pill, pill]} />
         {state.routes.map((route, index) => {
           const tab = TABS[route.name];
@@ -125,7 +137,7 @@ const useStyles = makeStyles((c, t) =>
       flexDirection: 'row',
       alignItems: 'center',
       height: ISLAND_HEIGHT,
-      paddingHorizontal: 6,
+      paddingHorizontal: ISLAND_PADDING,
       borderRadius: ISLAND_HEIGHT / 2,
       // a touch lighter than the screen and almost opaque: the list under it shows only as a hint
       backgroundColor: `${c.surface}F2`,
@@ -133,7 +145,9 @@ const useStyles = makeStyles((c, t) =>
       borderColor: c.border,
       elevation: 10,
     },
-    item: { alignItems: 'center', justifyContent: 'center', gap: 2, height: ISLAND_HEIGHT - 12, minWidth: 78, paddingHorizontal: 12, borderRadius: (ISLAND_HEIGHT - 12) / 2 },
+    // every tab one width, as wide as the longest Russian label needs: the island sized itself by its labels, and a
+    // label turning bold on the touch moved it under the sliding pill (it flew past the wall in English, 2026-12-07)
+    item: { width: TAB_WIDTH, alignItems: 'center', justifyContent: 'center', gap: 2, height: ISLAND_HEIGHT - 12, paddingHorizontal: 4, borderRadius: (ISLAND_HEIGHT - 12) / 2 },
     pill: { position: 'absolute', left: 0, top: 6, height: ISLAND_HEIGHT - 12, borderRadius: (ISLAND_HEIGHT - 12) / 2, backgroundColor: c.surfaceAlt },
     label: { ...t.caption, fontWeight: '500', color: c.muted },
     labelOn: { color: c.text, fontWeight: '600' },

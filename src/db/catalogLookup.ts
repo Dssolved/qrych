@@ -10,7 +10,7 @@ import { toLocalIso } from '@/lib/dates';
 import { fetchCatalogCard, isDue, NktUnavailable } from '@/lib/nkt';
 
 import { db } from './client';
-import { reguessProducts } from './repo';
+import { nameItemsFromCards, reguessProducts } from './repo';
 import { items, products, transactions } from './schema';
 
 /** products asked per run: a first run over old receipts is spread over a few runs */
@@ -56,6 +56,8 @@ export async function lookupProducts(): Promise<number> {
       }
     }
     reguessProducts(answered);
+    // a Magnum line in Kazakh gets its card's Russian name — a card known from before too (a repeat purchase)
+    nameItemsFromCards();
     return answered.length;
   } catch {
     return 0;

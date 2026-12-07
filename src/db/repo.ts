@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
 
 import { adjustOf, paidOf, settleReceipt, settleTotal } from '@/lib/adjust';
+import { isKazakhName, nameFromCard } from '@/lib/cardName';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { addOnGuess, isAddOn, type ItemGuess } from '@/lib/itemGuess';
 import { toLocalIso } from '@/lib/dates';
@@ -575,6 +576,28 @@ export function recleanReceiptItemNames() {
     }
   });
   Storage.setItemSync('itemNameVersion', String(ITEM_NAME_VERSION));
+  nameItemsFromCards();
+}
+
+/**
+ * Items the OFD gave only in Kazakh (Magnum) are shown by the Russian name of their national catalog card, the
+ * receipt's size kept (wave 14, lib/cardName.ts). After every catalog run and every new cleaning of the names;
+ * an item with a Russian name is not touched, so this is cheap to run again.
+ */
+export function nameItemsFromCards() {
+  const rows = db
+    .select({ id: items.id, name: items.name, card: products.name })
+    .from(items)
+    .innerJoin(products, eq(items.ntin, products.ntin))
+    .where(and(eq(products.status, 'found'), isNotNull(products.name)))
+    .all();
+  db.transaction((t) => {
+    for (const row of rows) {
+      if (!row.name || !isKazakhName(row.name)) continue;
+      const name = nameFromCard(row.name, row.card);
+      if (name && name !== row.name) t.update(items).set({ name }).where(eq(items.id, row.id)).run();
+    }
+  });
 }
 
 // ---------- manual entries ----------

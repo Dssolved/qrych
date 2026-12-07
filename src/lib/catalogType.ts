@@ -25,7 +25,7 @@ const TNVED: Record<string, ProductType> = {
   '0401': 'milk', '0402': 'milk', '0403': 'fermented', '0404': 'fermented', '0405': 'butter', '0406': 'cheese',
   '0407': 'eggs', '0409': 'honey',
   '07': 'vegetables', '0713': 'legumes',
-  '0801': 'nuts', '0802': 'nuts', '0813': 'dried_fruit', '08': 'fruit',
+  '0801': 'nuts', '0802': 'nuts', '0813': 'dried_fruit', '080410': 'dried_fruit', '08': 'fruit',
   '0901': 'coffee', '0902': 'tea', '09': 'spices',
   '10': 'groats', '1101': 'flour', '1102': 'flour', '1103': 'groats', '1104': 'groats',
   '15': 'oil',

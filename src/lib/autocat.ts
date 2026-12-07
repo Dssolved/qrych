@@ -89,7 +89,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
     'пончик', 'тирамису', 'медовик', 'брауни',
   ],
   snacks: ['чипс', 'сухарик', 'попкорн', 'кириешк'],
-  jam: ['сгущ', 'варенье', 'джем', 'нутелл', 'nutella', 'повидл'],
+  jam: ['сгущ', 'варенье', 'джем', 'нутелл', 'nutella', 'повидл', 'топпинг'],
   protein: ['без сахар', 'протеинов', 'protein bar', 'bombbar', 'fitkit', 'fit kit', 'snaq'],
   // protein in a jar, creatine: «протеин » and «protein » with the space, so a «протеиновый батончик» stays a bar
   sport_nutrition: ['протеин ', 'protein ', 'креатин', 'creatine', 'гейнер', 'gainer', 'bcaa', 'изолят', 'сывороточн', 'whey', 'л-карнитин', 'l-carnitin', 'аминокисл'],
@@ -159,7 +159,7 @@ const DICTIONARY: Partial<Record<ProductType, string[]>> = {
 };
 
 /** Bump when the dictionary or the type list changes: receipt items get their type again on the next start. */
-export const DICTIONARY_VERSION = 14;
+export const DICTIONARY_VERSION = 15;
 
 // What decides, strongest first (DECISIONS «Раскладка: пока без внешней модели»):
 // 1. a dish form — «… в тесте» is pastry whatever is inside, «… по-тайски» a dish;
