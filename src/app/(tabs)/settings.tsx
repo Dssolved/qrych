@@ -148,8 +148,6 @@ function SettingsScreen() {
 
       <LockCard />
 
-      {collectorAvailable && <CollectorCard />}
-
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.receipts')}</Text>
         <Text style={s.muted}>{t('settings.receiptsHint')}</Text>
@@ -175,6 +173,9 @@ function SettingsScreen() {
           </Tap>
         </Card>
       )}
+
+      {/* access is given once: the card stays out of the way, just above the data (wave 13) */}
+      {collectorAvailable && <CollectorCard />}
 
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.data')}</Text>
