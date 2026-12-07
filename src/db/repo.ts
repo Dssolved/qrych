@@ -7,7 +7,7 @@ import { adjustOf, paidOf, settleReceipt, settleTotal } from '@/lib/adjust';
 import { cleanItemName, ITEM_NAME_VERSION } from '@/lib/itemName';
 import { addOnGuess, isAddOn, type ItemGuess } from '@/lib/itemGuess';
 import { toLocalIso } from '@/lib/dates';
-import { ackCollected, drainCollected } from '@/lib/kaspiNotifications';
+import { ackCollected, drainCollected, isTakenPackage } from '@/lib/kaspiNotifications';
 import { type NoteUse, unionTags } from '@/lib/notes';
 import type { StoreUse } from '@/lib/stores';
 import {
@@ -1141,7 +1141,8 @@ export function importCollectedNotifications(): number {
   }
   const collected = drainCollected();
   if (!collected.length) return 0;
-  const raw = collected.filter((n) => !isOneTimeCode(n.text));
+  // only Kaspi.kz: the collector took any package with "kaspi" in its name before 0.8.0
+  const raw = collected.filter((n) => isTakenPackage(n.package) && !isOneTimeCode(n.text));
   let added = 0;
   db.transaction((t) => {
     for (const n of raw) {
