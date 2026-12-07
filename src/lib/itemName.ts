@@ -5,7 +5,7 @@
 // read it, and the receipt screen shows it on tap (DECISIONS «Названия позиций из чека»).
 
 /** Bump when the rules change: saved receipt items get their names again from name_raw on the next start. */
-export const ITEM_NAME_VERSION = 5;
+export const ITEM_NAME_VERSION = 6;
 
 /** "Kazakh name - Short russian name - BRAND" */
 export function splitItemName(raw: string): { name: string; brand: string | null; kazakh?: string } {
@@ -54,6 +54,8 @@ const FLAVORS: Record<string, string> = {
 const WORDS: Record<string, string> = {
   супернәрлі: 'супер',
   сүтті: 'молочный', шоколадты: 'шоколадный', ванильді: 'ванильный', карамельді: 'карамельный', тұзды: 'солёный',
+  // the till's paid bag at Magnum ("Magnum пакеті ақылы лого": no catalog card to take a Russian name from)
+  пакеті: 'пакет', ақылы: 'платный', лого: 'с логотипом',
 };
 // a head that says only "a drink": gives way to one that says which ("сусын … қуаттандырғыш" → "Энергетик …")
 const GENERIC_HEADS = new Set(['напиток']);

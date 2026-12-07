@@ -83,3 +83,9 @@ describe('item names', () => {
     expect(guessCategoryKey('Детали, использованные при ремонте устройства')).toBe('things.electronics');
   });
 });
+
+describe('the Magnum bag (wave 14)', () => {
+  it('reads in Russian without a catalog card', () => {
+    expect(cleanItemName('ДЕМО ПАКЕТІ АҚЫЛЫ ЛОГО').name).toBe('Демо пакет платный с логотипом');
+  });
+});

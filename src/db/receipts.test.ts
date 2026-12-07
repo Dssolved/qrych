@@ -94,6 +94,22 @@ describe('after a restore (R9)', () => {
   });
 });
 
+describe('a Kazakh line gets the Russian name of its catalog card (wave 14)', () => {
+  it('names a Kazakh item from its card, leaves a Russian one, and runs again harmlessly', () => {
+    sqlite.exec('DELETE FROM products;');
+    sqlite.prepare("INSERT INTO products (ntin, name, status, attempts, checked_at) VALUES ('04600000000017', 'ФАСОЛЬ ДЕМОБРЕНД КРАСНАЯ 400ГР Ж/Б', 'found', 0, '2026-12-07T12:00:00')").run();
+    sqlite.prepare("INSERT INTO products (ntin, name, status, attempts, checked_at) VALUES ('04600000000024', 'МОЛОКО ДЕМО 1Л', 'found', 0, '2026-12-07T12:00:00')").run();
+    const add = (ntin: string, name: string) =>
+      sqlite.prepare('INSERT INTO items (transaction_id, ntin, name, name_raw, price, sum) VALUES (?, ?, ?, ?, 100, 100)').run(id, ntin, name, name);
+    add('04600000000017', 'Демобренд қызыл үрмебұршақ т/қ 425 мл');
+    add('04600000000024', 'Молоко Демо 1 л');
+    r.nameItemsFromCards();
+    r.nameItemsFromCards();
+    const names = (sqlite.prepare('SELECT name FROM items ORDER BY id').all() as { name: string }[]).map((x) => x.name);
+    expect(names).toEqual(['Фасоль демобренд красная 425 мл', 'Молоко Демо 1 л']);
+  });
+});
+
 describe('a group left unsaved by a killed app (G1)', () => {
   it("puts the operations' tags back at the next start", () => {
     const cat = (sqlite.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL LIMIT 1").get() as { id: number }).id;
