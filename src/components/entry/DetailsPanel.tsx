@@ -15,7 +15,6 @@ import { useLocale } from '@/i18n';
 import { formatDate, formatDay, fromLocalIso, isSameDay, withDay } from '@/lib/dates';
 import { suggestNotes } from '@/lib/notes';
 import { suggestStores, SUGGESTIONS_LIMIT } from '@/lib/stores';
-import { useSettings } from '@/lib/settings';
 import { makeStyles, usePalette } from '@/lib/theme';
 
 import { ROW_LAYOUT, Suggestions } from './Suggestions';
@@ -44,7 +43,6 @@ function useDayLabel(iso: string) {
  * Typing (wave 13): while a field has the keyboard, the panel keeps only that field with its suggestions and one quiet
  * line «date · account» (a tap closes the keyboard) — the panel is as tall whatever else is filled in, and the amount
  * above keeps its size instead of riding over the kind switch. The keyboard put away by Back also ends it.
- * QRych Dev compares a second look (devEntryChips): empty comment / tags / where fold into one row of «＋» chips.
  */
 export function DetailsPanel({
   income,
@@ -99,9 +97,6 @@ export function DetailsPanel({
   const account = accounts.find((a) => a.id === accountId);
   const withAccounts = accounts.some((a) => !a.archived) || account != null;
   const dayLabel = useDayLabel(occurredAt);
-  const { devEntryChips } = useSettings();
-  // a field opened from its «＋» chip: shown (and focused) though still empty
-  const [opened, setOpened] = useState<Exclude<Field, null>[]>([]);
   const typing = field !== null;
 
   // Back on Android puts the keyboard away but leaves the field focused: end the typing there too
@@ -131,7 +126,6 @@ export function DetailsPanel({
   };
   const input = (which: keyof typeof FIELDS, style: object) => (
     <TextInput
-      autoFocus={devEntryChips && opened.includes(which) && !FIELDS[which].value}
       value={FIELDS[which].value}
       onChangeText={FIELDS[which].onChange}
       placeholder={FIELDS[which].placeholder}
@@ -150,19 +144,11 @@ export function DetailsPanel({
   );
 
   const whereField: Exclude<Field, null> = income ? 'from' : 'store';
-  // shown as a row: being typed in, filled in, opened from its chip — or always, in the look without chips
-  const shown = (f: Exclude<Field, null>, filled: boolean) => (typing ? field === f : !devEntryChips || filled || opened.includes(f));
-  const noteShown = shown('note', !!note);
-  const tagsShown = shown('tags', tags.length > 0 || !!tagDraft);
-  const whereShown = shown(whereField, !!(income ? counterparty : store));
-  const open = (f: Exclude<Field, null>) => setOpened((o) => (o.includes(f) ? o : [...o, f]));
-  const chips = !typing && devEntryChips
-    ? ([
-        !noteShown && { f: 'note' as const, label: t('add.addNote'), icon: 'note' as const },
-        !tagsShown && { f: 'tags' as const, label: t('add.addTags'), icon: 'tag' as const },
-        !whereShown && { f: whereField, label: t(income ? 'add.addFrom' : 'add.addWhere'), icon: income ? ('person' as const) : ('place' as const) },
-      ].filter(Boolean) as { f: Exclude<Field, null>; label: string; icon: 'note' | 'tag' | 'person' | 'place' }[])
-    : [];
+  // while typing only the typed field is shown (Артём chose all rows over empty fields as «＋» chips, 2026-12-07)
+  const shown = (f: Exclude<Field, null>) => !typing || field === f;
+  const noteShown = shown('note');
+  const tagsShown = shown('tags');
+  const whereShown = shown(whereField);
 
   return (
     <Animated.View layout={ROW_LAYOUT} style={s.detailCard}>
@@ -202,7 +188,6 @@ export function DetailsPanel({
       {tagsShown && (
       <Animated.View layout={ROW_LAYOUT} style={s.detailDivider}>
         <TagField
-          autoFocus={devEntryChips && opened.includes('tags') && tags.length === 0 && !tagDraft}
           tags={tags}
           onChange={onTags}
           draft={tagDraft}
@@ -220,18 +205,6 @@ export function DetailsPanel({
           <Icon name={income ? 'person' : 'place'} size={20} color={c.muted} />
           {input(whereField as keyof typeof FIELDS, s.detailInput)}
         </Animated.View>
-      )}
-      {chips.length > 0 && (
-        <View style={[s.chipRow, s.detailDivider]}>
-          {chips.map((ch) => (
-            <Tap key={ch.f} onPress={() => open(ch.f)} scaleTo={0.95} style={s.addChip} accessibilityRole="button">
-              <Icon name="add" size={16} color={c.muted} />
-              <Text style={s.addChipText} numberOfLines={1}>
-                {ch.label}
-              </Text>
-            </Tap>
-          ))}
-        </View>
       )}
       {field === 'store' && storeChips.length > 0 && <Suggestions chips={storeChips} inset />}
       {field === 'from' && fromChips.length > 0 && <Suggestions chips={fromChips} inset />}
@@ -251,8 +224,5 @@ const useStyles = makeStyles((c, t) =>
     tagRow: { paddingHorizontal: 14 },
     summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, minHeight: 40 },
     summaryText: { ...t.subhead, color: c.muted, flex: 1 },
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 10 },
-    addChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surfaceAlt },
-    addChipText: { ...t.subhead, fontWeight: '500', color: c.text },
   }),
 );
