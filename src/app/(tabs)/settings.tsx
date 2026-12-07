@@ -22,6 +22,7 @@ import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/l
 import { askUnlock, lockAvailable } from '@/lib/appLock';
 import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { useTabBannerFloor, useTabBottomSpace } from '@/lib/bannerSpace';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
@@ -35,6 +36,9 @@ export default function SettingsTab() {
 
 function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  // the bottom banners stand on this tab's bottom edge, over the tab bar
+  const [floorRef, onFloorLayout] = useTabBannerFloor();
+  const bottomSpace = useTabBottomSpace();
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
@@ -64,8 +68,8 @@ function SettingsScreen() {
   };
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]}>
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12 }}>
+    <View ref={floorRef} onLayout={onFloorLayout} style={[s.screen, { paddingTop: insets.top }]}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12, paddingBottom: 16 + bottomSpace }}>
       <Text style={s.title}>{t('settings.title')}</Text>
 
       <Card style={{ gap: 14 }}>
@@ -145,8 +149,6 @@ function SettingsScreen() {
 
       <LockCard />
 
-      {collectorAvailable && <CollectorCard />}
-
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.receipts')}</Text>
         <Text style={s.muted}>{t('settings.receiptsHint')}</Text>
@@ -172,6 +174,9 @@ function SettingsScreen() {
           </Tap>
         </Card>
       )}
+
+      {/* access is given once: the card stays out of the way, just above the data (wave 13) */}
+      {collectorAvailable && <CollectorCard />}
 
       <Card style={{ gap: 10 }}>
         <Text style={s.h}>{t('settings.data')}</Text>

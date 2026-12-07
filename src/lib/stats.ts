@@ -45,7 +45,8 @@ export function millions(tiyn: number, loc: string): string | null {
   if (tenge < 1_000_000) return null;
   const m = tenge / 1_000_000;
   const digits = m >= 100 ? 0 : m >= 10 ? 1 : 2;
-  const text = m.toFixed(digits).replace(/\.?0+$/, '');
+  // trailing zeros only after the decimal mark: 100 stays 100 (not «1»), 1.50 becomes 1.5
+  const text = digits ? m.toFixed(digits).replace(/\.?0+$/, '') : m.toFixed(0);
   return (tiyn < 0 ? '−' : '') + (loc.startsWith('ru') ? text.replace('.', ',') : text);
 }
 
@@ -360,6 +361,18 @@ export function stepBars(start: string, end: string, totals: Map<string, number>
     if (m === currentMonth) bar.partial = true;
   }
   return [...bars.values()];
+}
+
+/**
+ * The average month as «обычно» counts it (wave 13): every month since history began, a month with nothing in it
+ * counted as zero — clothes bought in 3 of 6 months are half of those months' sum a month, here and in the forecast
+ * alike (it said 20 000 here and «обычно 10 000» there). Months before the first operation say nothing: left out.
+ * Null when there are no such months or nothing was spent in them.
+ */
+export function averageMonth(months: string[], totals: Map<string, number>, firstMonth: string | null): number | null {
+  const inHistory = months.filter((m) => firstMonth == null || m >= firstMonth);
+  const sum = inHistory.reduce((a, m) => a + (totals.get(m) ?? 0), 0);
+  return inHistory.length && sum > 0 ? sum / inHistory.length : null;
 }
 
 /** Average of the months that have data (> 0), or null when none has. */

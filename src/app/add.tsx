@@ -5,9 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { BackHandler, Keyboard, type LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
-  Extrapolation,
   FadeIn,
-  interpolate,
   LinearTransition,
   useAnimatedStyle,
   useDerivedValue,
@@ -314,17 +312,18 @@ export default function AddScreen() {
   const mainHeight = useSharedValue(0);
   const heroBottom = useSharedValue(0);
   const heroHeight = useSharedValue(0);
-  // while the keyboard is up the hero (amount + pills) shrinks from its bottom and moves just above the panel;
-  // when the room left is lower than the hero (the details card with the account row, a tall keyboard) it shrinks
-  // more, so its top never rides over the kind switch
+  // while the keyboard is up the hero (amount + pills) moves just above the panel, at its full size (the details
+  // panel keeps only the typed field then, wave 13);
+  // only when the room left is still lower than the hero it shrinks,
+  // so its top never rides over the kind switch
   const heroLift = useAnimatedStyle(() => {
     const l = lift.get();
     const room = mainHeight.get() - l - 16;
     const over = heroBottom.get() > 0 ? Math.max(0, heroBottom.get() - room) : 0;
     const h = heroHeight.get();
-    const fit = h > 0 && over > 0 ? Math.max(0.5, (room - 8) / h) : 1;
+    const fit = h > 0 && over > 0 ? Math.min(1, Math.max(0.5, (room - 8) / h)) : 1;
     return {
-      transform: [{ translateY: -over }, { scale: Math.min(fit, interpolate(l, [0, 260], [1, 0.8], Extrapolation.CLAMP)) }],
+      transform: [{ translateY: -over }, { scale: fit }],
     };
   });
 
@@ -496,7 +495,7 @@ const useStyles = makeStyles((c, t) =>
     hero: { alignItems: 'center' },
     // steady: the amount row stays exactly where it was typed
     heroAt: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
-    // shrinks towards its bottom while the keyboard is up
+    // shrinks towards its bottom only if the room above the panel is still too low
     heroInner: { alignItems: 'center', alignSelf: 'stretch', transformOrigin: 'center bottom' },
     heroBelow: { alignItems: 'center', gap: 10, alignSelf: 'stretch' },
     preview: { ...t.lead, color: c.muted, fontVariant: ['tabular-nums'], marginTop: 2 },

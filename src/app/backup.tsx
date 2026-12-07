@@ -56,6 +56,8 @@ export default function BackupScreen() {
   const cats = useCategories();
   const imported = useDbQuery(countImportedMm, ['transactions']);
   const [problem, setProblem] = useState<string>();
+  // the block whose action the problem came from: shown right under its buttons
+  const [problemArea, setProblemArea] = useState<'file' | 'other'>('file');
   // the snapshot appears after a restore and goes after bringing it back: re-read then
   const [snapshot, setSnapshot] = useState<BackupSummary | null>(() => snapshotSummary());
   const current = useDbQuery(countTransactions, ['transactions']);
@@ -66,6 +68,7 @@ export default function BackupScreen() {
   const choose = () =>
     run(async () => {
       setProblem(undefined);
+      setProblemArea('file');
       const res = await pickBackup();
       if (!res) return;
       if ('error' in res) setProblem(errorText(res.error));
@@ -85,6 +88,7 @@ export default function BackupScreen() {
   const chooseMm = () =>
     run(async () => {
       setProblem(undefined);
+      setProblemArea('other');
       const res = await pickMm();
       if (!res) return;
       if ('error' in res) setProblem(t('settings.mmNotMm'));
@@ -95,6 +99,7 @@ export default function BackupScreen() {
   const chooseCsv = () =>
     run(async () => {
       setProblem(undefined);
+      setProblemArea('other');
       const res = await pickCsv();
       if (!res) return;
       if ('error' in res) setProblem(t('settings.csvNotCsv'));
@@ -169,29 +174,15 @@ export default function BackupScreen() {
   const lastText = !last ? t('settings.lastNever') : t('settings.lastBackup', { when: whenText(last) });
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 12 }}>
+    {/* three blocks by what they are for (wave 13): the daily copy on the phone, the backup file, other apps */}
     <Card style={{ padding: 0, overflow: 'hidden' }}>
-      <View style={s.cardBody}>
-        <Text style={s.h}>{t('settings.backup')}</Text>
-        <Text style={s.muted}>{t('settings.backupHint')}</Text>
-        <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
-        <Button title={t('settings.restore')} icon="unarchive" disabled={busy} onPress={choose} />
-        <Button title={t('settings.csvExport')} icon="share" disabled={busy} onPress={() => run(() => exportCsv(cats))} />
-        <Button title={t('settings.csvImport')} icon="unarchive" disabled={busy} onPress={chooseCsv} />
-        {problem && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
-          <Button
-          title={t('settings.mmImport')}
-          leading={<Image source={require('../../assets/brand/money-manager.png')} style={s.mmIcon} accessibilityIgnoresInvertColors />}
-          disabled={busy}
-          onPress={chooseMm}
-        />
-      </View>
       <Tap
         highlight
         onPress={toggleAuto}
         accessibilityRole="switch"
         accessibilityState={{ checked: settings.autoBackup }}
-        style={[s.navRow, s.navDivider]}>
+        style={s.navRow}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={s.h}>{t('settings.autoBackup')}</Text>
           <Text style={s.muted}>{t('settings.autoBackupHint')}</Text>
@@ -220,6 +211,28 @@ export default function BackupScreen() {
           <Button title={t('settings.saveNow')} disabled={busy} onPress={() => run(async () => backupToFolder())} />
         </View>
       )}
+    </Card>
+
+    <Card style={s.cardBody}>
+      <Text style={s.h}>{t('settings.backupFile')}</Text>
+      <Text style={s.muted}>{t('settings.backupHint')}</Text>
+      <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
+      <Button title={t('settings.restore')} icon="unarchive" disabled={busy} onPress={choose} />
+      {problem && problemArea === 'file' && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
+    </Card>
+
+    <Card style={s.cardBody}>
+      <Text style={s.h}>{t('settings.otherApps')}</Text>
+      <Text style={s.muted}>{t('settings.otherAppsHint')}</Text>
+      <Button title={t('settings.csvExport')} icon="share" disabled={busy} onPress={() => run(() => exportCsv(cats))} />
+      <Button title={t('settings.csvImport')} icon="unarchive" disabled={busy} onPress={chooseCsv} />
+      <Button
+        title={t('settings.mmImport')}
+        leading={<Image source={require('../../assets/brand/money-manager.png')} style={s.mmIcon} accessibilityIgnoresInvertColors />}
+        disabled={busy}
+        onPress={chooseMm}
+      />
+      {problem && problemArea === 'other' && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
 
       <ConfirmSheet
         visible={!!picked}

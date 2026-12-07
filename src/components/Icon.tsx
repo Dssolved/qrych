@@ -33,6 +33,7 @@ const ICONS = {
   history: { md: 'history', sf: 'clock.arrow.circlepath' },
   // a slice's tiles: its share, all time
   portion: { md: 'pie_chart', sf: 'chart.pie' },
+  operations: { md: 'receipt_long', sf: 'list.bullet.rectangle' },
   allTime: { md: 'all_inclusive', sf: 'infinity' },
   note: { md: 'chat_bubble', sf: 'text.bubble' },
   place: { md: 'location_on', sf: 'mappin' },

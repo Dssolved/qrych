@@ -22,6 +22,7 @@ import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
 import { autoRecordPushes } from '@/db/inbox';
 import { useSettings } from '@/lib/settings';
+import { setRootHeight } from '@/lib/bannerSpace';
 import { navTheme, usePalette, useTypography } from '@/lib/theme';
 import { perfMark, perfReport } from '@/lib/perf';
 
@@ -144,6 +145,8 @@ export default function RootLayout() {
     <ThemeProvider value={navTheme(c)}>
       <CategoriesProvider>
       <StatusBar style={c.scheme === 'dark' ? 'light' : 'dark'} />
+      {/* the window the bottom banners are placed in: a tab measures its bottom edge against it */}
+      <View style={{ flex: 1 }} onLayout={(e) => setRootHeight(e.nativeEvent.layout.height)}>
       <Stack
         screenOptions={{
           contentStyle: { backgroundColor: c.bg },
@@ -182,6 +185,7 @@ export default function RootLayout() {
       </Stack>
       <ResolvedBanner />
       <UndoBanner />
+      </View>
       <AppLock />
       </CategoriesProvider>
     </ThemeProvider>

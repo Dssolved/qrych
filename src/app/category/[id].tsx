@@ -19,7 +19,7 @@ import { formatDay } from '@/lib/dates';
 import { openScreen } from '@/lib/nav';
 import { openSlice } from '@/lib/openSlice';
 import { dayKey, parseDay, type Period, periodAt, type PeriodKind, periodLabel } from '@/lib/period';
-import { biggestMover, monthlyAverage, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
+import { averageMonth, biggestMover, percent, roundLevel, type Step, stepRange, yearlyAverages } from '@/lib/stats';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 import { EMOJI } from '@/lib/typography';
 
@@ -88,7 +88,7 @@ export default function CategoryScreen() {
   }
   const plateColor = view.color === c.text ? c.muted : view.color;
 
-  const avgMonth = long ? monthlyAverage(tl.fullMonths, tl.monthTotals) : null;
+  const avgMonth = long ? averageMonth(tl.fullMonths, tl.monthTotals, tl.firstMonth) : null;
   const years = useMemo(() => (long ? yearlyAverages(tl.fullMonths, tl.monthTotals) : []), [long, tl.fullMonths, tl.monthTotals]);
 
   // stays on this screen: the period changes in place

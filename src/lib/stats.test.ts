@@ -191,6 +191,16 @@ describe('average month by year', () => {
     expect(s.yearsCompared(s.yearlyAverages(short, totals))).toBeNull();
   });
 
+  it('the average month counts a month with nothing as zero, from the first month of history', () => {
+    const t = new Map([['2026-01', 0], ['2026-02', 30_000_00], ['2026-04', 30_000_00]]);
+    // bought in 2 of 4 months: 15 000 a month, as «обычно» counts it — not 30 000
+    expect(s.averageMonth(['2026-01', '2026-02', '2026-03', '2026-04'], t, '2026-01')).toBe(15_000_00);
+    // months before history say nothing
+    expect(s.averageMonth(['2025-11', '2025-12', '2026-01', '2026-02'], t, '2026-01')).toBe(15_000_00);
+    expect(s.averageMonth(['2026-01', '2026-03'], t, '2026-01')).toBeNull();
+    expect(s.averageMonth([], t, null)).toBeNull();
+  });
+
   it('per month average skips empty months', () => {
     expect(s.monthlyAverage(['2024-05', '2024-06', '2024-07'], totals)).toBe(150);
     expect(s.monthlyAverage(['2025-01'], totals)).toBeNull();
@@ -237,6 +247,11 @@ describe('numbers', () => {
     expect(s.millions(956_234_500, 'en-US')).toBe('9.56');
     expect(s.millions(1_000_000_00, 'ru-RU')).toBe('1');
     expect(s.millions(12_345_678_900, 'ru-RU')).toBe('123');
+    // whole hundreds keep their zeros: 100 million is not «1», 120 is not «12»
+    expect(s.millions(10_000_000_000, 'ru-RU')).toBe('100');
+    expect(s.millions(12_000_000_000, 'ru-RU')).toBe('120');
+    expect(s.millions(2_000_000_000, 'ru-RU')).toBe('20');
+    expect(s.millions(150_000_000, 'ru-RU')).toBe('1,5');
     expect(s.millions(99_999_900, 'ru-RU')).toBeNull();
   });
 

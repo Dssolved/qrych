@@ -1,9 +1,9 @@
 import type { TFunction } from 'i18next';
 import * as Haptics from 'expo-haptics';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackupAlert } from '@/components/BackupAlert';
@@ -31,15 +31,65 @@ import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden } from '@/lib/settings';
+import { ISLAND_HEIGHT, islandSpace, TAB_BAR_IOS, useBannerLift, useIsland, useTabBannerFloor, useTabBottomSpace } from '@/lib/bannerSpace';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 // the iOS tab bar floats over the bottom of the screen: this keeps the buttons above it (checked on iPhone)
-const FABS_BOTTOM_IOS = 100;
+const FABS_BOTTOM_IOS = TAB_BAR_IOS + 24;
+/** With the system bar «+» and QR go this far down, out of sight under it. */
+const FABS_AWAY = 220;
+/** Scrolled this far one way (in small steps too), the buttons go or come back: a slow scroll counts as well. */
+const FABS_SCROLL_RUN = 24;
 
 export default function TransactionsScreen() {
   usePerfMount('app start → list', 'app');
   const insets = useSafeAreaInsets();
+  // the bottom banners stand on this tab's bottom edge, over the tab bar
+  const [floorRef, onFloorLayout] = useTabBannerFloor();
+  // a banner at the bottom: «+» and QR step up over it while it shows, as over Material's snackbar
+  const bannerLift = useBannerLift();
+  const fabsY = useSharedValue(0);
+  useEffect(() => {
+    fabsY.set(withTiming(-bannerLift, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [bannerLift, fabsY]);
+  // scrolling down the list «+» and QR go away, scrolling up brings them back (as in Telegram, wave 13). The
+  // distance is summed while the direction holds, so a slow scroll counts as much as a flick
+  const fabsGone = useSharedValue(0);
+  const lastY = useRef(0);
+  const run = useRef(0);
+  const gone = useRef(false);
+  // gone, they sit over the island: they must not catch its taps
+  const [fabsOff, setFabsOff] = useState(false);
+  const onListScroll = useCallback(
+    (y: number) => {
+      const d = y - lastY.current;
+      lastY.current = y;
+      if (d === 0) return;
+      run.current = Math.sign(d) === Math.sign(run.current) ? run.current + d : d;
+      const next = y < 40 ? false : run.current > FABS_SCROLL_RUN ? true : run.current < -FABS_SCROLL_RUN ? false : gone.current;
+      if (next === gone.current) return;
+      gone.current = next;
+      setFabsOff(next);
+      fabsGone.set(withTiming(next ? 1 : 0, { duration: 320, easing: Easing.inOut(Easing.cubic) }));
+    },
+    [fabsGone],
+  );
+  const island = useIsland();
+  // with the island they sink into it: down to its middle, shrinking and fading on the way
+  const fabsHeight = useSharedValue(0);
+  const fabsAway = island ? 16 + ISLAND_HEIGHT / 2 : FABS_AWAY;
+  const fabsLift = useAnimatedStyle(() => {
+    const g = fabsGone.get();
+    return {
+      transform: [
+        { translateY: fabsY.get() + g * (island ? fabsAway + fabsHeight.get() / 2 : fabsAway) },
+        { scale: island ? 1 - 0.65 * g : 1 },
+      ],
+      opacity: 1 - g,
+    };
+  });
+  const bottomSpace = useTabBottomSpace();
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();
@@ -109,7 +159,7 @@ export default function TransactionsScreen() {
   };
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
+    <View ref={floorRef} onLayout={onFloorLayout} style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
       <View>
         <MonthSwitcher
           month={title.month}
@@ -147,11 +197,16 @@ export default function TransactionsScreen() {
             onToggleHidden={toggleHidden}
             refreshing={refreshing}
             onRefresh={onRefresh}
+            onScrollY={onListScroll}
+            bottomSpace={bottomSpace}
           />
         )}
       />
 
-      <View style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }]}>
+      <Animated.View
+        pointerEvents={fabsOff ? "none" : "box-none"}
+        onLayout={(e) => fabsHeight.set(e.nativeEvent.layout.height)}
+        style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }, island && { bottom: islandSpace(insets.bottom) + 16 }, fabsLift]}>
         <Tap
           style={[s.fab, s.fabAdd]}
           scaleTo={0.9}
@@ -165,7 +220,7 @@ export default function TransactionsScreen() {
         <Tap style={s.fab} scaleTo={0.9} onPress={() => openScreen('/scan')} accessibilityLabel={t('scan.hint')}>
           <Icon name="qr" size={32} color={c.onAccent} />
         </Tap>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -184,6 +239,8 @@ const MonthLayer = memo(function MonthLayer({
   onToggleHidden,
   refreshing,
   onRefresh,
+  onScrollY,
+  bottomSpace,
 }: {
   month: string;
   /** finished entering: render the whole month, not only the first screen */
@@ -195,6 +252,10 @@ const MonthLayer = memo(function MonthLayer({
   onToggleHidden: () => void;
   refreshing: boolean;
   onRefresh: () => void;
+  /** the list's scroll offset, for hiding «+» and QR */
+  onScrollY: (y: number) => void;
+  /** extra room at the end: the island tab bar floats over the list */
+  bottomSpace: number;
 }) {
   const s = useStyles();
   const c = usePalette();
@@ -233,7 +294,9 @@ const MonthLayer = memo(function MonthLayer({
             progressBackgroundColor={c.pressed}
           />
         }
-        contentContainerStyle={s.listContent}
+        onScroll={(e) => onScrollY(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+        contentContainerStyle={[s.listContent, bottomSpace > 0 && { paddingBottom: s.listContent.paddingBottom + bottomSpace }]}
         ListEmptyComponent={
           <View style={s.empty}>
             <Text style={s.emptyTitle}>{t('list.empty')}</Text>
