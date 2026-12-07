@@ -1,7 +1,6 @@
-import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useDoubleTap } from '@/hooks/useDoubleTap';
 import { useLocale } from '@/i18n';
@@ -31,23 +30,6 @@ import { PeriodSwap } from './PeriodSwap';
 import { Tap } from './Tap';
 import { IconButton, Segmented } from './ui';
 
-/**
- * Android: asks for a date with the system (Material 3) picker; resolves null when dismissed.
- * The Material picker works in UTC: local midnight in UTC+5 is the previous day there,
- * so dates go in and come out at local noon, far from any day boundary.
- */
-export function pickDateAndroid(value: Date): Promise<Date | null> {
-  const noon = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
-  return new Promise((resolve) => {
-    DateTimePickerAndroid.open({
-      value: noon(value),
-      mode: 'date',
-      design: 'material',
-      onChange: (event, date) => resolve(event.type === 'set' && date ? noon(date) : null),
-    });
-  });
-}
-
 /** Period kind tabs + ‹ label ›; "custom" offers all time or two picked days, and has no arrows. */
 export function PeriodBar({
   period,
@@ -69,7 +51,8 @@ export function PeriodBar({
   const s = useStyles();
   const c = usePalette();
   const [choosing, setChoosing] = useState(false);
-  // iOS: the two days are picked right in the open sheet; `from` is null until the first is picked
+  // the two days are picked right in the open sheet (both platforms, wave 12: the system dialog left with its
+  // package); `from` is null until the first is picked
   const [picking, setPicking] = useState<{ from: Date | null } | null>(null);
 
   const lastDay = parseDay(period.end);
@@ -80,14 +63,7 @@ export function PeriodBar({
     setPicking(null);
   };
 
-  const pickDates = async () => {
-    if (Platform.OS !== 'android') return setPicking({ from: null });
-    setChoosing(false);
-    const from = await pickDateAndroid(parseDay(period.start));
-    if (!from) return;
-    const to = await pickDateAndroid(lastDay < from ? from : lastDay);
-    if (to) onChange(customPeriod(from, to));
-  };
+  const pickDates = () => setPicking({ from: null });
 
   const pickDay = (day: Date) => {
     if (!picking?.from) return setPicking({ from: day });
