@@ -237,6 +237,11 @@ describe('numbers', () => {
     expect(s.millions(956_234_500, 'en-US')).toBe('9.56');
     expect(s.millions(1_000_000_00, 'ru-RU')).toBe('1');
     expect(s.millions(12_345_678_900, 'ru-RU')).toBe('123');
+    // whole hundreds keep their zeros: 100 million is not «1», 120 is not «12»
+    expect(s.millions(10_000_000_000, 'ru-RU')).toBe('100');
+    expect(s.millions(12_000_000_000, 'ru-RU')).toBe('120');
+    expect(s.millions(2_000_000_000, 'ru-RU')).toBe('20');
+    expect(s.millions(150_000_000, 'ru-RU')).toBe('1,5');
     expect(s.millions(99_999_900, 'ru-RU')).toBeNull();
   });
 

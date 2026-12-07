@@ -45,7 +45,8 @@ export function millions(tiyn: number, loc: string): string | null {
   if (tenge < 1_000_000) return null;
   const m = tenge / 1_000_000;
   const digits = m >= 100 ? 0 : m >= 10 ? 1 : 2;
-  const text = m.toFixed(digits).replace(/\.?0+$/, '');
+  // trailing zeros only after the decimal mark: 100 stays 100 (not «1»), 1.50 becomes 1.5
+  const text = digits ? m.toFixed(digits).replace(/\.?0+$/, '') : m.toFixed(0);
   return (tiyn < 0 ? '−' : '') + (loc.startsWith('ru') ? text.replace('.', ',') : text);
 }
 
