@@ -4,7 +4,7 @@
 import { router } from 'expo-router';
 import { type ComponentRef, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DayHeader } from '@/components/DayHeader';
@@ -78,7 +78,13 @@ export default function SearchScreen() {
     () => ({ ...filters, categories: filters.categories.flatMap((id) => [id, ...cats.allChildren(id).map((k) => k.id)]) }),
     [filters, cats],
   );
-  const result = useMemo(() => (index && active ? search(index, q, expanded) : null), [index, active, q, expanded]);
+  // one letter finds hundreds of operations, and drawing them all held the screen for seconds (Артём, 2026-12-07):
+  // operations are looked for from two characters, one letter offers only the suggestions (categories, places)
+  const textQ = q.length >= 2 ? q : '';
+  const searching = textQ.length > 0 || hasFilters(filters);
+  const result = useMemo(() => (index && searching ? search(index, textQ, expanded) : null), [index, searching, textQ, expanded]);
+  // the deferred results are behind the text: a spinner in the field says they are coming (it spins natively)
+  const pending = ready && (index == null || query.trim() !== q);
   const ops = useMemo(() => (result ? sortOperations(result.operations, sort) : []), [result, sort]);
   const suggestions = useMemo(() => (index && q ? suggest(index, q, (id) => cats.fullName(id), expanded) : []), [index, q, cats, expanded]);
 
@@ -156,19 +162,20 @@ export default function SearchScreen() {
       )}
       {result && ops.length > 0 && (
         <View style={s.summary}>
-          <View style={{ flex: 1 }}>
+          {/* the count and the sort on one line, the sums below on all the width: two big sums ran under the sort */}
+          <View style={s.summaryTop}>
             <Text style={s.summaryCount}>{t('search.found', { count: ops.length })}</Text>
-            <View style={s.summarySums}>
+            {ops.length > 1 && (
+              <Tap onPress={() => setSort((v) => (v === 'date' ? 'sum' : 'date'))} hitSlop={8} scaleTo={0.95} style={s.sort} accessibilityRole="button">
+                <Icon name="sort" size={18} color={c.muted} />
+                <Text style={s.sortText}>{t(sort === 'date' ? 'search.sortDate' : 'search.sortSum')}</Text>
+              </Tap>
+            )}
+          </View>
+          <View style={s.summarySums}>
               {(result.expense !== 0 || result.income === 0) && <Text style={[s.summarySum, { color: result.expense < 0 ? c.income : c.text }]}>{formatMoney(Math.abs(result.expense))}</Text>}
               {result.income !== 0 && <Text style={[s.summarySum, { color: c.income }]}>{formatMoney(result.income, { sign: true })}</Text>}
-            </View>
           </View>
-          {ops.length > 1 && (
-            <Tap onPress={() => setSort((v) => (v === 'date' ? 'sum' : 'date'))} hitSlop={8} scaleTo={0.95} style={s.sort} accessibilityRole="button">
-              <Icon name="sort" size={18} color={c.muted} />
-              <Text style={s.sortText}>{t(sort === 'date' ? 'search.sortDate' : 'search.sortSum')}</Text>
-            </Tap>
-          )}
         </View>
       )}
     </View>
@@ -193,6 +200,7 @@ export default function SearchScreen() {
             autoCorrect={false}
             selectionColor={c.text}
           />
+          {pending && query.trim().length > 0 && <ActivityIndicator size="small" color={c.muted} />}
           {query.length > 0 && (
             <Tap
               onPress={() => {
@@ -464,9 +472,10 @@ const useStyles = makeStyles((c, t) =>
     sugStrong: { color: c.text, fontWeight: '600' },
     sugKind: { ...t.caption, color: c.muted, marginTop: 1 },
     divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    summary: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: CONTENT_INSET, paddingTop: 8, paddingBottom: 4 },
+    summary: { paddingHorizontal: CONTENT_INSET, paddingTop: 8, paddingBottom: 4 },
+    summaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
     summaryCount: { ...t.footnote, color: c.muted },
-    summarySums: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 2 },
+    summarySums: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, marginTop: 2 },
     summarySum: { ...t.title, fontVariant: ['tabular-nums'] },
     sort: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
     sortText: { ...t.footnote, fontWeight: '500', color: c.muted },
