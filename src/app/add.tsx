@@ -313,13 +313,18 @@ export default function AddScreen() {
   // main area height and the hero's bottom, measured with the keyboard closed
   const mainHeight = useSharedValue(0);
   const heroBottom = useSharedValue(0);
-  // while the keyboard is up the hero (amount + pills) shrinks from its bottom and moves just above the panel
+  const heroHeight = useSharedValue(0);
+  // while the keyboard is up the hero (amount + pills) shrinks from its bottom and moves just above the panel;
+  // when the room left is lower than the hero (the details card with the account row, a tall keyboard) it shrinks
+  // more, so its top never rides over the kind switch
   const heroLift = useAnimatedStyle(() => {
     const l = lift.get();
     const room = mainHeight.get() - l - 16;
     const over = heroBottom.get() > 0 ? Math.max(0, heroBottom.get() - room) : 0;
+    const h = heroHeight.get();
+    const fit = h > 0 && over > 0 ? Math.max(0.5, (room - 8) / h) : 1;
     return {
-      transform: [{ translateY: -over }, { scale: interpolate(l, [0, 260], [1, 0.8], Extrapolation.CLAMP) }],
+      transform: [{ translateY: -over }, { scale: Math.min(fit, interpolate(l, [0, 260], [1, 0.8], Extrapolation.CLAMP)) }],
     };
   });
 
@@ -374,7 +379,10 @@ export default function AddScreen() {
           style={step !== 'amount' && steady ? [s.heroAt, { top: amountTop }] : s.hero}
           onLayout={(e: LayoutChangeEvent) => {
             const { y, height } = e.nativeEvent.layout;
-            if (!Keyboard.isVisible()) heroBottom.set(y + height);
+            if (!Keyboard.isVisible()) {
+              heroBottom.set(y + height);
+              heroHeight.set(height);
+            }
             if (step === 'amount') heroY.current = y;
           }}>
           <Animated.View style={[s.heroInner, heroLift]}>
