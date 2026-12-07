@@ -130,7 +130,11 @@ export function IslandTabBar({ state, emitter, navigateToTab, insets, walletTab 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+    // one width whatever the labels: it sized itself by them, and a label turning bold on the touch moved the
+    // island under the sliding pill (the pill flew past its wall in English, 2026-12-07); the tabs share it evenly
     island: {
+      alignSelf: 'stretch',
+      marginHorizontal: 16,
       flexDirection: 'row',
       alignItems: 'center',
       height: ISLAND_HEIGHT,
@@ -142,7 +146,7 @@ const useStyles = makeStyles((c, t) =>
       borderColor: c.border,
       elevation: 10,
     },
-    item: { alignItems: 'center', justifyContent: 'center', gap: 2, height: ISLAND_HEIGHT - 12, minWidth: 78, paddingHorizontal: 12, borderRadius: (ISLAND_HEIGHT - 12) / 2 },
+    item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, height: ISLAND_HEIGHT - 12, paddingHorizontal: 4, borderRadius: (ISLAND_HEIGHT - 12) / 2 },
     pill: { position: 'absolute', left: 0, top: 6, height: ISLAND_HEIGHT - 12, borderRadius: (ISLAND_HEIGHT - 12) / 2, backgroundColor: c.surfaceAlt },
     label: { ...t.caption, fontWeight: '500', color: c.muted },
     labelOn: { color: c.text, fontWeight: '600' },
