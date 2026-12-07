@@ -31,14 +31,16 @@ import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden } from '@/lib/settings';
-import { islandSpace, TAB_BAR_IOS, useBannerLift, useIsland, useTabBannerFloor, useTabBottomSpace } from '@/lib/bannerSpace';
+import { ISLAND_HEIGHT, islandSpace, TAB_BAR_IOS, useBannerLift, useIsland, useTabBannerFloor, useTabBottomSpace } from '@/lib/bannerSpace';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 // the iOS tab bar floats over the bottom of the screen: this keeps the buttons above it (checked on iPhone)
 const FABS_BOTTOM_IOS = TAB_BAR_IOS + 24;
-/** How far «+» and QR go down when the list scrolls down: out of sight under the bar. */
+/** With the system bar «+» and QR go this far down, out of sight under it. */
 const FABS_AWAY = 220;
+/** Scrolled this far one way (in small steps too), the buttons go or come back: a slow scroll counts as well. */
+const FABS_SCROLL_RUN = 24;
 
 export default function TransactionsScreen() {
   usePerfMount('app start → list', 'app');
@@ -51,23 +53,42 @@ export default function TransactionsScreen() {
   useEffect(() => {
     fabsY.set(withTiming(-bannerLift, { duration: 220, easing: Easing.out(Easing.cubic) }));
   }, [bannerLift, fabsY]);
-  // scrolling down the list «+» and QR go away below, a little up brings them back (as in Telegram, wave 13)
+  // scrolling down the list «+» and QR go away, scrolling up brings them back (as in Telegram, wave 13). The
+  // distance is summed while the direction holds, so a slow scroll counts as much as a flick
   const fabsGone = useSharedValue(0);
   const lastY = useRef(0);
+  const run = useRef(0);
+  const gone = useRef(false);
+  // gone, they sit over the island: they must not catch its taps
+  const [fabsOff, setFabsOff] = useState(false);
   const onListScroll = useCallback(
     (y: number) => {
       const d = y - lastY.current;
       lastY.current = y;
-      const to = y < 40 || d < -6 ? 0 : d > 6 ? 1 : null;
-      if (to != null && to !== fabsGone.get()) fabsGone.set(withTiming(to, { duration: 200, easing: Easing.out(Easing.cubic) }));
+      if (d === 0) return;
+      run.current = Math.sign(d) === Math.sign(run.current) ? run.current + d : d;
+      const next = y < 40 ? false : run.current > FABS_SCROLL_RUN ? true : run.current < -FABS_SCROLL_RUN ? false : gone.current;
+      if (next === gone.current) return;
+      gone.current = next;
+      setFabsOff(next);
+      fabsGone.set(withTiming(next ? 1 : 0, { duration: 320, easing: Easing.inOut(Easing.cubic) }));
     },
     [fabsGone],
   );
-  const fabsLift = useAnimatedStyle(() => ({
-    transform: [{ translateY: fabsY.get() + fabsGone.get() * FABS_AWAY }],
-    opacity: 1 - fabsGone.get(),
-  }));
   const island = useIsland();
+  // with the island they sink into it: down to its middle, shrinking and fading on the way
+  const fabsHeight = useSharedValue(0);
+  const fabsAway = island ? 16 + ISLAND_HEIGHT / 2 : FABS_AWAY;
+  const fabsLift = useAnimatedStyle(() => {
+    const g = fabsGone.get();
+    return {
+      transform: [
+        { translateY: fabsY.get() + g * (island ? fabsAway + fabsHeight.get() / 2 : fabsAway) },
+        { scale: island ? 1 - 0.65 * g : 1 },
+      ],
+      opacity: 1 - g,
+    };
+  });
   const bottomSpace = useTabBottomSpace();
   const { t } = useTranslation();
   const cats = useCategories();
@@ -183,7 +204,8 @@ export default function TransactionsScreen() {
       />
 
       <Animated.View
-        pointerEvents="box-none"
+        pointerEvents={fabsOff ? "none" : "box-none"}
+        onLayout={(e) => fabsHeight.set(e.nativeEvent.layout.height)}
         style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }, island && { bottom: islandSpace(insets.bottom) + 16 }, fabsLift]}>
         <Tap
           style={[s.fab, s.fabAdd]}
@@ -273,7 +295,7 @@ const MonthLayer = memo(function MonthLayer({
           />
         }
         onScroll={(e) => onScrollY(e.nativeEvent.contentOffset.y)}
-        scrollEventThrottle={32}
+        scrollEventThrottle={16}
         contentContainerStyle={[s.listContent, bottomSpace > 0 && { paddingBottom: s.listContent.paddingBottom + bottomSpace }]}
         ListEmptyComponent={
           <View style={s.empty}>
