@@ -24,6 +24,8 @@ type Settings = {
   backupFailedAt: string | null;
   /** QRych Dev: show the backup alert without breaking the folder */
   devBackupAlert: 'real' | 'folderLost' | 'failing';
+  /** QRych Dev: the manual entry with empty comment / tags / where as «＋» chips (wave 13, a look to compare) */
+  devEntryChips: boolean;
   /** QRych Dev: show the failed-migration screen without breaking the database (until «Close (dev)») */
   devFailMigration: boolean;
   /** the month summary's amounts are hidden right now: a tap on it switches this */
@@ -67,6 +69,7 @@ const DEFAULTS: Settings = {
   backupFailedAt: null,
   devBackupAlert: 'real',
   devFailMigration: false,
+  devEntryChips: false,
 };
 const listeners = new Set<() => void>();
 

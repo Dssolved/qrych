@@ -123,6 +123,15 @@ function SettingsScreen() {
                 { value: 'failing', label: '3 days' },
               ]}
             />
+            <Text style={s.h}>Manual entry · dev</Text>
+            <Segmented<'rows' | 'chips'>
+              value={settings.devEntryChips ? 'chips' : 'rows'}
+              onChange={(v) => updateSettings({ devEntryChips: v === 'chips' })}
+              options={[
+                { value: 'rows', label: 'all rows' },
+                { value: 'chips', label: 'empty as chips' },
+              ]}
+            />
             <Text style={s.h}>Rescue screens · dev</Text>
             <Button title="Crash while drawing" variant="danger" onPress={() => setCrash(true)} />
             <Button title="Pretend migration failed" variant="danger" onPress={() => updateSettings({ devFailMigration: true })} />
