@@ -22,6 +22,7 @@ import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/l
 import { askUnlock, lockAvailable } from '@/lib/appLock';
 import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
+import { useTabBannerFloor } from '@/lib/bannerSpace';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
@@ -35,6 +36,8 @@ export default function SettingsTab() {
 
 function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  // the bottom banners stand on this tab's bottom edge, over the tab bar
+  const [floorRef, onFloorLayout] = useTabBannerFloor();
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
@@ -64,7 +67,7 @@ function SettingsScreen() {
   };
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]}>
+    <View ref={floorRef} onLayout={onFloorLayout} style={[s.screen, { paddingTop: insets.top }]}>
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12 }}>
       <Text style={s.title}>{t('settings.title')}</Text>
 

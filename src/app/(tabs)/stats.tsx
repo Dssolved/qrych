@@ -50,6 +50,7 @@ import {
   stepRange,
   yearlyAverages,
 } from '@/lib/stats';
+import { useTabBannerFloor } from '@/lib/bannerSpace';
 import { categoryColor, makeStyles, usePalette } from '@/lib/theme';
 
 const ease = LinearTransition.duration(220);
@@ -73,6 +74,8 @@ const NO_FOCUS: Focus = { selected: null, drill: null };
 function StatsScreen() {
   usePerfMount('stats tab', 'tab');
   const insets = useSafeAreaInsets();
+  // the bottom banners stand on this tab's bottom edge, over the tab bar
+  const [floorRef, onFloorLayout] = useTabBannerFloor();
   const { t } = useTranslation();
   const s = useStyles();
   // "today" of this screen; the tab stays mounted, so a new day is picked up on the next period change
@@ -103,7 +106,7 @@ function StatsScreen() {
   const firstPlace = useDbQuery(() => firstDay('place'), ['transactions']);
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
+    <View ref={floorRef} onLayout={onFloorLayout} style={[s.screen, { paddingTop: insets.top }]} {...swipe}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[s.content, { paddingTop: 8 }]}>
         <PeriodBar period={fromPeriodKey(label.key)} dir={label.dir} onChange={setPeriod} firstDay={first} today={today} />
         <Segmented<Kind>

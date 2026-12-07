@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackupAlert } from '@/components/BackupAlert';
@@ -31,15 +31,25 @@ import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden } from '@/lib/settings';
+import { TAB_BAR_IOS, useBannerLift, useTabBannerFloor } from '@/lib/bannerSpace';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 // the iOS tab bar floats over the bottom of the screen: this keeps the buttons above it (checked on iPhone)
-const FABS_BOTTOM_IOS = 100;
+const FABS_BOTTOM_IOS = TAB_BAR_IOS + 24;
 
 export default function TransactionsScreen() {
   usePerfMount('app start → list', 'app');
   const insets = useSafeAreaInsets();
+  // the bottom banners stand on this tab's bottom edge, over the tab bar
+  const [floorRef, onFloorLayout] = useTabBannerFloor();
+  // a banner at the bottom: «+» and QR step up over it while it shows, as over Material's snackbar
+  const bannerLift = useBannerLift();
+  const fabsY = useSharedValue(0);
+  useEffect(() => {
+    fabsY.set(withTiming(-bannerLift, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [bannerLift, fabsY]);
+  const fabsLift = useAnimatedStyle(() => ({ transform: [{ translateY: fabsY.get() }] }));
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();
@@ -109,7 +119,7 @@ export default function TransactionsScreen() {
   };
 
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
+    <View ref={floorRef} onLayout={onFloorLayout} style={[s.screen, { paddingTop: insets.top + 4 }]} {...swipe}>
       <View>
         <MonthSwitcher
           month={title.month}
@@ -151,7 +161,7 @@ export default function TransactionsScreen() {
         )}
       />
 
-      <View style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }]}>
+      <Animated.View style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }, fabsLift]}>
         <Tap
           style={[s.fab, s.fabAdd]}
           scaleTo={0.9}
@@ -165,7 +175,7 @@ export default function TransactionsScreen() {
         <Tap style={s.fab} scaleTo={0.9} onPress={() => openScreen('/scan')} accessibilityLabel={t('scan.hint')}>
           <Icon name="qr" size={32} color={c.onAccent} />
         </Tap>
-      </View>
+      </Animated.View>
     </View>
   );
 }
