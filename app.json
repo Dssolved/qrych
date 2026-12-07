@@ -52,6 +52,14 @@
       ],
       "./plugins/withMaterial3Theme",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID нужен, чтобы открывать QRych, если вход по Face ID включён в настройках"
+        }
+      ],
+      "./plugins/withAppShortcuts",
+      "./plugins/withReleaseSigning",
+      [
         "expo-font",
         {
           "android": {
