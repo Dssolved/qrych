@@ -117,6 +117,7 @@ src/components/KeyboardHideButton.tsx  iOS: кнопка над клавиату
 src/components/entry/   шаги ручного ввода: сумма, категория, детали, подсказки, поле тегов
 src/app/group/[id].tsx  экран группы операций; новые строки до Save лежат в src/lib/groupDraft.ts
 src/components/GroupPicker.tsx  выбор готовых операций для группы
+src/components/BannerSlot.tsx    место плашек «Отменить» / «Чек загрузился»: снизу, над вкладками (lib/bannerSpace.ts — где кончается вкладка, на сколько поднять «+» и QR); уходит при сворачивании
 src/components/AppLock.tsx       вход по отпечатку: Modal поверх всего до системного запроса — при запуске и после 5 минут в фоне (lib/appLock.ts, expo-local-authentication)
 src/components/RescueScreen.tsx  экраны на крайний случай: ошибка при отрисовке (`ErrorBoundary` в `app/_layout.tsx`) и сбой миграции; файл базы и последний бэкап — в `db/backupFiles.ts`
 src/components/BackupAlert.tsx  карточка «Бэкапы не сохраняются» / «Бэкапа нет уже N дней» на главной (когда — lib/backupSchedule.ts)
