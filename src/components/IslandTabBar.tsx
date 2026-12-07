@@ -21,6 +21,9 @@ const TABS: Record<string, { icon: IconName; label: 'tabs.transactions' | 'tabs.
 /** The pill under the picked tab slides to the next one: quick, with a small overshoot (Артём: «живее»). */
 const PILL_SPRING = { damping: 18, stiffness: 420, mass: 0.6 };
 
+/** One tab: «Статистика» fits, and the island keeps the size it had with Russian labels. */
+const TAB_WIDTH = 86;
+
 /** Inside the island, between its wall and the tabs. */
 const ISLAND_PADDING = 6;
 
@@ -130,11 +133,7 @@ export function IslandTabBar({ state, emitter, navigateToTab, insets, walletTab 
 const useStyles = makeStyles((c, t) =>
   StyleSheet.create({
     wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
-    // one width whatever the labels: it sized itself by them, and a label turning bold on the touch moved the
-    // island under the sliding pill (the pill flew past its wall in English, 2026-12-07); the tabs share it evenly
     island: {
-      alignSelf: 'stretch',
-      marginHorizontal: 16,
       flexDirection: 'row',
       alignItems: 'center',
       height: ISLAND_HEIGHT,
@@ -146,7 +145,9 @@ const useStyles = makeStyles((c, t) =>
       borderColor: c.border,
       elevation: 10,
     },
-    item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, height: ISLAND_HEIGHT - 12, paddingHorizontal: 4, borderRadius: (ISLAND_HEIGHT - 12) / 2 },
+    // every tab one width, as wide as the longest Russian label needs: the island sized itself by its labels, and a
+    // label turning bold on the touch moved it under the sliding pill (it flew past the wall in English, 2026-12-07)
+    item: { width: TAB_WIDTH, alignItems: 'center', justifyContent: 'center', gap: 2, height: ISLAND_HEIGHT - 12, paddingHorizontal: 4, borderRadius: (ISLAND_HEIGHT - 12) / 2 },
     pill: { position: 'absolute', left: 0, top: 6, height: ISLAND_HEIGHT - 12, borderRadius: (ISLAND_HEIGHT - 12) / 2, backgroundColor: c.surfaceAlt },
     label: { ...t.caption, fontWeight: '500', color: c.muted },
     labelOn: { color: c.text, fontWeight: '600' },
