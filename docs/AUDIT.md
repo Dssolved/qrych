@@ -61,7 +61,7 @@
 - ✅ сделано, PR #33 · **B1 · P2 · S — открытый HTTP разрешён и в настоящем QRych.** `plugins/withOfdCertificates.js`: `cleartextTrafficPermitted="true"` нужен только dev-клиенту для Metro. Чинить: включать по `APP_VARIANT`.
 - ✅ сделано, ветка `cleanup` · **B2 · P3 · S — шрифты и палитры для сравнения едут в release.** `src/lib/typography.ts:1-12` импортирует Inter и Manrope (8 файлов), `palette.generated.ts` держит `indigo` и `slate`. Шрифт и палитра выбраны — переключатели и оба пакета шрифтов можно убрать.
 - ✅ сделано, ветка `cleanup` · **B3 · P3 · S — веб не цель.** `react-dom`, `react-native-web`, блок `web` в `app.json`, `assets/favicon.png`.
-- **B13 · P3 · M — `@react-native-community/datetimepicker` нужен одному месту.** Только `PeriodBar` на Android (на iOS там уже свой `CalendarPicker`). Перевести и Android на него — пакет уйдёт; вид выбора периода на Android поменяется.
+- ✅ сделано, волна 12 (2026-12-07): период «Свой» на Android — наш календарь в шторке, пакет удалён · **B13 · P3 · M — `@react-native-community/datetimepicker` нужен одному месту.** Только `PeriodBar` на Android (на iOS там уже свой `CalendarPicker`). Перевести и Android на него — пакет уйдёт; вид выбора периода на Android поменяется.
 - ✅ сделано, PR #42 · **B14 · P3 · S — лишние разрешения.** `SYSTEM_ALERT_WINDOW`, `READ/WRITE_EXTERNAL_STORAGE` в манифесте (проверено в сборке Dev; для release сверить) — закрыть через `android.blockedPermissions`.
 - **B15 · P3 · 💬 — `allowBackup="true"`.** Android может сам копировать базу в Google-аккаунт. Это и запасной бэкап, и вопрос приватности — решить осознанно.
 - ✅ сделано, PR #42 · **B4 · P3 · S** — `eslint-config-expo` лежит в `dependencies`, место ему в `devDependencies`.
