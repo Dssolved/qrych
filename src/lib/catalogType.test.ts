@@ -25,6 +25,9 @@ describe('catalog type', () => {
     expect(tnvedType('1905909000')).toBe('bread');
     expect(tnvedType('1905310000')).toBe('cookies');
     expect(tnvedType('2009905908')).toBe('juice');
+    // dates come under «fresh fruit» (0804 10), but in a shop they are dried (wave 14)
+    expect(tnvedType('0804100000')).toBe('dried_fruit');
+    expect(tnvedType('0804300000')).toBe('fruit');
     expect(tnvedType('2202100000')).toBe('soft_drink');
     expect(tnvedType('2103909009')).toBe('sauces');
     expect(tnvedType('1902200000')).toBe('semis');
@@ -116,5 +119,11 @@ describe('type within a category', () => {
     expect(typeWithin('coffee', 'cafe.fastfood')).toBeNull();
     expect(typeWithin('coffee', null)).toBeNull();
     expect(typeWithin(null, 'food')).toBeNull();
+  });
+});
+
+describe('wave 14 misses', () => {
+  it('a topping is a sweet, not milk', () => {
+    expect(catalogType({ name: 'ТОППИНГ ДЕМО МОЛОЧНЫЙ С КАКАО 300ГР', tnved: null, categories: [] })).toBe('jam');
   });
 });
