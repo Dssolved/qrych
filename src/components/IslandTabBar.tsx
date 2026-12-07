@@ -43,9 +43,15 @@ export function IslandTabBar({ state, emitter, navigateToTab, insets, walletTab 
   const litKey = touched && touched.from === state.index ? touched.key : focusedKey;
   const pillX = useSharedValue(-1);
   const pillW = useSharedValue(0);
+  // the island's inner walls: the first tab's left edge and the last one's right edge
+  const wallLeft = useSharedValue(0);
+  const wallRight = useSharedValue(0);
   useEffect(() => {
     const spot = litKey ? spots[litKey] : undefined;
     if (!spot) return;
+    const all = Object.values(spots);
+    wallLeft.set(Math.min(...all.map((o) => o.x)));
+    wallRight.set(Math.max(...all.map((o) => o.x + o.width)));
     // the first time in place, after that sliding
     if (pillX.get() < 0) {
       pillX.set(spot.x);
@@ -54,8 +60,14 @@ export function IslandTabBar({ state, emitter, navigateToTab, insets, walletTab 
       pillX.set(withSpring(spot.x, PILL_SPRING));
       pillW.set(withSpring(spot.width, PILL_SPRING));
     }
-  }, [litKey, spots, pillX, pillW]);
-  const pill = useAnimatedStyle(() => ({ opacity: pillX.get() < 0 ? 0 : 1, transform: [{ translateX: pillX.get() }], width: pillW.get() }));
+  }, [litKey, spots, pillX, pillW, wallLeft, wallRight]);
+  // the spring may overshoot between tabs, but never through the island's wall: at the ends the pill stops against it
+  const pill = useAnimatedStyle(() => {
+    const room = wallRight.get() - wallLeft.get();
+    const w = room > 0 ? Math.min(pillW.get(), room) : pillW.get();
+    const x = room > 0 ? Math.min(Math.max(pillX.get(), wallLeft.get()), wallRight.get() - w) : pillX.get();
+    return { opacity: pillX.get() < 0 ? 0 : 1, transform: [{ translateX: x }], width: w };
+  });
 
   return (
     <View pointerEvents="box-none" style={s.wrap}>
