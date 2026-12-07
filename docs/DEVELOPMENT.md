@@ -147,6 +147,20 @@ APP_VARIANT=development npx expo prebuild --platform ios --clean
 6. Тег на собранный коммит: `git tag vX.Y.Z <коммит>`, `git push origin vX.Y.Z`. Android не даст поставить сборку с меньшей версией поверх большей (`INSTALL_FAILED_VERSION_DOWNGRADE`) — так и задумано, данные новой версии под старым кодом не окажутся.
 7. Документация в той же ветке: CHANGELOG (`## X.Y.Z · дата`, что вошло), ROADMAP («Следующая сборка» пуста, «Состояние»).
 
+### Ключ подписи
+С 0.8.0 (волна 12) настоящий QRych подписан своим ключом Артёма, а не общим debug-ключом шаблона Expo (AUDIT B7, DECISIONS 2026-12-07 «Безопасность»). Ключ и пароль — только у Артёма: в репозиторий, PR и Claude они не попадают. Без ключа `npm run apk` не собирает (иначе тихо подписал бы debug-ключом, и сборка не встала бы поверх); после сборки печатает, чьим ключом подписан APK (`apksigner`; у debug-ключа владелец `CN=Android Debug`). QRych Dev, CI и сборки Андрея остаются на debug-ключе.
+1. **Создать ключ (один раз, Артём сам).** В PowerShell: `New-Item -ItemType Directory -Force "$env:USERPROFILE\.qrych"`, потом `keytool -genkeypair -v -keystore "$env:USERPROFILE\.qrych\qrych.keystore" -alias qrych -keyalg RSA -keysize 2048 -validity 10000`. Спросит пароль (у формата PKCS12 пароль ключа и хранилища один) и имя — подойдёт любое, ни на что не влияет.
+2. **Сохранить.** Пароль — в менеджер паролей; файл `qrych.keystore` — вторую копию в отдельное место (не в папку проекта). Потеря ключа = обновления больше не встают поверх, только переустановка с бэкапом.
+3. **Сказать Gradle**, в `%USERPROFILE%\.gradle\gradle.properties` (файл на компьютере, не в репозитории; пути — с прямыми слешами):
+   ```
+   QRYCH_UPLOAD_STORE_FILE=C:/Users/<имя>/.qrych/qrych.keystore
+   QRYCH_UPLOAD_STORE_PASSWORD=<пароль>
+   QRYCH_UPLOAD_KEY_ALIAS=qrych
+   QRYCH_UPLOAD_KEY_PASSWORD=<тот же пароль>
+   ```
+   Читает их `plugins/withReleaseSigning.js`.
+4. **Переход (один раз, 0.8.0) — с переустановкой:** Android не ставит APK с другим ключом поверх. Открыть QRych (пуши из очереди переедут в базу) → «Сохранить сейчас» → копия бэкапа вне телефона → проверить, что этот файл восстанавливается в QRych Dev → удалить QRych → поставить новый → «Вернуть из файла» → заново выбрать папку автобэкапа и дать доступ к уведомлениям, включить «Вход по отпечатку», если нужен.
+
 ## Ежедневный цикл
 ```bash
 npm run dev     # adb reverse tcp:8081 + Metro; держит проброс порта живым при переподключении USB

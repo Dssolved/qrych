@@ -117,6 +117,7 @@ src/components/KeyboardHideButton.tsx  iOS: кнопка над клавиату
 src/components/entry/   шаги ручного ввода: сумма, категория, детали, подсказки, поле тегов
 src/app/group/[id].tsx  экран группы операций; новые строки до Save лежат в src/lib/groupDraft.ts
 src/components/GroupPicker.tsx  выбор готовых операций для группы
+src/components/AppLock.tsx       вход по отпечатку: Modal поверх всего до системного запроса — при запуске и после 5 минут в фоне (lib/appLock.ts, expo-local-authentication)
 src/components/RescueScreen.tsx  экраны на крайний случай: ошибка при отрисовке (`ErrorBoundary` в `app/_layout.tsx`) и сбой миграции; файл базы и последний бэкап — в `db/backupFiles.ts`
 src/components/BackupAlert.tsx  карточка «Бэкапы не сохраняются» / «Бэкапа нет уже N дней» на главной (когда — lib/backupSchedule.ts)
 src/app/tags.tsx, places.tsx  настройки тегов и мест на общем `components/ValueList.tsx`
@@ -142,7 +143,7 @@ src/lib/undo.ts          плашка «Отменить» после дейст
 src/lib/perf.ts          метки времени для замеров (активны только с EXPO_PUBLIC_PERF=1)
 src/i18n/                ru.ts, en.ts, инициализация
 drizzle/                 миграции (сгенерированные + ручные SQL с данными)
-plugins/                 config-плагины: сертификат ОФД, CMake на Windows, тема Material 3
+plugins/                 config-плагины: сертификат ОФД, CMake на Windows, тема Material 3, ярлыки на иконке (Android: статические, ссылками qrych://scan и qrych://add), подпись настоящего QRych своим ключом
 patches/                 patch-package: expo-camera — включён auto-zoom ML Kit (см. DEVELOPMENT → «Патчи»)
 modules/kaspi-notifications/  свой нативный модуль (Kotlin): NotificationListenerService ловит уведомления Kaspi → очередь в файле → JS переносит в bank_notifications (drain переносит очередь в файл «взято», ack после записи удаляет; больше ~2 МБ — старые строки уходят со строкой «отброшено N»)
 scripts/                 сборка/установка APK, dev-сервер, генераторы палитры и иконок, phone.sh — безопасные тапы по телефону через adb, rehearse-migrations — репетиция миграций на копии бэкапа, eval-autocat — замер раскладки позиций на копии бэкапа
