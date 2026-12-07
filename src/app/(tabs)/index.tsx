@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import * as Haptics from 'expo-haptics';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, FlatList, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -31,12 +31,14 @@ import { formatMoney } from '@/lib/money';
 import { direction } from '@/lib/motion';
 import { devForget, devMark, devReport, perfMark, usePerfMount } from '@/lib/perf';
 import { updateSettings, useAmountsHidden } from '@/lib/settings';
-import { TAB_BAR_IOS, useBannerLift, useTabBannerFloor } from '@/lib/bannerSpace';
+import { islandSpace, TAB_BAR_IOS, useBannerLift, useIsland, useTabBannerFloor, useTabBottomSpace } from '@/lib/bannerSpace';
 import { makeStyles, type Palette, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 // the iOS tab bar floats over the bottom of the screen: this keeps the buttons above it (checked on iPhone)
 const FABS_BOTTOM_IOS = TAB_BAR_IOS + 24;
+/** How far «+» and QR go down when the list scrolls down: out of sight under the bar. */
+const FABS_AWAY = 220;
 
 export default function TransactionsScreen() {
   usePerfMount('app start → list', 'app');
@@ -49,7 +51,24 @@ export default function TransactionsScreen() {
   useEffect(() => {
     fabsY.set(withTiming(-bannerLift, { duration: 220, easing: Easing.out(Easing.cubic) }));
   }, [bannerLift, fabsY]);
-  const fabsLift = useAnimatedStyle(() => ({ transform: [{ translateY: fabsY.get() }] }));
+  // scrolling down the list «+» and QR go away below, a little up brings them back (as in Telegram, wave 13)
+  const fabsGone = useSharedValue(0);
+  const lastY = useRef(0);
+  const onListScroll = useCallback(
+    (y: number) => {
+      const d = y - lastY.current;
+      lastY.current = y;
+      const to = y < 40 || d < -6 ? 0 : d > 6 ? 1 : null;
+      if (to != null && to !== fabsGone.get()) fabsGone.set(withTiming(to, { duration: 200, easing: Easing.out(Easing.cubic) }));
+    },
+    [fabsGone],
+  );
+  const fabsLift = useAnimatedStyle(() => ({
+    transform: [{ translateY: fabsY.get() + fabsGone.get() * FABS_AWAY }],
+    opacity: 1 - fabsGone.get(),
+  }));
+  const island = useIsland();
+  const bottomSpace = useTabBottomSpace();
   const { t } = useTranslation();
   const cats = useCategories();
   const c = usePalette();
@@ -157,11 +176,15 @@ export default function TransactionsScreen() {
             onToggleHidden={toggleHidden}
             refreshing={refreshing}
             onRefresh={onRefresh}
+            onScrollY={onListScroll}
+            bottomSpace={bottomSpace}
           />
         )}
       />
 
-      <Animated.View style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }, fabsLift]}>
+      <Animated.View
+        pointerEvents="box-none"
+        style={[s.fabs, Platform.OS === 'ios' && { bottom: FABS_BOTTOM_IOS }, island && { bottom: islandSpace(insets.bottom) + 16 }, fabsLift]}>
         <Tap
           style={[s.fab, s.fabAdd]}
           scaleTo={0.9}
@@ -194,6 +217,8 @@ const MonthLayer = memo(function MonthLayer({
   onToggleHidden,
   refreshing,
   onRefresh,
+  onScrollY,
+  bottomSpace,
 }: {
   month: string;
   /** finished entering: render the whole month, not only the first screen */
@@ -205,6 +230,10 @@ const MonthLayer = memo(function MonthLayer({
   onToggleHidden: () => void;
   refreshing: boolean;
   onRefresh: () => void;
+  /** the list's scroll offset, for hiding «+» and QR */
+  onScrollY: (y: number) => void;
+  /** extra room at the end: the island tab bar floats over the list */
+  bottomSpace: number;
 }) {
   const s = useStyles();
   const c = usePalette();
@@ -243,7 +272,9 @@ const MonthLayer = memo(function MonthLayer({
             progressBackgroundColor={c.pressed}
           />
         }
-        contentContainerStyle={s.listContent}
+        onScroll={(e) => onScrollY(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={32}
+        contentContainerStyle={[s.listContent, bottomSpace > 0 && { paddingBottom: s.listContent.paddingBottom + bottomSpace }]}
         ListEmptyComponent={
           <View style={s.empty}>
             <Text style={s.emptyTitle}>{t('list.empty')}</Text>

@@ -22,7 +22,7 @@ import { collectorAvailable, collectorEnabled, openCollectorSettings } from '@/l
 import { askUnlock, lockAvailable } from '@/lib/appLock';
 import { useScanLog } from '@/lib/scanLog';
 import { type LangPref, type ThemePref, updateSettings, useSettings } from '@/lib/settings';
-import { useTabBannerFloor } from '@/lib/bannerSpace';
+import { useTabBannerFloor, useTabBottomSpace } from '@/lib/bannerSpace';
 import { makeStyles, usePalette } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
@@ -38,6 +38,7 @@ function SettingsScreen() {
   const insets = useSafeAreaInsets();
   // the bottom banners stand on this tab's bottom edge, over the tab bar
   const [floorRef, onFloorLayout] = useTabBannerFloor();
+  const bottomSpace = useTabBottomSpace();
   const { t } = useTranslation();
   const s = useStyles();
   const c = usePalette();
@@ -68,7 +69,7 @@ function SettingsScreen() {
 
   return (
     <View ref={floorRef} onLayout={onFloorLayout} style={[s.screen, { paddingTop: insets.top }]}>
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12 }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 16, gap: 12, paddingBottom: 16 + bottomSpace }}>
       <Text style={s.title}>{t('settings.title')}</Text>
 
       <Card style={{ gap: 14 }}>
@@ -121,6 +122,15 @@ function SettingsScreen() {
                 { value: 'real', label: 'real' },
                 { value: 'folderLost', label: 'folder lost' },
                 { value: 'failing', label: '3 days' },
+              ]}
+            />
+            <Text style={s.h}>Tab bar · dev</Text>
+            <Segmented<'native' | 'island'>
+              value={settings.devTabBar}
+              onChange={(v) => updateSettings({ devTabBar: v })}
+              options={[
+                { value: 'native', label: 'native' },
+                { value: 'island', label: 'island' },
               ]}
             />
             <Text style={s.h}>Rescue screens · dev</Text>

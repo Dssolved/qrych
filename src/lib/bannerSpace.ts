@@ -1,6 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { type ComponentRef, useCallback, useRef, useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useSettings } from './settings';
 
 // The banners («Отменить», «Чек загрузился») sit at the bottom, under the thumb (wave 13, like Material's snackbar).
 // They live in the root layout, above every screen, so they need to know two things:
@@ -10,6 +13,25 @@ import { Platform, View } from 'react-native';
 
 /** On iPhone the tab bar floats over the screen: its height is not measured but known. */
 export const TAB_BAR_IOS = 76;
+
+/** The island tab bar (Android, wave 13): its height and its gap above the system bar. */
+export const ISLAND_HEIGHT = 64;
+const ISLAND_GAP = 8;
+/** From the window's bottom to the island's top: the screens scroll under it and keep this much room at the end. */
+export const islandSpace = (bottomInset: number) => bottomInset + ISLAND_GAP + ISLAND_HEIGHT;
+
+/** The island is on: Android, and QRych Dev did not switch back to the system bar. */
+export const useIsland = () => {
+  const { devTabBar } = useSettings();
+  return Platform.OS === 'android' && devTabBar === 'island';
+};
+
+/** Room a tab's scrolling content keeps at its end so its last line comes out from under the island; 0 without it. */
+export function useTabBottomSpace(): number {
+  const island = useIsland();
+  const insets = useSafeAreaInsets();
+  return island ? islandSpace(insets.bottom) + 8 : 0;
+}
 
 let floor: number | null = null;
 let lift = 0;
@@ -48,12 +70,16 @@ export const useBannerLift = () => useSyncExternalStore(subscribe, () => lift);
  */
 export function useTabBannerFloor() {
   const ref = useRef<ComponentRef<typeof View>>(null);
+  const island = useIsland();
+  const { bottom } = useSafeAreaInsets();
   const measure = useCallback(() => {
     if (Platform.OS === 'ios') return setFloor(TAB_BAR_IOS);
+    // the island floats over the screen, as the iPhone's bar: its top is known
+    if (island) return setFloor(islandSpace(bottom));
     ref.current?.measureInWindow((_x, y, _w, h) => {
       if (rootHeight > 0 && h > 0) setFloor(Math.max(0, rootHeight - (y + h)));
     });
-  }, []);
+  }, [island, bottom]);
   useFocusEffect(
     useCallback(() => {
       measure();

@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { accountBalances, listAccounts } from '@/db/accounts';
 import { mismatches } from '@/db/reconcile';
 import { useDbQuery } from '@/db/useDbQuery';
+import { useTabBottomSpace } from '@/lib/bannerSpace';
 import { formatMoney } from '@/lib/money';
 import { openScreen } from '@/lib/nav';
 import { useAmountsHidden, useSettings } from '@/lib/settings';
@@ -23,6 +24,9 @@ export function AccountsOverview({ title }: { title?: boolean }) {
   const { t } = useTranslation();
   const c = usePalette();
   const s = useStyles();
+  // on the tab the island floats over the list: room at its end (the stack screen has none, title is not set there)
+  const islandRoom = useTabBottomSpace();
+  const bottomSpace = title ? islandRoom : 0;
   const hidden = useAmountsHidden();
   const list = useDbQuery(listAccounts, ['accounts']);
   const balances = useDbQuery(accountBalances, ['accounts', 'transactions']);
@@ -36,7 +40,7 @@ export function AccountsOverview({ title }: { title?: boolean }) {
   const money = (tiyn: number) => formatMoney(tiyn, { hidden, sign: false });
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[s.content, { paddingBottom: 16 + bottomSpace }]}>
       {title && <Text style={s.title}>{t('accounts.title')}</Text>}
 
       <Card style={s.totalCard}>
