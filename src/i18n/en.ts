@@ -172,6 +172,7 @@ export const en: Resources = {
     mismatch: "Items don't add up to the receipt total",
     needsPage: 'The receipt is waiting for you to open it',
     notYet: "The receipt server hasn't got this receipt yet",
+    certificate: "The receipt server changed its certificate and the phone doesn't trust it yet — the receipt comes after a QRych update",
   },
   receiptPage: {
     title: 'Receipt',

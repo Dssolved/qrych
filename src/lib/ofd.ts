@@ -20,7 +20,15 @@ export type OfdErrorCode =
   /** the OFD has no such receipt yet: the cash register sends it later */
   | 'notYet'
   /** the receipt is on an OFD page that asks the user to pass a check first */
-  | 'needsPage';
+  | 'needsPage'
+  /** the phone does not trust the OFD's certificate (it left out its intermediate, 2026-11-29): not «no connection» */
+  | 'certificate';
+
+/**
+ * The request failed on the OFD's certificate, not on the connection: Android's «Trust anchor for certification path
+ * not found» (an intermediate the app does not ship yet, plugins/withOfdCertificates.js), iOS's «certificate … invalid».
+ */
+export const isCertificateFailure = (message: string) => /SSLHandshake|CertPath|Trust anchor|certificate/i.test(message);
 
 export class OfdError extends Error {
   /**
@@ -168,7 +176,9 @@ export async function fetchReceiptJson(q: QrReceipt, timeoutMs = 15000): Promise
     body = await Promise.race([res.text(), timeout]);
   } catch (e) {
     if (e instanceof OfdError) throw e;
-    throw new OfdError('network', true, e instanceof Error ? e.message : String(e));
+    const message = e instanceof Error ? e.message : String(e);
+    // still asked again: the receipt comes once a version ships the OFD's new intermediate (requeueCertificateFailed)
+    throw new OfdError(isCertificateFailure(message) ? 'certificate' : 'network', true, message);
   } finally {
     clearTimeout(timer);
   }

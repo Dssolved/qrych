@@ -114,6 +114,22 @@ function SettingsScreen() {
             <Button title="Scan for pretend · OFD in 4 s" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'slow' } })} />
             <Button title="Scan for pretend · OFD never" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'never' } })} />
             <Button title="Scan for pretend · unknown OFD" onPress={() => openScreen({ pathname: '/scan', params: { demo: 'unknown' } })} />
+            {/* a server that leaves out its intermediate, as oofd does, but none the app ships: «HTTP 200» means the
+                app fetched the missing link itself (modules/missing-intermediate) */}
+            <Button
+              title="Missing intermediate · badssl"
+              onPress={() =>
+                run(async () => {
+                  const res = await fetch('https://incomplete-chain.badssl.com/').then(
+                    (r) => `HTTP ${r.status}`,
+                    (e: unknown) => String(e),
+                  );
+                  console.log('[tls] incomplete-chain.badssl.com:', res);
+                  setError(`incomplete-chain.badssl.com: ${res}`);
+                })
+              }
+              disabled={busy}
+            />
             <Text style={s.h}>Backup alert · dev</Text>
             <Segmented
               value={settings.devBackupAlert}

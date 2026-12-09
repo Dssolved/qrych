@@ -16,7 +16,7 @@ import { db } from '@/db/client';
 import { checkPending, checkReceipt } from '@/db/receiptChecks';
 import { ensureDefaultTags } from '@/lib/defaultTags';
 import { lookupProducts } from '@/db/catalogLookup';
-import { importCollectedNotifications, recleanReceiptItemNames, reparseUnreadReceipts, requeueNowSupported, restoreGroupTagsDraft, reguessReceiptItems, settleSavedReceipts } from '@/db/repo';
+import { certificateFailedReceipts, importCollectedNotifications, recleanReceiptItemNames, reparseUnreadReceipts, requeueNowSupported, restoreGroupTagsDraft, reguessReceiptItems, settleSavedReceipts } from '@/db/repo';
 import { CategoriesProvider } from '@/hooks/useCategories';
 import { useLanguageSync } from '@/i18n';
 import { collectorAvailable } from '@/lib/kaspiNotifications';
@@ -64,6 +64,8 @@ export default function RootLayout() {
     restoreGroupTagsDraft();
     // receipts of an OFD this version has just learned: asked right away, however old
     for (const id of requeueNowSupported()) checkReceipt(id).catch(() => {});
+    // receipts the phone did not trust the OFD's certificate for: asked again, however old, until they come
+    for (const id of certificateFailedReceipts()) checkReceipt(id).catch(() => {});
     recleanReceiptItemNames();
     reguessReceiptItems();
   }, [success]);

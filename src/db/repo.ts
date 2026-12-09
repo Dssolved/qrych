@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, lt, max, ne, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, like, lt, max, ne, or, sql } from 'drizzle-orm';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Storage from 'expo-sqlite/kv-store';
@@ -13,6 +13,7 @@ import { type NoteUse, unionTags } from '@/lib/notes';
 import type { StoreUse } from '@/lib/stores';
 import {
   fetchReceiptJson,
+  isCertificateFailure,
   needsPage,
   OfdError,
   parseQrUrl,
@@ -492,6 +493,26 @@ export function requeueNowSupported(): number[] {
       .run();
   }
   return rows.map((r) => r.id);
+}
+
+/**
+ * Receipts the phone could not ask because it did not trust the OFD's certificate (oofd's new intermediate,
+ * 2026-11-29): their ids, asked at every start whatever their age, until they come. Their checks stopped after
+ * AUTO_DAYS / GIVE_UP_DAYS while the fault was the app's, not the OFD's. Older ones were saved as «network».
+ */
+export function certificateFailedReceipts(): number[] {
+  return db
+    .select({ id: transactions.id, qrUrl: transactions.qrUrl, lastError: transactions.lastError })
+    .from(transactions)
+    .where(
+      and(
+        or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl))),
+        or(like(transactions.lastError, 'certificate|%'), like(transactions.lastError, 'network|%')),
+      ),
+    )
+    .all()
+    .filter((r) => r.qrUrl && isSupportedQr(r.qrUrl) && (r.lastError!.startsWith('certificate|') || isCertificateFailure(r.lastError!)))
+    .map((r) => r.id);
 }
 
 /** The link is a receipt of an OFD the app can ask. */

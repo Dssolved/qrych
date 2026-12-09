@@ -82,6 +82,22 @@ describe('asking OFD (R7)', () => {
   });
 });
 
+describe('a receipt the phone did not trust the OFD certificate for (2026-11-29)', () => {
+  it('is asked again whatever its age, until it comes; a plain network failure is not', async () => {
+    const old = r.saveReceiptFromQr('http://consumer.oofd.kz?i=7&f=010101710193&s=100.00&t=20261101T100000').id;
+    const trust = 'network|fetch failed: javax.net.ssl.SSLHandshakeException: Trust anchor for certification path not found.';
+    sqlite.prepare("UPDATE transactions SET last_error = ? WHERE id = ?").run(trust, old);
+    sqlite.prepare("UPDATE transactions SET last_error = 'network|offline' WHERE id = ?").run(id);
+    expect(r.certificateFailedReceipts()).toEqual([old]);
+    // a receipt entered by hand meanwhile keeps waiting for its items too
+    sqlite.prepare("UPDATE transactions SET source = 'manual', status = 'ok' WHERE id = ?").run(old);
+    expect(r.certificateFailedReceipts()).toEqual([old]);
+    answer(small);
+    await r.resolveReceipt(old);
+    expect(r.certificateFailedReceipts()).toEqual([]);
+  });
+});
+
 describe('after a restore (R9)', () => {
   it('names from an older backup are cleaned again, though this version already cleaned once', () => {
     r.recleanReceiptItemNames(); // the version mark is current now

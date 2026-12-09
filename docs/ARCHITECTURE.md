@@ -149,6 +149,7 @@ drizzle/                 миграции (сгенерированные + ру
 plugins/                 config-плагины: сертификат ОФД, CMake на Windows, тема Material 3, ярлыки на иконке (Android: статические, ссылками qrych://scan и qrych://add), подпись настоящего QRych своим ключом
 patches/                 patch-package: expo-camera — включён auto-zoom ML Kit (см. DEVELOPMENT → «Патчи»)
 modules/kaspi-notifications/  свой нативный модуль (Kotlin): NotificationListenerService ловит уведомления Kaspi → очередь в файле → JS переносит в bank_notifications (drain переносит очередь в файл «взято», ack после записи удаляет; больше ~2 МБ — старые строки уходят со строкой «отброшено N»)
+modules/missing-intermediate/  свой нативный модуль (Kotlin, только Android): при запуске подменяет фабрику OkHttp у React Native (её берут expo/fetch и XHR) — недоверенная цепочка достраивается промежуточным, скачанным по «CA Issuers» из сертификата сервера, и снова идёт в системную проверку (DECISIONS 2026-12-09)
 scripts/                 сборка/установка APK, dev-сервер, генераторы палитры и иконок, phone.sh — безопасные тапы по телефону через adb, rehearse-migrations — репетиция миграций на копии бэкапа, eval-autocat — замер раскладки позиций на копии бэкапа
 ```
 

@@ -25,8 +25,19 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      # dependency and config problems (versions off the SDK, duplicates, config errors)
+      # dependency and config problems (duplicates, config errors). Newer patches of Expo packages do not fail a PR:
+      # the lockfile pins what is built, and updates come in batches (DECISIONS «Обновления Expo — пачкой»)
       - run: npx expo-doctor
+        env:
+          EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK: '1'
+      # what is newer at Expo, shown as a warning only
+      - name: Expo packages behind the SDK (warning)
+        continue-on-error: true
+        run: |
+          if ! npx expo install --check > expo-check.txt 2>&1; then
+            cat expo-check.txt
+            echo "::warning::Some Expo packages are behind the SDK — update in the next batch (npx expo install --fix)"
+          fi
       # src/db/schema.ts changed without a migration: generating would produce a new file
       - name: Migrations match the schema
         run: |
