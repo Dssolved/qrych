@@ -1,0 +1,6 @@
+{
+  "name": "missing-intermediate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QRych: Android fetches a server's missing intermediate certificate itself (AIA), as browsers do"
+}
