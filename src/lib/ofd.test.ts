@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import small from './__fixtures__/oofd-small.json';
 import { formatMoney, toTiyn } from './money';
 import { splitItemName } from './itemName';
-import { cleanAddress, fetchReceiptJson, OfdError, parseQrUrl, parseReceipt, shortOrgName } from './ofd';
+import type { TFunction } from 'i18next';
+
+import { errorText } from './errors';
+import { cleanAddress, fetchReceiptJson, isCertificateFailure, OfdError, parseQrUrl, parseReceipt, shortOrgName } from './ofd';
 
 describe('parseQrUrl', () => {
   it('parses Small receipt QR (http, no slash before ?)', () => {
@@ -136,6 +139,27 @@ describe('fetchReceiptJson', () => {
       throw new Error('offline');
     });
     await expect(fetchReceiptJson(q)).rejects.toMatchObject({ code: 'network', retryable: true, detail: 'offline' });
+  });
+
+  it('tells an untrusted certificate from no connection, and still asks again (oofd, 2026-11-29)', async () => {
+    const android =
+      'fetch failed: javax.net.ssl.SSLHandshakeException: java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.';
+    vi.stubGlobal('fetch', async () => {
+      throw new Error(android);
+    });
+    await expect(fetchReceiptJson(q)).rejects.toMatchObject({ code: 'certificate', retryable: true, detail: android });
+    expect(isCertificateFailure('The certificate for this server is invalid.')).toBe(true);
+    expect(isCertificateFailure('Network request failed')).toBe(false);
+    expect(isCertificateFailure('timeout')).toBe(false);
+  });
+});
+
+describe('the error shown for a receipt', () => {
+  const t = ((key: string, o?: { defaultValue?: string }) => (key.startsWith('ofd.') ? key : o?.defaultValue)) as unknown as TFunction;
+  it('a certificate saved as «network» by an older version reads as the certificate', () => {
+    expect(errorText(t, 'network|fetch failed: javax.net.ssl.SSLHandshakeException: … Trust anchor for certification path not found.')).toBe('ofd.certificate');
+    expect(errorText(t, 'certificate|x')).toBe('ofd.certificate');
+    expect(errorText(t, 'network|offline')).toBe('ofd.network');
   });
 });
 

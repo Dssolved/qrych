@@ -1,11 +1,13 @@
 import type { TFunction } from 'i18next';
 
-import { OfdError } from './ofd';
+import { isCertificateFailure, OfdError } from './ofd';
 
 /** Errors are stored as `code|detail` (see OfdError.stored); turns one into a translated sentence. */
 export function errorText(t: TFunction, stored: string | null | undefined): string {
   if (!stored) return '';
-  const [code, detail = ''] = stored.split('|');
+  const [stored0, detail = ''] = stored.split('|');
+  // saved as «network» before the certificate had a code of its own
+  const code = stored0 === 'network' && isCertificateFailure(detail) ? 'certificate' : stored0;
   return t(`ofd.${code}` as 'ofd.network', { detail, defaultValue: stored });
 }
 

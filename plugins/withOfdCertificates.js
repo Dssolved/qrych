@@ -1,11 +1,15 @@
 // consumer.oofd.kz serves only its leaf certificate without the GoGetSSL intermediate.
 // Browsers and iOS fetch the missing intermediate on their own (AIA), Android does not,
 // so we ship the intermediate as an extra trust anchor for OFD domains only.
+// On 2026-11-29 oofd renewed its certificate under another GoGetSSL intermediate («SSL CA 2», Sectigo R46),
+// again without sending it: every oofd receipt failed on Android as «no connection» until it was added here.
+// The older one stays, for a server that still has the former certificate. A new one: the CA Issuers address in
+// the leaf (`openssl s_client … | openssl x509 -noout -ext authorityInfoAccess`), DEVELOPMENT → «Сертификат oofd».
 const fs = require('fs');
 const path = require('path');
 const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
 
-const CERTS = ['gogetssl_rsa_dv_ca'];
+const CERTS = ['gogetssl_rsa_dv_ca', 'gogetssl_rsa_dv_ssl_ca_2'];
 const OFD_DOMAINS = ['oofd.kz'];
 // Plain http only in QRych Dev: its dev client talks to Metro over http. The real QRych asks OFDs
 // and the national catalog over https only (QR links on http are turned into https first).
