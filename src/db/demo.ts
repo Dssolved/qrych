@@ -1,13 +1,13 @@
 // Demo data for QRych Dev: one real receipt (the Small fixture) and a spread of manual entries,
 // so screens and palettes can be judged on something that looks like a real month.
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import small from '@/lib/__fixtures__/oofd-small.json';
 import { toLocalIso } from '@/lib/dates';
 import { parseQrUrl, parseReceipt } from '@/lib/ofd';
 
 import { db } from './client';
-import { checkPending, devOfd } from './receiptChecks';
+import { checkPending, checkReceipt, devOfd } from './receiptChecks';
 import { addReceiptFromQr, saveManual, saveParsedReceipt, saveReceiptFromQr } from './repo';
 import { bankNotifications, categories, items, type Kind, transactions } from './schema';
 
@@ -143,7 +143,8 @@ export function addDemoPriceHistory() {
 
 /** A receipt OFD does not know (made-up fiscal number), so it stays pending: for testing the waiting states. */
 export async function addDemoPendingReceipt() {
-  const now = new Date();
+  // an hour ago: «Ввести вручную» is offered at once (MANUAL_AFTER_MIN)
+  const now = new Date(Date.now() - 61 * 60_000);
   const t = toLocalIso(now).replace(/[-:]/g, '').slice(0, 15);
   await addReceiptFromQr(`https://consumer.oofd.kz/?i=9${now.getTime() % 1e7}&f=010100805135&s=3150.00&t=${t}`);
 }
@@ -163,6 +164,22 @@ export async function addDemoLoadingReceipt() {
     })
     .run();
   await checkPending();
+}
+
+/**
+ * The newest receipt laid out by hand «comes» from OFD (wave 15): its link becomes the Small receipt's and it is asked
+ * at once — the banner, the mark in the list and the question on its screen.
+ */
+export async function demoArrival() {
+  const tx = db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl), isNull(transactions.arrival)))
+    .orderBy(desc(transactions.id))
+    .get();
+  if (!tx) throw new Error('No receipt laid out by hand: «Add a pending receipt», open it, «Ввести вручную», save');
+  db.update(transactions).set({ qrUrl: SMALL_QR }).where(eq(transactions.id, tx.id)).run();
+  await checkReceipt(tx.id);
 }
 
 /** How OFD behaves in a pretend scan: answers at once, answers in 4 s, never has the receipt. */

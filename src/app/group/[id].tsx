@@ -5,6 +5,7 @@ import { BackHandler, Keyboard, Platform, StyleSheet, Text, TextInput, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
+import { Problem } from '@/components/Problem';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { DeleteOperationsOption } from '@/components/DeleteOperationsOption';
@@ -299,7 +300,7 @@ export default function GroupScreen() {
       </KeyboardScrollView>
 
       <View style={[s.footer, { paddingBottom: insets.bottom + 8 }]}>
-        {problem && <Text style={s.problem}>{problem}</Text>}
+        <Problem text={problem} />
         <Button title={t('common.save')} variant="primary" onPress={save} disabled={count < 2} />
       </View>
 
@@ -423,6 +424,5 @@ const useStyles = makeStyles((c, t) =>
     addRow: { flexDirection: 'row', gap: 8 },
     addButton: { flex: 1 },
     footer: { paddingHorizontal: 16, paddingTop: 8, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, backgroundColor: c.bg },
-    problem: { ...t.subhead, color: c.danger, textAlign: 'center' },
   }),
 );

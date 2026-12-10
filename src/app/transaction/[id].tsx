@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
@@ -46,6 +46,10 @@ import {
   typeCategoryId,
   setTransactionDate,
   setTransactionNote,
+  arrivedReceipt,
+  isByHandReceipt,
+  keepByHand,
+  replaceWithArrived,
 } from '@/db/repo';
 import { type Item, spendKind, type Transaction } from '@/db/schema';
 import { useDbQuery } from '@/db/useDbQuery';
@@ -56,6 +60,7 @@ import { formatDateTime, fromLocalIso, withDay } from '@/lib/dates';
 import { errorText } from '@/lib/errors';
 import { unionTags } from '@/lib/notes';
 import { formatMoney } from '@/lib/money';
+import { shortStoreName } from '@/lib/stores';
 import { formatQuantity, unitLabel } from '@/lib/units';
 import { cleanAddress, needsPage, parseQrUrl } from '@/lib/ofd';
 import { usePerfMount } from '@/lib/perf';
@@ -153,10 +158,13 @@ export default function TransactionScreen() {
   if (tx.kind === 'transfer') return <Redirect href={{ pathname: '/transfer', params: { id: String(id) } }} />;
 
   const isReceipt = tx.source === 'qr';
+  // a receipt OFD did not give, laid out by hand (wave 15): shown as a receipt, its lines changed on «Разложить чек»
+  const byHand = isByHandReceipt(tx);
+  const openSplit = () => openScreen({ pathname: '/receipt-split/[id]', params: { id: String(id) } });
   // an operation of several items comes only from an import now (manual entry is one item, «Разделить» is gone):
   // the entry screen would fold it into one, so it is shown, not edited
   // money given back for a purchase is not an entry of its own to edit: it goes with undo or a delete
-  const editable = !isReceipt && items.length <= 1 && tx.refundOf == null;
+  const editable = !isReceipt && !byHand && items.length <= 1 && tx.refundOf == null;
   const tags = unionTags(items.map((it) => it.tags));
   const uncategorized = items.filter((i) => i.categoryId == null);
   const pickedItem = picking?.mode === 'item' ? items.find((i) => i.id === picking.itemId) : undefined;
@@ -211,14 +219,14 @@ export default function TransactionScreen() {
     <>
       <Stack.Screen
         options={{
-          title: isReceipt ? t('tx.receipt') : tx.source === 'adjust' ? t('accounts.adjustRow') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
+          title: isReceipt || byHand ? t('tx.receipt') : tx.source === 'adjust' ? t('accounts.adjustRow') : tx.kind === 'income' ? t('tx.income') : t('tx.expense'),
           headerRight: () => <IconButton icon="trash" color={c.danger} onPress={remove} label={t('common.delete')} />,
         }}
       />
       <KeyboardScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {noticeText && <Text style={s.notice}>{noticeText}</Text>}
 
-        {!isReceipt ? (
+        {!isReceipt && !byHand ? (
           <ManualSummary tx={tx} items={items} />
         ) : (
         <Card style={{ gap: 2 }}>
@@ -262,7 +270,7 @@ export default function TransactionScreen() {
             </View>
             <Text style={s.muted}>{t('tx.pageBody')}</Text>
             <Button title={t('tx.openPage')} icon="qr" variant="primary" onPress={openPage} style={{ marginTop: 6 }} />
-            <Button title={t('tx.manual')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })} />
+            <Button title={t('tx.manual')} icon="edit" onPress={() => openScreen({ pathname: '/receipt-split/[id]', params: { id: String(id) } })} />
           </Card>
         )}
         {firstLoad && (
@@ -300,7 +308,7 @@ export default function TransactionScreen() {
               title={t('tx.manual')}
               icon="edit"
               variant="primary"
-              onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })}
+              onPress={() => openScreen({ pathname: '/receipt-split/[id]', params: { id: String(id) } })}
             />
           </Card>
         )}
@@ -339,7 +347,7 @@ export default function TransactionScreen() {
                 title={t('tx.manual')}
                 icon="edit"
                 variant="primary"
-                onPress={() => openScreen({ pathname: '/add', params: { id: String(id) } })}
+                onPress={() => openScreen({ pathname: '/receipt-split/[id]', params: { id: String(id) } })}
               />
             )}
           </Card>
@@ -376,8 +384,10 @@ export default function TransactionScreen() {
           </Animated.View>
         )}
 
-        {!isReceipt && items.length > 1 && <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>}
-        {(isReceipt || items.length > 1) && (
+        {byHand && <ArrivalCard tx={tx} />}
+        {byHand && <Text style={s.section}>{t('tx.byHand')}</Text>}
+        {!isReceipt && !byHand && items.length > 1 && <Text style={s.section}>{t('tx.items', { count: items.length })}</Text>}
+        {(isReceipt || byHand || items.length > 1) && (
         <Animated.View
           key={arrived ? 'arrived' : 'shown'}
           entering={arrived ? FadeIn.duration(300) : undefined}
@@ -393,17 +403,20 @@ export default function TransactionScreen() {
               onPress={
                 isReceipt
                   ? () => setPicking({ mode: 'item', itemId: it.id, sortOut: false })
-                  : editable
-                    ? () => openScreen({ pathname: '/add', params: { id } })
-                    : undefined
+                  : byHand
+                    ? openSplit
+                    : editable
+                      ? () => openScreen({ pathname: '/add', params: { id } })
+                      : undefined
               }
             />
           ))}
           {isReceipt && <AdjustmentRows items={items} total={tx.total} />}
         </Animated.View>
         )}
+        {byHand && <Button title={t('tx.changeLayout')} icon="edit" onPress={openSplit} />}
         {editable && <Button title={t('common.edit')} icon="edit" onPress={() => openScreen({ pathname: '/add', params: { id } })} />}
-        {!isReceipt && !editable && <Text style={s.muted}>{t('tx.severalItems')}</Text>}
+        {!isReceipt && !byHand && !editable && <Text style={s.muted}>{t('tx.severalItems')}</Text>}
         {inGroup ? null : group ? (
           <Button title={t('group.partOf', { name: group.title ?? '' })} icon="group" onPress={() => openScreen(`/group/${group.id}`)} />
         ) : (
@@ -664,6 +677,58 @@ function ManualSummary({ tx, items }: { tx: Transaction; items: Item[] }) {
   );
 }
 
+/** How many of OFD's items the arrival card lists before «и ещё N». */
+const ARRIVED_SHOWN = 5;
+
+/**
+ * A receipt laid out by hand and OFD's receipt for it (wave 15). Came and not decided: its items beside the lines
+ * below, «Заменить на чек» or «Оставить моё». Kept: one line and «Заменить на чек», for a change of mind. Not
+ * come yet: a word that it may still come.
+ */
+function ArrivalCard({ tx }: { tx: Transaction }) {
+  const { t } = useTranslation();
+  const c = usePalette();
+  const s = useStyles();
+  const arrived = useMemo(() => arrivedReceipt(tx), [tx]);
+  if (!arrived) return !tx.arrival && !isStale(tx.occurredAt) ? <Text style={s.small}>{t('tx.byHandWaits')}</Text> : null;
+  const count = t('resolved.items', { count: arrived.items.length });
+  const replace = () => replaceWithArrived(tx.id);
+  if (tx.arrival === 'kept') {
+    return (
+      <Card style={{ gap: 8 }}>
+        <Text style={s.muted}>{t('tx.arrivedKept', { items: count })}</Text>
+        <Button title={t('tx.replaceWithReceipt')} icon="qr" onPress={replace} />
+      </Card>
+    );
+  }
+  const more = arrived.items.length - ARRIVED_SHOWN;
+  return (
+    <Card style={{ gap: 8 }}>
+      <View style={s.statusRow}>
+        <Icon name="qr" size={20} color={c.warning} />
+        <Text style={s.statusTitle}>{t('tx.arrivedTitle')}</Text>
+      </View>
+      <Text style={s.muted}>
+        {[arrived.storeName && shortStoreName(arrived.storeName), count, formatMoney(arrived.total)].filter(Boolean).join(' · ')}
+      </Text>
+      <View style={{ gap: 4, marginTop: 4 }}>
+        {arrived.items.slice(0, ARRIVED_SHOWN).map((it, i) => (
+          <View key={i} style={s.arrivedRow}>
+            <Text style={s.arrivedName} numberOfLines={1}>
+              {it.name}
+            </Text>
+            <Text style={s.arrivedSum}>{formatMoney(it.sum)}</Text>
+          </View>
+        ))}
+        {more > 0 && <Text style={s.small}>{t('tx.arrivedMore', { count: more })}</Text>}
+      </View>
+      <Text style={s.muted}>{t('tx.arrivedAsk')}</Text>
+      <Button title={t('tx.replaceWithReceipt')} icon="qr" variant="primary" onPress={replace} style={{ marginTop: 6 }} />
+      <Button title={t('tx.keepMine')} icon="check" onPress={() => keepByHand(tx.id)} />
+    </Card>
+  );
+}
+
 /**
  * Where the money went from or came to (wave 11); changed right here, the balances follow. Only once there are
  * accounts, or when the operation has one.
@@ -753,6 +818,9 @@ const useStyles = makeStyles((c, t) =>
     store: { ...t.title, color: c.text, flexShrink: 1 },
     muted: { ...t.footnote, color: c.muted, marginTop: 4 },
     small: { ...t.caption, color: c.faint },
+    arrivedRow: { flexDirection: 'row', gap: 12 },
+    arrivedName: { ...t.subhead, color: c.text, flex: 1 },
+    arrivedSum: { ...t.subhead, color: c.text, fontVariant: ['tabular-nums'] },
     noteText: { ...t.body, color: c.text, marginTop: 8 },
     categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
     noteInput: { ...t.subhead, color: c.text, backgroundColor: c.surfaceAlt, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },

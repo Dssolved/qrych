@@ -16,6 +16,7 @@ import { RunningCorners } from '@/components/RunningCorners';
 import { MonthSummary } from '@/components/MonthSummary';
 import { PeriodSwap } from '@/components/PeriodSwap';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
+import { showsAsReceipt } from '@/db/schema';
 import { Tap } from '@/components/Tap';
 import { TxRow, useRowStyles } from '@/components/TxRow';
 import { EmojiTile, IconButton, MonthSwitcher } from '@/components/ui';
@@ -386,8 +387,8 @@ function OperationLine({ tx, checking, s, r, c, t }: { tx: Row; checking: boolea
           </View>
         ) : tx.source === 'group' ? (
           <GroupTile />
-        ) : tx.source === 'qr' ? (
-          <ReceiptTile colorKey={tx.colorKey} />
+        ) : showsAsReceipt(tx) ? (
+          <ReceiptTile colorKey={tx.colorKey} arrived={tx.arrival === 'ask'} />
         ) : (
           <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
         )

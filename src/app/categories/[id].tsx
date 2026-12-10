@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { KeyboardScrollView } from '@/components/KeyboardScrollView';
+import { Problem } from '@/components/Problem';
 import { BottomSheet } from '@/components/BottomSheet';
 import { CATEGORY_ROW_HEIGHT, CategoryRow } from '@/components/CategoryRow';
 import { DeleteChoice, type DeleteMode, TypesGo } from '@/components/CategoryLeave';
@@ -184,7 +185,7 @@ function Editor({ id, parentId, kindParam, askTypes }: { id: number | null; pare
             />
           </View>
         </Card>
-        {problem && <Text style={s.problem}>{problem}</Text>}
+        <Problem text={problem} />
         {cat?.renamed && defaultName && (
           <Tap
             onPress={() => {
@@ -488,7 +489,6 @@ const useStyles = makeStyles((c, t) =>
     nameCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     label: { ...t.footnote, color: c.muted },
     input: { ...t.title, color: c.text, padding: 0 },
-    problem: { ...t.subhead, color: c.danger },
     link: { alignSelf: 'flex-start', paddingVertical: 2 },
     linkText: { ...t.subhead, color: c.muted, textDecorationLine: 'underline' },
     section: { ...t.headline, color: c.text, marginTop: 8 },

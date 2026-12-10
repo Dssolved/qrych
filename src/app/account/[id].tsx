@@ -7,6 +7,7 @@ import { AdjustSheet } from '@/components/AdjustSheet';
 import { DepositCard } from '@/components/DepositCard';
 import { ReconcileCard } from '@/components/ReconcileCard';
 import { ReceiptTile, GroupTile } from '@/components/ReceiptIcon';
+import { showsAsReceipt } from '@/db/schema';
 import { TransferRow } from '@/components/TransferRow';
 import { TxRow, useRowStyles } from '@/components/TxRow';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
@@ -72,8 +73,8 @@ export default function AccountScreen() {
         tile={
           tx.source === 'group' ? (
             <GroupTile />
-          ) : tx.source === 'qr' ? (
-            <ReceiptTile colorKey={tx.colorKey} />
+          ) : showsAsReceipt(tx) ? (
+            <ReceiptTile colorKey={tx.colorKey} arrived={tx.arrival === 'ask'} />
           ) : (
             <EmojiTile emoji={tx.icon} colorKey={tx.colorKey} />
           )

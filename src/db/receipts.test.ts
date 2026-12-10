@@ -98,6 +98,90 @@ describe('a receipt the phone did not trust the OFD certificate for (2026-11-29)
   });
 });
 
+describe('a receipt laid out by hand, then given by OFD (wave 15)', () => {
+  const cats = () => sqlite.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NULL ORDER BY id LIMIT 2").all() as { id: number }[];
+  const tx = () =>
+    sqlite.prepare('SELECT source, status, total, arrival, raw_json j, store_name store FROM transactions WHERE id = ?').get(id) as {
+      source: string;
+      status: string;
+      total: number;
+      arrival: string | null;
+      j: string | null;
+      store: string | null;
+    };
+  const lines = () => (sqlite.prepare('SELECT name, sum, category_id c, tags FROM items WHERE transaction_id = ? ORDER BY position').all(id) as { name: string; sum: number; c: number; tags: string | null }[]);
+  const layOut = () => {
+    const [a, b] = cats();
+    r.saveReceiptByHand(id, [
+      { categoryId: a.id, amount: 400_000 },
+      { categoryId: b.id, amount: 162_400 },
+    ]);
+    return [a.id, b.id];
+  };
+
+  it('keeps the lines, linked to its QR, the whole sum in them', () => {
+    const [a, b] = layOut();
+    expect(tx()).toMatchObject({ source: 'manual', status: 'ok', total: 562_400, arrival: null });
+    expect(lines().map((l) => [l.c, l.sum, l.name])).toEqual([
+      [a, 400_000, ''],
+      [b, 162_400, ''],
+    ]);
+  });
+
+  it('OFD answering later changes nothing: its receipt waits, and is not asked for again', async () => {
+    layOut();
+    answer(small);
+    await r.resolveReceipt(id);
+    expect(tx()).toMatchObject({ source: 'manual', total: 562_400, arrival: 'ask' });
+    expect(lines()).toHaveLength(2);
+    expect(r.arrivedReceipt(r.getTransaction(id)!)?.items.length).toBeGreaterThan(2);
+    expect(r.certificateFailedReceipts()).toEqual([]);
+  });
+
+  it('«Оставить моё» keeps the lines and takes only the store; «Заменить на чек» still works after it', async () => {
+    layOut();
+    answer(small);
+    await r.resolveReceipt(id);
+    r.keepByHand(id);
+    expect(tx()).toMatchObject({ source: 'manual', arrival: 'kept' });
+    expect(tx().store).toBeTruthy();
+    expect(lines()).toHaveLength(2);
+    r.replaceWithArrived(id);
+    expect(tx()).toMatchObject({ source: 'qr', arrival: null });
+    expect(lines().length).toBe(r.arrivedReceipt({ ...r.getTransaction(id)!, arrival: 'kept' })!.items.length);
+  });
+
+  it('laid out while OFD is still answering: a failure leaves it laid out, an answer waits for the word', async () => {
+    let reply!: (v: unknown) => void;
+    vi.stubGlobal('fetch', () => new Promise((resolve) => (reply = resolve)));
+    const asking = r.resolveReceipt(id);
+    layOut();
+    reply({ ok: false, status: 500, text: async () => '{"code":"INTERNAL_ERROR"}' });
+    await asking;
+    expect(tx()).toMatchObject({ source: 'manual', status: 'ok', arrival: null });
+    vi.stubGlobal('fetch', () => new Promise((resolve) => (reply = resolve)));
+    sqlite.prepare("UPDATE transactions SET source = 'qr', status = 'pending' WHERE id = ?").run(id);
+    const again = r.resolveReceipt(id);
+    layOut();
+    reply({ ok: true, status: 200, text: async () => JSON.stringify(small) });
+    await again;
+    expect(tx()).toMatchObject({ source: 'manual', arrival: 'ask' });
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('«Заменить на чек» puts OFD items in place of the lines, the tags stay', async () => {
+    layOut();
+    sqlite.prepare("UPDATE items SET tags = '[\"поездка\"]' WHERE transaction_id = ?").run(id);
+    answer(small);
+    await r.resolveReceipt(id);
+    r.replaceWithArrived(id);
+    expect(tx()).toMatchObject({ source: 'qr', status: 'ok', arrival: null });
+    const after = lines();
+    expect(after.length).toBeGreaterThan(2);
+    expect(after.every((l) => l.name !== '' && l.tags === '["поездка"]')).toBe(true);
+  });
+});
+
 describe('after a restore (R9)', () => {
   it('names from an older backup are cleaned again, though this version already cleaned once', () => {
     r.recleanReceiptItemNames(); // the version mark is current now
