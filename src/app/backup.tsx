@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { Problem } from '@/components/Problem';
 import { Icon } from '@/components/Icon';
 import { Tap } from '@/components/Tap';
 import { Button, Card, Toggle } from '@/components/ui';
@@ -218,7 +219,7 @@ export default function BackupScreen() {
       <Text style={s.muted}>{t('settings.backupHint')}</Text>
       <Button title={t('settings.export')} icon="share" disabled={busy} onPress={() => run(exportBackup)} />
       <Button title={t('settings.restore')} icon="unarchive" disabled={busy} onPress={choose} />
-      {problem && problemArea === 'file' && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
+      <Problem text={problemArea === 'file' ? problem : undefined} />
     </Card>
 
     <Card style={s.cardBody}>
@@ -232,7 +233,7 @@ export default function BackupScreen() {
         disabled={busy}
         onPress={chooseMm}
       />
-      {problem && problemArea === 'other' && <Text style={[s.muted, { color: c.danger }]}>{problem}</Text>}
+      <Problem text={problemArea === 'other' ? problem : undefined} />
 
       <ConfirmSheet
         visible={!!picked}

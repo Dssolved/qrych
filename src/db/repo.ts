@@ -336,15 +336,20 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
   if (!q.supported) return { ok: false, error: `unsupportedHost|${q.host}` };
   // nothing to ask in the background: the receipt comes when the user opens its page
   if (needsPage(q)) return { ok: false, error: 'needsPage' };
+  // the receipt as it is now, not as it was before the answer: OFD takes seconds, and the user may have laid it out
+  // by hand meanwhile — a stale copy put it back to «waiting» and would have overwritten the lines (wave 15)
+  const current = () => db.select().from(transactions).where(eq(transactions.id, id)).get();
   const failed = (error: string, retryable: boolean, answer?: unknown) => {
+    const now = current();
+    if (!now) return { ok: false as const, error };
     db.update(transactions)
       .set({
         // a receipt already entered by hand stays a valid manual entry while OFD keeps failing
-        ...(tx.source === 'qr' && { status: retryable ? ('pending' as const) : ('error' as const) }),
+        ...(now.source === 'qr' && { status: retryable ? ('pending' as const) : ('error' as const) }),
         lastError: error,
         // an answer the parser could not read is kept: the sample to fix it by, and read again after the fix
         ...(answer !== undefined && { rawJson: JSON.stringify(answer) }),
-        attempts: tx.attempts + 1,
+        attempts: now.attempts + 1,
         lastAttemptAt: toLocalIso(new Date()),
       })
       .where(eq(transactions.id, id))
@@ -369,7 +374,9 @@ export async function resolveReceipt(id: number): Promise<{ ok: true } | { ok: f
     return failed(`badFormat|${e instanceof Error ? e.message : String(e)}`, false, json);
   }
 
-  saveParsedReceipt(tx, parsed, json);
+  const now = current();
+  if (!now) return { ok: false, error: 'missingQrUrl' };
+  saveParsedReceipt(now, parsed, json);
   return { ok: true };
 }
 

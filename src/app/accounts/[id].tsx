@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Keyboard, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AdjustSheet } from '@/components/AdjustSheet';
+import { Problem } from '@/components/Problem';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Choice } from '@/components/CategoryLeave';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
@@ -172,7 +173,7 @@ function Editor({ account, others }: { account: Account | undefined; others: Acc
             />
           </View>
         </Card>
-        {problem && <Text style={s.problem}>{problem}</Text>}
+        <Problem text={problem} />
 
         <Segmented<AccountType>
           value={type}
@@ -420,7 +421,6 @@ const useStyles = makeStyles((c, t) =>
     nameCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     label: { ...t.footnote, color: c.muted },
     input: { ...t.title, color: c.text, padding: 0 },
-    problem: { ...t.subhead, color: c.danger },
     section: { ...t.headline, color: c.text, marginTop: 8 },
     emojiCard: { padding: 10, gap: 8 },
     list: { padding: 0, overflow: 'hidden' },

@@ -9,7 +9,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmSheet, SHEET_CLOSE_MS } from '@/components/ConfirmSheet';
 import { CategoryPanel } from '@/components/entry/CategoryPanel';
 import { HeroAmount } from '@/components/entry/HeroAmount';
+import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
+import { Problem } from '@/components/Problem';
 import { Tap } from '@/components/Tap';
 import { Button, Card, EmojiTile, IconButton } from '@/components/ui';
 import { getItems, getTransaction, isByHandReceipt, type ReceiptLine, saveReceiptByHand } from '@/db/repo';
@@ -214,12 +216,20 @@ export default function ReceiptSplitScreen() {
               <Text style={s.restAction}>{t('split.restTo')}</Text>
             </Tap>
           ) : (
-            <Text style={s.done}>{t('split.done')}</Text>
+            // all of it is laid out: a green check, as the connected Kaspi notifications have
+            <Animated.View entering={FadeIn.duration(200)} style={s.done}>
+              <View style={[s.doneCheck, { backgroundColor: c.income }]}>
+                <Icon name="check" size={16} color={c.bg} />
+              </View>
+              <Text style={s.doneText}>{t('split.done')}</Text>
+            </Animated.View>
           )}
         </ScrollView>
       )}
 
       <View style={[s.bottom, { paddingBottom: insets.bottom + 8 }, entry?.step === 'category' && s.bottomShrink]}>
+        {/* right above the keypad, where the eye is */}
+        <Problem text={problem} />
         {entry?.step === 'amount' && (
           <Keypad
             value={entry.expr}
@@ -232,11 +242,6 @@ export default function ReceiptSplitScreen() {
         )}
         {entry?.step === 'category' && (
           <CategoryPanel kind="expense" categoryId={entry.categoryId} openRoot={openRoot} onOpen={setOpenRoot} onPick={pick} />
-        )}
-        {problem && (
-          <Animated.Text entering={FadeIn} style={s.problem}>
-            {problem}
-          </Animated.Text>
         )}
         {!entry && (
           <View style={s.actions}>
@@ -280,11 +285,12 @@ const useStyles = makeStyles((c, t) =>
     restLabel: { ...t.footnote, color: c.muted },
     restSum: { ...t.title, color: c.text, fontVariant: ['tabular-nums'] },
     restAction: { ...t.callout, fontWeight: '600', color: c.accent },
-    done: { ...t.callout, color: c.income, textAlign: 'center', marginTop: 4 },
+    done: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 10, marginTop: 4, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: c.surface },
+    doneCheck: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    doneText: { ...t.callout, fontWeight: '600', color: c.text },
     of: { ...t.subhead, color: c.muted, textAlign: 'center', marginTop: 4 },
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, gap: 8 },
     bottomShrink: { flexShrink: 1, maxHeight: '60%' },
-    problem: { ...t.subhead, color: c.danger, textAlign: 'center' },
     actions: { flexDirection: 'row', gap: 8 },
     action: { flex: 1 },
   }),

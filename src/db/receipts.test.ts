@@ -151,6 +151,24 @@ describe('a receipt laid out by hand, then given by OFD (wave 15)', () => {
     expect(lines().length).toBe(r.arrivedReceipt({ ...r.getTransaction(id)!, arrival: 'kept' })!.items.length);
   });
 
+  it('laid out while OFD is still answering: a failure leaves it laid out, an answer waits for the word', async () => {
+    let reply!: (v: unknown) => void;
+    vi.stubGlobal('fetch', () => new Promise((resolve) => (reply = resolve)));
+    const asking = r.resolveReceipt(id);
+    layOut();
+    reply({ ok: false, status: 500, text: async () => '{"code":"INTERNAL_ERROR"}' });
+    await asking;
+    expect(tx()).toMatchObject({ source: 'manual', status: 'ok', arrival: null });
+    vi.stubGlobal('fetch', () => new Promise((resolve) => (reply = resolve)));
+    sqlite.prepare("UPDATE transactions SET source = 'qr', status = 'pending' WHERE id = ?").run(id);
+    const again = r.resolveReceipt(id);
+    layOut();
+    reply({ ok: true, status: 200, text: async () => JSON.stringify(small) });
+    await again;
+    expect(tx()).toMatchObject({ source: 'manual', arrival: 'ask' });
+    expect(lines()).toHaveLength(2);
+  });
+
   it('«Заменить на чек» puts OFD items in place of the lines, the tags stay', async () => {
     layOut();
     sqlite.prepare("UPDATE items SET tags = '[\"поездка\"]' WHERE transaction_id = ?").run(id);

@@ -21,6 +21,7 @@ import { DetailsPanel } from '@/components/entry/DetailsPanel';
 import { HeroAmount } from '@/components/entry/HeroAmount';
 import { Icon } from '@/components/Icon';
 import { Keypad } from '@/components/Keypad';
+import { Problem } from '@/components/Problem';
 import { Tap } from '@/components/Tap';
 import { Button, IconButton, Segmented } from '@/components/ui';
 import { defaultAccountId, pickableAccounts } from '@/db/accounts';
@@ -409,6 +410,10 @@ export default function AddScreen() {
       </View>
 
       <Animated.View style={[s.bottom, step !== 'amount' && s.bottomShrink, { paddingBottom: bottomPad }, panelLift]}>
+        {/* right above the keypad or the form, where the eye is: not a red line under Save (Артём, 2026-12-10) */}
+        <View style={problem ? s.problemRow : undefined}>
+          <Problem text={problem} />
+        </View>
         {step === 'amount' && (
           <Keypad
             value={expr}
@@ -443,11 +448,6 @@ export default function AddScreen() {
             onAccount={setAccountId}
             onSubmit={save}
           />
-        )}
-        {problem && (
-          <Animated.Text entering={FadeIn} style={s.problem}>
-            {problem}
-          </Animated.Text>
         )}
         {/* always in place, also while a part is entered: the keypad must not jump under the thumb; the "＋" form
             of the category step has its own buttons, so Save steps aside while it is up */}
@@ -509,7 +509,7 @@ const useStyles = makeStyles((c, t) =>
     bottom: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
     // the category grid may be taller than the room left: it scrolls instead of pushing Save off screen
     bottomShrink: { flexShrink: 1 },
-    problem: { ...t.subhead, color: c.danger, textAlign: 'center', marginTop: 6 },
+    problemRow: { marginBottom: 4 },
     saveRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
     hidden: { display: 'none' },
     saveButton: { flex: 1 },
