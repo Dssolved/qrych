@@ -166,6 +166,7 @@ export default function RootLayout() {
         <Stack.Screen name="search" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="transaction/[id]" options={{ title: '' }} />
         <Stack.Screen name="receipt-page/[id]" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen name="receipt-split/[id]" options={{ presentation: 'modal', headerShown: false, animation: 'fade_from_bottom' }} />
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[id]" options={{ title: '' }} />
         <Stack.Screen name="categories/index" options={{ title: t('categories.title') }} />

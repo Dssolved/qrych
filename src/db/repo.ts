@@ -414,12 +414,20 @@ export function saveReceiptPage(id: number, html: string): { ok: true } | { ok: 
   return { ok: true };
 }
 
-/** Fills a receipt transaction with parsed OFD data and guessed categories. */
-export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: any) {
+/** A receipt entered by hand from its QR while OFD did not give it (wave 15): its own lines, its QR still asked. */
+export const isByHandReceipt = (tx: Pick<Transaction, 'source' | 'qrUrl'>) => tx.source === 'manual' && !!tx.qrUrl;
+
+/**
+ * Fills a receipt transaction with parsed OFD data and guessed categories. A receipt entered by hand is not
+ * overwritten: OFD's answer is kept beside it and the user is asked (wave 15, holdArrival); `replace` — the user said
+ * «Заменить на чек».
+ */
+export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: any, { replace = false } = {}) {
   const id = tx.id;
   // base64 protobuf duplicates of the same data, ~2x the size
   delete json?.ticket?.payload;
   delete json?.ticket?.requestPayload;
+  if (!replace && isByHandReceipt(tx)) return holdArrival(tx, json);
 
   const guess = makeGuesser(parsed.storeBin);
   // paid in cash: from the default account to the cash one, unless someone picked another meanwhile
@@ -453,9 +461,10 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
     });
     t.update(transactions)
       .set({
-        // also a receipt entered by hand meanwhile: OFD's items replace the manual guess, the note stays
+        // also a receipt entered by hand, once the user chose «Заменить на чек»: OFD's items replace the lines, the note stays
         source: 'qr',
         status: 'ok',
+        arrival: null,
         occurredAt: parsed.occurredAt || tx.occurredAt,
         total: parsed.total,
         storeName: alias?.name ?? parsed.storeName,
@@ -470,6 +479,100 @@ export function saveParsedReceipt(tx: Transaction, parsed: ParsedReceipt, json: 
       .where(eq(transactions.id, id))
       .run();
     // a receipt in a group (entered by hand there, its items came later): the group's total follows
+    settleInGroup(t, id);
+  });
+}
+
+/** OFD's answer for a receipt entered by hand: kept, not applied; the user is asked (or already chose to keep theirs). */
+function holdArrival(tx: Transaction, json: unknown) {
+  db.update(transactions)
+    .set({
+      rawJson: JSON.stringify(json),
+      arrival: tx.arrival ?? 'ask',
+      lastError: null,
+      attempts: tx.attempts + 1,
+      lastAttemptAt: toLocalIso(new Date()),
+    })
+    .where(eq(transactions.id, tx.id))
+    .run();
+}
+
+/** The receipt OFD gave for an entry made by hand (arrival set), read from its kept answer; null if there is none. */
+export function arrivedReceipt(tx: Pick<Transaction, 'arrival' | 'rawJson' | 'kkmId' | 'fiscalId'>): ParsedReceipt | null {
+  if (!tx.arrival || !tx.rawJson) return null;
+  try {
+    return parseStoredReceipt(JSON.parse(tx.rawJson), { kkmId: tx.kkmId ?? '', fiscalId: tx.fiscalId ?? '' });
+  } catch {
+    return null;
+  }
+}
+
+/** «Заменить на чек»: OFD's items take the place of the lines entered by hand, as for any receipt. */
+export function replaceWithArrived(id: number) {
+  const tx = db.select().from(transactions).where(eq(transactions.id, id)).get();
+  const parsed = tx && arrivedReceipt(tx);
+  if (!tx || !parsed) return;
+  saveParsedReceipt(tx, parsed, JSON.parse(tx.rawJson!), { replace: true });
+}
+
+/**
+ * «Оставить моё»: the lines stay; the answer is kept for a later «Заменить на чек». What the user had no way to
+ * enter — the store and its address — comes from the receipt, unless already there.
+ */
+export function keepByHand(id: number) {
+  const tx = db.select().from(transactions).where(eq(transactions.id, id)).get();
+  const parsed = tx && arrivedReceipt(tx);
+  if (!tx || !parsed) return;
+  const alias = parsed.storeBin ? db.select().from(merchants).where(eq(merchants.bin, parsed.storeBin)).get() : undefined;
+  db.update(transactions)
+    .set({
+      arrival: 'kept',
+      storeName: tx.storeName ?? alias?.name ?? parsed.storeName,
+      storeBin: tx.storeBin ?? parsed.storeBin,
+      storeAddress: tx.storeAddress ?? parsed.storeAddress,
+    })
+    .where(eq(transactions.id, id))
+    .run();
+}
+
+export type ReceiptLine = { categoryId: number; amount: number };
+
+/**
+ * A receipt OFD did not give, laid out by hand (wave 15): its lines — a category and a sum each, no names — in place
+ * of whatever it had. It stays linked to its QR and is still asked about; what OFD gives later waits for the user's
+ * word (saveParsedReceipt). The tags it had go on the lines.
+ */
+export function saveReceiptByHand(id: number, lines: ReceiptLine[]) {
+  db.transaction((t) => {
+    const tx = t.select().from(transactions).where(eq(transactions.id, id)).get();
+    if (!tx) throw new Error('no receipt');
+    const kept = unionTags(t.select({ tags: items.tags }).from(items).where(eq(items.transactionId, id)).all().map((r) => r.tags));
+    t.update(transactions)
+      .set({
+        source: 'manual',
+        status: 'ok',
+        total: lines.reduce((sum, l) => sum + l.amount, 0),
+        // an OFD the app cannot ask yet keeps saying so (requeueNowSupported)
+        lastError: tx.lastError?.startsWith('unsupportedHost|') ? tx.lastError : null,
+      })
+      .where(eq(transactions.id, id))
+      .run();
+    t.delete(items).where(eq(items.transactionId, id)).run();
+    lines.forEach((line, position) =>
+      t
+        .insert(items)
+        .values({
+          transactionId: id,
+          position,
+          name: '',
+          price: line.amount,
+          sum: line.amount,
+          categoryId: line.categoryId,
+          categorySource: 'user',
+          tags: kept.length ? kept : null,
+        })
+        .run(),
+    );
     settleInGroup(t, id);
   });
 }
@@ -506,7 +609,7 @@ export function certificateFailedReceipts(): number[] {
     .from(transactions)
     .where(
       and(
-        or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl))),
+        or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl), isNull(transactions.arrival))),
         or(like(transactions.lastError, 'certificate|%'), like(transactions.lastError, 'network|%')),
       ),
     )

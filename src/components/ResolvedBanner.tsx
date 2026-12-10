@@ -33,6 +33,12 @@ export function ResolvedBanner() {
 
   if (!resolved) return null;
   const items = t('resolved.items', { count: resolved.items });
+  // a receipt entered by hand: OFD's came, nothing changed yet — the receipt's screen asks to replace or keep
+  const second = resolved.ask
+    ? `${resolved.store ? `${t('resolved.arrived')} · ` : ''}${items} · ${t('resolved.replaceAsk')}`
+    : resolved.store
+      ? `${t('resolved.done')} · ${items}`
+      : items;
 
   return (
     <BannerSlot key={resolved.id} onAway={dismissResolved}>
@@ -43,14 +49,14 @@ export function ResolvedBanner() {
             openScreen(`/transaction/${resolved.id}`);
           }}
           style={s.banner}>
-          <Icon name="check" size={22} color={c.income} />
+          <Icon name={resolved.ask ? 'qr' : 'check'} size={22} color={resolved.ask ? c.warning : c.income} />
           {/* the store on a line of its own, cut if it must: whether it worked and how many items always show */}
           <View style={s.lines}>
             <Text style={s.text} numberOfLines={1}>
-              {resolved.store ? shortStoreName(resolved.store) : t('resolved.done')}
+              {resolved.store ? shortStoreName(resolved.store) : resolved.ask ? t('resolved.arrived') : t('resolved.done')}
             </Text>
-            <Text style={s.muted} numberOfLines={1}>
-              {resolved.store ? `${t('resolved.done')} · ${items}` : items}
+            <Text style={s.muted} numberOfLines={2}>
+              {second}
             </Text>
           </View>
           <Icon name="chevronRight" size={22} color={c.faint} />

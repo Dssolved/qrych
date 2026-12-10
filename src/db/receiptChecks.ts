@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react';
 import { fromLocalIso, toLocalIso } from '@/lib/dates';
 
 import { db } from './client';
-import { isSupportedQr, resolveReceipt } from './repo';
+import { arrivedReceipt, isSupportedQr, resolveReceipt } from './repo';
 import { items, transactions } from './schema';
 
 export const AUTO_DAYS = 3;
@@ -49,7 +49,8 @@ export function useChecking(): ReadonlySet<number> {
 
 // ---------- receipts read while the user was elsewhere (the «чек разобран» banner) ----------
 
-export type Resolved = { id: number; store: string | null; items: number };
+/** ask: a receipt entered by hand whose OFD receipt came — the banner asks whether to replace the lines */
+export type Resolved = { id: number; store: string | null; items: number; ask?: boolean };
 // several receipts read at once (the app opened after a while) come one after another, not one over another
 let resolvedQueue: readonly Resolved[] = [];
 const resolvedListeners = new Set<() => void>();
@@ -98,9 +99,14 @@ export async function checkReceipt(id: number, { quiet = false } = {}): Promise<
     }
     const res = await resolveReceipt(id);
     if (res.ok && !quiet && viewing !== id) {
-      const tx = db.select({ store: transactions.storeName }).from(transactions).where(eq(transactions.id, id)).get();
-      const n = db.select({ n: count() }).from(items).where(eq(items.transactionId, id)).get()?.n ?? 0;
-      setResolved({ id, store: tx?.store ?? null, items: n });
+      const tx = db.select().from(transactions).where(eq(transactions.id, id)).get();
+      // entered by hand: OFD's receipt waits for the user's word, the banner asks (wave 15)
+      const arrived = tx?.arrival === 'ask' ? arrivedReceipt(tx) : null;
+      if (arrived) setResolved({ id, store: tx?.storeName ?? arrived.storeName, items: arrived.items.length, ask: true });
+      else if (!tx?.arrival) {
+        const n = db.select({ n: count() }).from(items).where(eq(items.transactionId, id)).get()?.n ?? 0;
+        setResolved({ id, store: tx?.storeName ?? null, items: n });
+      }
     }
     return res.ok;
   } finally {
@@ -128,7 +134,8 @@ function dueReceipts({ minIntervalMs, all }: { minIntervalMs: number; all: boole
       .from(transactions)
       .where(
         and(
-          or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl))),
+          // one entered by hand whose answer already came waits for the user's word, not for OFD (wave 15)
+          or(eq(transactions.status, 'pending'), and(eq(transactions.source, 'manual'), isNotNull(transactions.qrUrl), isNull(transactions.arrival))),
           gte(transactions.occurredAt, all ? giveUpSince() : autoSince()),
           or(isNull(transactions.lastAttemptAt), lt(transactions.lastAttemptAt, threshold)),
         ),

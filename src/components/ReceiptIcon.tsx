@@ -25,10 +25,15 @@ export function ReceiptGlyph({ size = 24, color }: { size?: number; color: strin
   );
 }
 
-/** A receipt's tile in the list: the receipt glyph on the tint of its main category, like EmojiTile. */
-export function ReceiptTile({ colorKey, size = 40 }: { colorKey?: string | null; size?: number }) {
+/**
+ * A receipt's tile in the list: the receipt glyph on the tint of its main category, like EmojiTile. The glyph fills
+ * most of the tile: at half its size it read as a speck beside the emoji of other rows (Артём, 2026-12-09).
+ * `arrived`: a receipt laid out by hand whose OFD receipt came and waits for the user's word — a dot in the corner.
+ */
+export function ReceiptTile({ colorKey, size = 40, arrived = false }: { colorKey?: string | null; size?: number; arrived?: boolean }) {
   const c = usePalette();
   const cat = colorKey ? categoryColor(c, colorKey) : null;
+  const dot = Math.round(size * 0.3);
   return (
     <View
       style={{
@@ -42,7 +47,22 @@ export function ReceiptTile({ colorKey, size = 40 }: { colorKey?: string | null;
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <ReceiptGlyph size={size * 0.55} color={cat?.color ?? c.muted} />
+      <ReceiptGlyph size={size * 0.72} color={cat?.color ?? c.muted} />
+      {arrived && (
+        <View
+          style={{
+            position: 'absolute',
+            top: -dot / 3,
+            right: -dot / 3,
+            width: dot,
+            height: dot,
+            borderRadius: dot / 2,
+            backgroundColor: c.warning,
+            borderWidth: 2,
+            borderColor: c.bg,
+          }}
+        />
+      )}
     </View>
   );
 }

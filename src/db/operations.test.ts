@@ -450,10 +450,13 @@ describe('a receipt of an OFD the app cannot ask', () => {
   const ofdItems = async (id: number) => {
     const { parseReceipt } = await import('@/lib/ofd');
     const small = (await import('@/lib/__fixtures__/oofd-small.json')).default;
-    r.saveParsedReceipt(r.getTransaction(id)!, parseReceipt(JSON.parse(JSON.stringify(small)), { kkmId: '600700000001', fiscalId: '777' }), {});
+    r.saveParsedReceipt(r.getTransaction(id)!, parseReceipt(JSON.parse(JSON.stringify(small)), { kkmId: '600700000001', fiscalId: '777' }), JSON.parse(JSON.stringify(small)));
+    // entered by hand: OFD's receipt waits for the user's word (wave 15), here «Заменить на чек»
+    expect(r.getTransaction(id)).toMatchObject({ source: 'manual', arrival: 'ask' });
+    r.replaceWithArrived(id);
   };
 
-  it('is kept with its amount and time; entered by hand it still knows its OFD, and its items replace the manual entry later', async () => {
+  it('is kept with its amount and time; entered by hand it still knows its OFD, and its items replace the manual entry once asked', async () => {
     const saved = r.saveReceiptFromQr(link);
     expect(saved).toMatchObject({ status: 'new', unsupported: true });
     expect(r.getTransaction(saved.id)).toMatchObject({ status: 'error', total: 562400, lastError: 'unsupportedHost|check.some-ofd.kz' });

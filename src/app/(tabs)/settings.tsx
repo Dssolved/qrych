@@ -11,7 +11,7 @@ import { Tap } from '@/components/Tap';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useBackupAlert, useBackupAlertText } from '@/components/BackupAlert';
 import { Button, Card, Segmented, Toggle } from '@/components/ui';
-import { addDemoAdjustedReceipt, addDemoKaspiPushes, addDemoLoadingReceipt, addDemoPendingReceipt, addDemoPriceHistory, seedDemoData, seedThreeYears } from '@/db/demo';
+import { addDemoAdjustedReceipt, addDemoKaspiPushes, addDemoLoadingReceipt, addDemoPendingReceipt, demoArrival, addDemoPriceHistory, seedDemoData, seedThreeYears } from '@/db/demo';
 import { writeSnapshot } from '@/db/backupFiles';
 import { clearMonthCache } from '@/db/monthCache';
 import { checkPending, countRecheckable } from '@/db/receiptChecks';
@@ -103,6 +103,8 @@ function SettingsScreen() {
             <Button title="Fill with demo data" onPress={() => run(async () => seedDemoData())} disabled={busy} />
             <Button title="Fill with 3 years" onPress={() => run(async () => seedThreeYears())} disabled={busy} />
             <Button title="Add a pending receipt" onPress={() => run(addDemoPendingReceipt)} disabled={busy} />
+            {/* wave 15: the newest receipt laid out by hand «comes» from OFD — the banner and the question */}
+            <Button title="OFD gives the laid-out receipt" onPress={() => run(demoArrival)} disabled={busy} />
             <Button title="Add a receipt that loads" onPress={() => run(addDemoLoadingReceipt)} disabled={busy} />
             <Button title="Add a receipt · discount" onPress={() => run(async () => addDemoAdjustedReceipt('discount'))} disabled={busy} />
             <Button title="Add a receipt · service markup" onPress={() => run(async () => addDemoAdjustedReceipt('markup'))} disabled={busy} />
@@ -346,15 +348,17 @@ function CollectorCard() {
   return (
     <Card style={{ padding: 0, overflow: 'hidden' }}>
       <View style={{ padding: 16, gap: 10 }}>
-        <Tap onLongPress={() => openScreen('/bank-notifications')} delayLongPress={600} scaleTo={1} accessibilityHint={t('bank.collected')}>
+        {/* connected: a green check by the name says it, not a line of text (Артём, 2026-12-09) */}
+        <Tap onLongPress={() => openScreen('/bank-notifications')} delayLongPress={600} scaleTo={1} accessibilityHint={t('bank.collected')} style={s.titleRow}>
           <Text style={s.h}>{t('bank.title')}</Text>
+          {enabled && (
+            <View style={[s.connected, { backgroundColor: c.income }]} accessible accessibilityLabel={t('bank.enabled')}>
+              <Icon name="check" size={14} color={c.bg} />
+            </View>
+          )}
         </Tap>
         <Text style={s.muted}>{t('bank.hint')}</Text>
-        {enabled ? (
-          <Text style={[s.muted, { color: c.income }]}>{t('bank.enabled')}</Text>
-        ) : (
-          <Button title={t('bank.enable')} onPress={openCollectorSettings} />
-        )}
+        {!enabled && <Button title={t('bank.enable')} onPress={openCollectorSettings} />}
       </View>
       {__DEV__ && (
         <Tap highlight onPress={() => openScreen('/bank-notifications')} style={[s.navRow, s.navDivider]}>
@@ -372,6 +376,8 @@ const useStyles = makeStyles((c, t) =>
     screen: { flex: 1, backgroundColor: c.bg },
     title: { ...t.largeTitle, color: c.text, marginBottom: 4 },
     h: { ...t.headline, color: c.text },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
+    connected: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
     muted: { ...t.subhead, color: c.muted },
     navRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
     navDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },

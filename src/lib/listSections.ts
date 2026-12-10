@@ -1,5 +1,5 @@
 // Groups the month's transactions into day sections for the main list, with day and month totals.
-import type { Transaction } from '@/db/schema';
+import { showsAsReceipt, type Transaction } from '@/db/schema';
 import type { CategoryIndex } from '@/hooks/useCategories';
 import { countsInTotals } from '@/lib/counted';
 import { unionTags } from '@/lib/notes';
@@ -52,7 +52,7 @@ export function buildSections(txs: Transaction[], sums: ItemSum[], cats: Cats, r
     if (tx.source === 'group') {
       title = tx.title ?? receiptLabel;
       details = [tx.places?.join(', ') ?? null, categoriesLine];
-    } else if (tx.source === 'qr') {
+    } else if (showsAsReceipt(tx)) {
       // the store is known only once OFD gives the receipt; the row shows the waiting state until then
       title = tx.storeName ?? receiptLabel;
       details = [tx.status === 'ok' ? categoriesLine : null];

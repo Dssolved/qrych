@@ -29,6 +29,10 @@ export type AccountType = 'card' | 'cash' | 'deposit';
 /** adjust: «Поправить остаток» — the difference between an account's real balance and the app's (wave 11) */
 export type TxSource = 'manual' | 'qr' | 'mm' | 'csv' | 'group' | 'kaspi' | 'adjust';
 export type TxStatus = 'ok' | 'pending' | 'error';
+export type Arrival = 'ask' | 'kept';
+
+/** Shown as a receipt: one from OFD, or one OFD did not give, laid out by hand from its QR (wave 15). */
+export const showsAsReceipt = (tx: { source: TxSource; qrUrl?: string | null }) => tx.source === 'qr' || (tx.source === 'manual' && !!tx.qrUrl);
 /** user: picked by hand; rule: learned from an earlier pick; store: whole-store rule; dict: keyword guess */
 /** import: set by the Money Manager import's mapping; never re-guessed */
 /** catalog: the type the national catalog gave, through its default category or the user's type rule */
@@ -129,6 +133,12 @@ export const transactions = sqliteTable(
     kkmId: text('kkm_id'),
     fiscalId: text('fiscal_id'),
     rawJson: text('raw_json'),
+    /**
+     * A receipt entered by hand whose OFD answer came later (wave 15): kept in raw_json, not applied. 'ask' — the
+     * user has not decided yet (a mark in the list, the question on its screen); 'kept' — «Оставить моё», the answer
+     * stays so «Заменить на чек» still works. Null otherwise.
+     */
+    arrival: text('arrival').$type<Arrival>(),
     lastError: text('last_error'),
     attempts: integer('attempts').notNull().default(0),
     lastAttemptAt: text('last_attempt_at'),
